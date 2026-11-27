@@ -320,10 +320,12 @@ func (a *app) smpInit() {
 	a.smp.chopTrk = 7 // T8
 	a.smp.ask = -1
 	if dir := a.samplesDir(); os.Getenv("FMSTEP_SD") != "" {
-		os.MkdirAll(dir, 0755)
-		if _, err := os.Stat(filepath.Join(dir, "README.txt")); err != nil {
-			os.WriteFile(filepath.Join(dir, "README.txt"), []byte(samplesReadme), 0644)
-		}
+		go func() { // 0.9.30: off the UI loop
+			os.MkdirAll(dir, 0755)
+			if _, err := os.Stat(filepath.Join(dir, "README.txt")); err != nil {
+				os.WriteFile(filepath.Join(dir, "README.txt"), []byte(samplesReadme), 0644)
+			}
+		}()
 	}
 }
 
@@ -336,14 +338,13 @@ func b2i(b bool) int {
 
 func (a *app) smpEnter(view int) {
 	a.smpInit()
-	prev := a.smp.view
 	a.smp.view = view
 	if a.dsp != nil {
 		a.dsp.send("SCRUB %d", b2i(view == smpChop || view == smpSlice))
 	}
-	if view == smpTape && prev != smpTape {
-		a.smpScan()
-	}
+	// 0.9.30: no smpScan here any more. It read the header of every MIXTAPE
+	// take and sample on the UI loop for the old LIBRARY (no longer drawn),
+	// and froze 0.9.29 twice on SAMPLE SELECT.
 	if view != smpTape {
 		a.mtListenStop()
 	}

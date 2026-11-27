@@ -1,0 +1,23 @@
+# FM-STEP handoff, 0.9.30 (27 Nov 2026)
+
+Read `handoff-0.9.29.md` first (workflow, safety rules, architecture). This note covers what changed.
+
+## Where things are now
+- Darren's local project: `~/Documents/SUPA DEV/FSM27` (a clone of `DarrenAlexanderCole/fm-step`, branch `dev-0.9.30`, every tag up to v0.9.30). Work continues there.
+- GitHub `main` is still at 0.9.24 + the licence commit. The repo could be cloned without signing in on 27 Nov (public?) — Darren wanted it private until launch: check.
+- The engine builds on the Mac's Linux VM from `dsp/build.sh` (fetches the pinned Plaits/Clouds/stmlib; ~20 s). An unchanged rebuild renders bit-identical audio to the shipped binary (the binaries differ in bytes only).
+
+## 0.9.29 test results (Nov 9-12 + 27 Nov)
+- 16 launches, ~5 h. 0 xruns, launch ~1 s, MIXTAPE drops=0.
+- 6 heartbeat_timeout kills. Each came right after card I/O on the UI loop: SAMPLE SELECT (smpScan read every take's header), the browser's right button (WAV header + peaks), or the 30 s autosave (fsync) while MIXTAPE wrote. Two cut takes off (029, 038: headers valid, ~0.5 s short).
+- Nov 11, twice: stock started after EXIT_TO_STOCK, then its PID went to 0 ~1 s later; the MPC was powered off. Unanswered: did the screen go black?
+- USB: the phone (iPhone) read FM-STEP's USB stream for only ~29 s (Nov 9; usb_frames stayed at 336 otherwise). usb_level was already 0 (-24 dB) and Darren still found the recording very hot.
+
+## 0.9.30 (built 27 Nov, not yet on hardware)
+- cardio.go: background cache for WAV lengths / peaks / folder lists + coalescing background writer. freeze.go: FREEZE + stacks at 1.5 s. mixtape_repair.go. iomon.go + iocheck.go: OUTPUT CHECK. Engine: USB level -40..0 dB, UL / USB_STREAM lines, usb_peak_db in STATS. GLOBAL: USB meter.
+
+## Next (0.9.31)
+1. Read the 0.9.30 logs: any FREEZE stacks; IO_* lines from the OUTPUT CHECK steps (IOCHECK_STEP n marks each step).
+2. Routing Darren asked for: headphones always on and following MAIN VOLUME; when the rear outs are plugged in, sound only from headphones + rear outs, never the speaker. Use the switch / control the check finds.
+3. USB: from STATS usb_peak_db and USB_STREAM vs how hot the iPhone recording sounds, decide between a lower default, a limiter on the USB copy, or telling the phone app's input gain.
+4. Then Darren's list in handoff-0.9.29 §8.

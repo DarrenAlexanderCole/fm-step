@@ -85,7 +85,7 @@ func (a *app) mtTotal() float64 {
 		return float64(a.mt.playTotal) / 48000
 	}
 	if p := a.mtTakePath(); p != "" {
-		if s := wavSeconds(p); s > 0 {
+		if s, _ := cio.Seconds(p); s > 0 { // 0.9.30: from the cache
 			return s
 		}
 	}

@@ -239,6 +239,7 @@ var projectMenu = []menuItem{
 		a.browseScan()
 	}},
 	{"UNDO", false, (*app).utilUndo},
+	{"OUTPUT CHECK  ·  7 STEPS OF 90 S", false, (*app).ioCheckStart},
 	{"EXPORT WAV  ·  NOT YET", false, func(a *app) { a.say("EXPORT: NOT IN FM-STEP YET (MIXTAPE RECORDS THE MIX)") }},
 }
 

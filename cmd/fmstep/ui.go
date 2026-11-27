@@ -292,8 +292,13 @@ func uiHint(c *gfx.Canvas, text string, dot uint32, y float64) {
 func (a *app) uiBottom(c *gfx.Canvas, hint string) {
 	if !a.tourDone && a.tourIdx < len(a.tour) {
 		c.RoundRect(8, 204, 304, 33, 9, 0x2A2C1C, 1)
-		c.Text(16, 211, fmt.Sprintf("TOUR %d/%d", a.tourIdx+1, len(a.tour)), gfx.Label, uLime, gfx.Left|gfx.Mid)
-		c.Text(304, 211, "ERASE+PUSH: SKIP", gfx.Small, uFaint, gfx.Right|gfx.Mid)
+		if a.ioc.on { // 0.9.30 OUTPUT CHECK
+			c.Text(16, 211, fmt.Sprintf("OUTPUT CHECK %d/%d", a.tourIdx+1, len(a.tour)), gfx.Label, uLime, gfx.Left|gfx.Mid)
+			c.Text(304, 211, a.ioLeft()+"  ·  ERASE+PUSH: NEXT", gfx.Small, uFaint, gfx.Right|gfx.Mid)
+		} else {
+			c.Text(16, 211, fmt.Sprintf("TOUR %d/%d", a.tourIdx+1, len(a.tour)), gfx.Label, uLime, gfx.Left|gfx.Mid)
+			c.Text(304, 211, "ERASE+PUSH: SKIP", gfx.Small, uFaint, gfx.Right|gfx.Mid)
+		}
 		c.Text(16, 225, strings.ReplaceAll(a.tour[a.tourIdx].text, "\n", " "), gfx.Small, uText, gfx.Left|gfx.Mid)
 		return
 	}
@@ -724,6 +729,45 @@ func (a *app) graphGlobal(c *gfx.Canvas, col uint32) {
 	c.RoundRect(gx1-96, gy0+50, 86, 5, 2.5, uPanel2, 1)
 	c.RoundRect(gx1-96, gy0+50, 86*lv, 5, 2.5, col, 1)
 	c.Text(gx1-96, gy0+64, "LEVEL", gfx.Label, uDim, gfx.Left|gfx.Mid)
+	a.usbMeter(c, col)
+}
+
+// usbMeter (0.9.30): what goes out over USB-C, -60..0 dBFS, with a 1.5 s
+// peak hold. Red from -1 dBFS. The label lights when a phone is recording.
+func (a *app) usbMeter(c *gfx.Canvas, col uint32) {
+	pk, reading := 0.0, false
+	if a.dsp != nil {
+		pk, reading = math.Float64frombits(a.dsp.usbPeak.Load()), a.dsp.usbReading.Load()
+	}
+	if pk >= a.usbHold || time.Since(a.usbHoldAt) > 1500*time.Millisecond {
+		a.usbHold, a.usbHoldAt = pk, time.Now()
+	}
+	db := func(v float64) float64 {
+		if v < 1e-6 {
+			return -120
+		}
+		return 20 * math.Log10(v)
+	}
+	pos := func(v float64) float64 { return math.Max(0, math.Min(1, (db(v)+60)/60)) }
+	x0, y, w := gx0+8, gy1-12, 150.0
+	bc := col
+	if db(a.usbHold) > -1 {
+		bc = uRed
+	}
+	c.RoundRect(x0-6, y-18, w+12, 29, 7, uBG, 0.88) // a quiet card under it: the graph stays behind
+	c.RoundRect(x0, y, w, 5, 2.5, uPanel2, 1)
+	c.RoundRect(x0, y, w*pos(pk), 5, 2.5, bc, 1)
+	c.Line(x0+w*pos(a.usbHold), y-2, x0+w*pos(a.usbHold), y+7, 1.2, bc, 1)
+	lc, label := uint32(uDim), "USB"
+	if reading {
+		lc, label = uLime, "USB · RECORDING"
+	}
+	c.Text(x0, y-9, label, gfx.Label, lc, gfx.Left|gfx.Mid)
+	v := "-- DB"
+	if a.usbHold > 1e-6 {
+		v = fmt.Sprintf("%.0f DB", db(a.usbHold))
+	}
+	c.Text(x0+w, y-9, v, gfx.Small, uDim, gfx.Right|gfx.Mid)
 }
 
 func (a *app) graphGroove(c *gfx.Canvas, col uint32) {

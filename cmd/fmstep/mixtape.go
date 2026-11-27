@@ -401,6 +401,7 @@ func (a *app) mtTick() {
 		drops := d.drops
 		d.mu.Unlock()
 		a.log("MIXTAPE_DONE frames=%d secs=%.1f full=%t drops=%d", doneFrames, float64(doneFrames)/48000, full, drops)
+		cio.Invalidate(a.mt.path) // 0.9.30: the cached length/wave is out of date
 		if doneFrames < 24000 {
 			os.Remove(a.mt.path)
 			os.Remove(peaksPath(a.mt.path))
@@ -423,6 +424,7 @@ func (a *app) mtTick() {
 			a.mt.saving = false
 			if m == "OK" {
 				a.mt.ask, a.mt.saved = false, a.mt.path
+				cio.Invalidate(a.mt.path)
 				a.mt.frames = int(wavSeconds(a.mt.path) * 48000)
 				a.mt.peaks = nil
 				a.smp.scanned = time.Time{}
@@ -695,6 +697,7 @@ func (a *app) mtDelete() {
 	a.mtListenStop()
 	os.Remove(a.mt.path)
 	os.Remove(peaksPath(a.mt.path))
+	cio.Invalidate(a.mt.path)
 	a.log("MIXTAPE_DELETE %s", a.mt.path)
 	a.say(a.mt.name + " DELETED")
 	a.mt.ask, a.mt.path, a.mt.delArm = false, "", time.Time{}

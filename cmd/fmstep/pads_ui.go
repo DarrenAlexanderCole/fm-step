@@ -58,6 +58,10 @@ type padUI struct {
 	bstart  float64 // seconds into the file
 	bwin    float64 // seconds taken
 	bfor    string
+	bwait   bool   // 0.9.30: the folder is still being read
+	bwant   string // 0.9.30: select this name once the folder is read
+	bpend   string // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
+	bpath   string // the file bpend is for
 	acc     [3]float64
 	recPath string
 }
@@ -590,18 +594,26 @@ func (a *app) cardRoot() string {
 	return a.user
 }
 
+// browseScan lists the browser's folder. 0.9.30: the folder is read in the
+// background (cardio.go); until it arrives the list says so (bwait) and
+// puiTick builds it.
 func (a *app) browseScan() {
 	if a.pui.bdir == "" {
 		a.pui.bdir = filepath.Join(a.cardRoot(), "FMSTEP", "samples")
-		if _, err := os.Stat(a.pui.bdir); err != nil {
-			a.pui.bdir = a.cardRoot()
+	}
+	ents, err, ok := cio.Dir(a.pui.bdir)
+	if !ok {
+		a.pui.bwait = true
+		return
+	}
+	if err != nil { // gone or unreadable: back to the top of the card
+		if filepath.Clean(a.pui.bdir) != filepath.Clean(a.cardRoot()) {
+			a.pui.bdir, a.pui.bidx, a.pui.bents = a.cardRoot(), 0, nil
+			a.browseScan()
+			return
 		}
 	}
-	ents, err := os.ReadDir(a.pui.bdir)
-	if err != nil {
-		a.pui.bdir = a.cardRoot()
-		ents, _ = os.ReadDir(a.pui.bdir)
-	}
+	a.pui.bwait = false
 	var dirs, files []browseEnt
 	for _, e := range ents {
 		n := e.Name()
@@ -628,8 +640,56 @@ func (a *app) browseScan() {
 		all = append(all, browseEnt{name: "..", dir: true, path: filepath.Dir(a.pui.bdir)})
 	}
 	a.pui.bents = append(append(all, dirs...), files...)
+	if a.pui.bwant != "" {
+		for k, e := range a.pui.bents {
+			if e.name == a.pui.bwant {
+				a.pui.bidx = k
+			}
+		}
+		a.pui.bwant = ""
+	}
 	a.pui.bidx = max(0, min(len(a.pui.bents)-1, a.pui.bidx))
 	a.pui.bscan = time.Now()
+}
+
+// puiTick (0.9.30): finish what waited for the card — a folder being read,
+// or LISTEN / ONTO THE PAD waiting for the file's length.
+func (a *app) puiTick() {
+	if a.smp.view != smpTape {
+		a.pui.bpend = ""
+		return
+	}
+	if a.pui.bwait {
+		a.browseScan()
+	}
+	if a.pui.bpend == "" {
+		return
+	}
+	e, ok := a.browseSel()
+	if !ok || e.path != a.pui.bpath {
+		a.pui.bpend = "" // moved on to another file
+		return
+	}
+	if _, ok := cio.Seconds(e.path); !ok {
+		return
+	}
+	act := a.pui.bpend
+	a.pui.bpend = ""
+	switch act {
+	case "listen":
+		a.browseListen()
+	case "load":
+		a.browseLoad(false)
+	case "chop":
+		a.browseLoad(true)
+	}
+	a.dirty = true
+}
+
+// browseWait: the file's length isn't known yet; act when it is.
+func (a *app) browseWait(act string, e browseEnt) {
+	a.pui.bpend, a.pui.bpath = act, e.path
+	a.say("READING THE FILE...")
 }
 
 func (a *app) browseSel() (browseEnt, bool) {
@@ -644,23 +704,22 @@ func (a *app) browseUp() {
 		a.say("THIS IS THE TOP OF THE CARD")
 		return
 	}
-	was := filepath.Base(a.pui.bdir)
-	a.pui.bdir = filepath.Dir(a.pui.bdir)
+	a.pui.bwant = filepath.Base(a.pui.bdir) // selected again once the folder is read
+	a.pui.bdir, a.pui.bents = filepath.Dir(a.pui.bdir), nil
 	a.browseScan()
-	for k, e := range a.pui.bents {
-		if e.name == was {
-			a.pui.bidx = k
-		}
-	}
 }
 
-// browseFile: the picked file's length, and the part to take (reset per file)
-func (a *app) browseFile(e browseEnt) float64 {
-	_, total := wavPeaks(e.path, 0, 0, 160)
+// browseFile: the picked file's length, and the part to take (reset per
+// file). 0.9.30: from the cache; ok is false until the header has been read.
+func (a *app) browseFile(e browseEnt) (float64, bool) {
+	total, ok := cio.Seconds(e.path)
+	if !ok {
+		return 0, false
+	}
 	if a.pui.bfor != e.path {
 		a.pui.bfor, a.pui.bstart, a.pui.bwin = e.path, 0, math.Min(total, padMaxSecs)
 	}
-	return total
+	return total, true
 }
 
 func (a *app) browseKnob(k, delta int) {
@@ -668,7 +727,10 @@ func (a *app) browseKnob(k, delta int) {
 	if !ok || e.dir || e.kit {
 		return
 	}
-	total := a.browseFile(e)
+	total, known := a.browseFile(e)
+	if !known {
+		return
+	}
 	switch k {
 	case 0: // START: a 50th of the part per tick, more when fast
 		step := math.Max(0.01, a.pui.bwin/50)
@@ -691,7 +753,10 @@ func (a *app) browseListen() {
 		a.mtListenStop()
 		return
 	}
-	a.browseFile(e)
+	if _, known := a.browseFile(e); !known {
+		a.browseWait("listen", e)
+		return
+	}
 	a.mtListen(e.path, a.pui.bstart)
 	a.say("LISTENING  ·  MIDDLE: STOP")
 }
@@ -705,11 +770,11 @@ func (a *app) browseLoad(chop bool) {
 	}
 	switch {
 	case e.dir:
-		a.pui.bdir, a.pui.bidx = e.path, 0
 		if e.name == ".." {
 			a.browseUp()
 			return
 		}
+		a.pui.bdir, a.pui.bidx, a.pui.bents = e.path, 0, nil
 		a.browseScan()
 		return
 	case e.kit:
@@ -727,7 +792,10 @@ func (a *app) browseLoad(chop bool) {
 		return
 	}
 	a.mtListenStop()
-	a.browseFile(e)
+	if _, known := a.browseFile(e); !known {
+		a.browseWait(map[bool]string{true: "chop", false: "load"}[chop], e)
+		return
+	}
 	if chop { // CHOP: 16 equal pieces of the part, one per pad of the bank
 		piece := a.pui.bwin / 16
 		for p := 0; p < 16; p++ {
@@ -963,7 +1031,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	cols := int(w - 16)
 	var wave []float64
 	if !s.empty() && taken > 0 {
-		wave, _ = wavPeaks(s.Path, s.Start+v0*taken, z*taken, cols)
+		wave = cio.Peaks(s.Path, s.Start+v0*taken, z*taken, cols) // 0.9.30: from the cache
 	}
 	mid, amp := y0+h/2, (h/2-14)*math.Min(1, 0.6*a.trimHeight())
 	ex := func(v float64) float64 { return x0 + 8 + (v-v0)/z*(w-16) }
@@ -1139,13 +1207,20 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		}
 		c.Text(18, y, name, gfx.Small, col, gfx.Left|gfx.Mid)
 	}
-	if n == 0 {
+	if n == 0 && a.pui.bwait {
+		c.Text(73, 120, "READING THE CARD...", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	} else if n == 0 {
 		c.Text(73, 120, "NO WAV FILES HERE", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	}
 	glass(c, 144, 58, 168, 128, 8, 0x9AA0A6)
+	total, known := 0.0, false
 	if ok && !e.dir && !e.kit {
-		total := a.browseFile(e)
-		ov, _ := wavPeaks(e.path, 0, 0, 156)
+		total, known = a.browseFile(e)
+	}
+	if ok && !e.dir && !e.kit && !known {
+		c.Text(228, 120, "READING...", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	} else if ok && !e.dir && !e.kit {
+		ov := cio.Peaks(e.path, 0, 0, 156) // 0.9.30: drawn when it has been read
 		for k, v := range ov {
 			t := float64(k) / 155
 			x := 150 + float64(k)

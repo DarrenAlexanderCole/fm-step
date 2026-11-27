@@ -76,7 +76,7 @@ func (a *app) toggleKeep(eng int) {
 			fmt.Fprintf(&sb, "%d %s\n", k, engineNames[k])
 		}
 	}
-	os.WriteFile(a.keepPath(), []byte(sb.String()), 0644)
+	cio.Write(a.keepPath(), []byte(sb.String()), false, nil) // 0.9.30: in the background
 	n := len(a.keepList())
 	if a.keep[eng] {
 		a.say(fmt.Sprintf("KEEP %s  ·  %d KEPT", engineNames[eng], n))

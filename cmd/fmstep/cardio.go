@@ -1,0 +1,303 @@
+package main
+
+// cardio.go (0.9.30): card reads and writes off the UI loop.
+//
+// 0.9.29 froze 6 times on hardware (Nov 9-27): the supervisor killed the app
+// when the UI loop stopped sending heartbeats for more than 3 s. Every freeze
+// came right after a card access on the UI loop: SAMPLE SELECT (a scan that
+// read the header of every MIXTAPE take), the browser's right button (WAV
+// header + peaks), or the 30 s autosave (fsync) while MIXTAPE was writing.
+// SD-card reads and fsyncs can stall for seconds when the card is busy.
+//
+// Now the UI loop only asks: cardIO answers from its cache straight away and
+// does the card work on its own goroutines. When an answer arrives, the next
+// loop redraws (takeChanged). Writes are queued, the newest version of a file
+// wins, and exit flushes the queue before the final synchronous save.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type cachedSecs struct {
+	secs float64
+	at   time.Time
+}
+
+type cachedDir struct {
+	ents []os.DirEntry
+	err  error
+	at   time.Time
+}
+
+type cardJob struct {
+	key string
+	run func()
+}
+
+type cardWrite struct {
+	data []byte
+	sync bool
+	done func(error)
+}
+
+type cardIO struct {
+	mu      sync.Mutex
+	secs    map[string]cachedSecs
+	peaks   map[string][]float64
+	dirs    map[string]cachedDir
+	queued  map[string]bool
+	jobs    chan cardJob
+	changed atomic.Bool
+
+	wmu    sync.Mutex
+	wq     map[string]cardWrite
+	worder []string
+	wbusy  bool
+	wkick  chan struct{}
+}
+
+const (
+	secsTTL = 5 * time.Second // a take that is still growing: re-read its header
+	dirTTL  = 4 * time.Second
+)
+
+var cio = newCardIO()
+
+func newCardIO() *cardIO {
+	c := &cardIO{
+		secs:   map[string]cachedSecs{},
+		peaks:  map[string][]float64{},
+		dirs:   map[string]cachedDir{},
+		queued: map[string]bool{},
+		jobs:   make(chan cardJob, 512),
+		wq:     map[string]cardWrite{},
+		wkick:  make(chan struct{}, 1),
+	}
+	go c.readLoop()
+	go c.writeLoop()
+	return c
+}
+
+func (c *cardIO) readLoop() {
+	for j := range c.jobs {
+		j.run()
+		c.mu.Lock()
+		delete(c.queued, j.key)
+		c.mu.Unlock()
+		c.changed.Store(true)
+	}
+}
+
+// queue runs fn on the card goroutine once per key (call with c.mu held).
+func (c *cardIO) queue(key string, fn func()) {
+	if c.queued[key] {
+		return
+	}
+	select {
+	case c.jobs <- cardJob{key, fn}:
+		c.queued[key] = true
+	default: // full: asked again on a later frame
+	}
+}
+
+// idle: no read waiting or running.
+func (c *cardIO) idle() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.queued) == 0
+}
+
+// takeChanged: an answer arrived since the last call (the UI loop redraws).
+func (c *cardIO) takeChanged() bool { return c.changed.Swap(false) }
+
+// wavTotal reads a WAV's header: its length in seconds (0 if not a WAV).
+func wavTotal(path string) float64 {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	h, ok := readWavHdr(f)
+	if !ok || h.frames <= 0 || h.rate <= 0 {
+		return 0
+	}
+	return float64(h.frames) / h.rate
+}
+
+// Seconds: a WAV's length from the cache; ok is false until it has been read.
+// A known value older than secsTTL is returned and refreshed in the background.
+func (c *cardIO) Seconds(path string) (float64, bool) {
+	if path == "" {
+		return 0, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.secs[path]
+	if !ok || time.Since(e.at) > secsTTL {
+		c.queue("s|"+path, func() {
+			v := wavTotal(path)
+			c.mu.Lock()
+			c.secs[path] = cachedSecs{v, time.Now()}
+			c.mu.Unlock()
+		})
+	}
+	return e.secs, ok
+}
+
+// Peaks: wavPeaks from the cache; nil until it has been read.
+func (c *cardIO) Peaks(path string, start, length float64, cols int) []float64 {
+	if path == "" || cols <= 0 {
+		return nil
+	}
+	key := fmt.Sprintf("%s|%.4f|%.4f|%d", path, start, length, cols)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if p, ok := c.peaks[key]; ok {
+		return p
+	}
+	c.queue("p|"+key, func() {
+		p, _ := wavPeaks(path, start, length, cols)
+		if p == nil {
+			p = []float64{} // known: nothing to draw (asked again after Invalidate)
+		}
+		c.mu.Lock()
+		if len(c.peaks) > 512 {
+			c.peaks = map[string][]float64{}
+		}
+		c.peaks[key] = p
+		c.mu.Unlock()
+	})
+	return nil
+}
+
+// Dir: a folder's entries from the cache; ok is false until it has been read.
+func (c *cardIO) Dir(path string) ([]os.DirEntry, error, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.dirs[path]
+	if !ok || time.Since(e.at) > dirTTL {
+		c.queue("d|"+path, func() {
+			ents, err := os.ReadDir(path)
+			c.mu.Lock()
+			c.dirs[path] = cachedDir{ents, err, time.Now()}
+			c.mu.Unlock()
+		})
+	}
+	return e.ents, e.err, ok
+}
+
+// Invalidate forgets what is known about a file (it was written or deleted).
+func (c *cardIO) Invalidate(path string) {
+	c.mu.Lock()
+	delete(c.secs, path)
+	for k := range c.peaks {
+		if strings.HasPrefix(k, path+"|") {
+			delete(c.peaks, k)
+		}
+	}
+	delete(c.dirs, filepath.Dir(path))
+	c.mu.Unlock()
+	wavCache.Lock()
+	for k := range wavCache.m {
+		if strings.HasPrefix(k, path+"|") {
+			delete(wavCache.m, k)
+		}
+	}
+	wavCache.Unlock()
+}
+
+// Write queues a file write (tmp + rename; fsync when sync). A newer write
+// to the same path replaces one still waiting. done runs on the writer.
+func (c *cardIO) Write(path string, data []byte, sync bool, done func(error)) {
+	c.wmu.Lock()
+	if _, ok := c.wq[path]; !ok {
+		c.worder = append(c.worder, path)
+	}
+	c.wq[path] = cardWrite{data, sync, done}
+	c.wmu.Unlock()
+	select {
+	case c.wkick <- struct{}{}:
+	default:
+	}
+}
+
+func (c *cardIO) writeLoop() {
+	for range c.wkick {
+		for {
+			c.wmu.Lock()
+			if len(c.worder) == 0 {
+				c.wmu.Unlock()
+				break
+			}
+			path := c.worder[0]
+			c.worder = c.worder[1:]
+			w := c.wq[path]
+			delete(c.wq, path)
+			c.wbusy = true
+			c.wmu.Unlock()
+			err := writeAtomic(path, w.data, w.sync)
+			c.Invalidate(path)
+			if w.done != nil {
+				w.done(err)
+			}
+			c.wmu.Lock()
+			c.wbusy = false
+			c.wmu.Unlock()
+		}
+	}
+}
+
+// Pending: writes waiting or in flight.
+func (c *cardIO) Pending() int {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	n := len(c.worder)
+	if c.wbusy {
+		n++
+	}
+	return n
+}
+
+// Flush waits until every queued write is on the card (or the timeout).
+// tick runs while waiting (exit keeps the supervisor's heartbeat going).
+func (c *cardIO) Flush(timeout time.Duration, tick func()) bool {
+	for t0 := time.Now(); c.Pending() > 0; time.Sleep(20 * time.Millisecond) {
+		if time.Since(t0) > timeout {
+			return false
+		}
+		if tick != nil {
+			tick()
+		}
+	}
+	return true
+}
+
+// writeAtomic: tmp, (fsync), rename, so a crash never leaves half a file.
+func writeAtomic(path string, data []byte, sync bool) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil && sync {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
+}

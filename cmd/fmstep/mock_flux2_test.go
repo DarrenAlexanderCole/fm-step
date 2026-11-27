@@ -23,6 +23,7 @@ import (
 
 func newTestApp(t *testing.T) *app {
 	a := &app{scr: panel.NewMemScreen(320, 240), held: map[int]int{}, user: t.TempDir(), dsp: &dsp{in: nopWC{io.Discard}}}
+	t.Cleanup(cardQuiet) // 0.9.30: background writes land before the temp dir goes
 	a.proj = seq.Default()
 	a.proj.Track = 4
 	a.preset = &a.proj.Tracks[4].Sound

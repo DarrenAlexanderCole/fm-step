@@ -115,18 +115,21 @@ func TestPads0927(t *testing.T) {
 		t.Fatal("right: the card")
 	}
 	a.browseScan()
+	settle(a)
 	for k, e := range a.pui.bents {
 		if e.name == "breaks" {
 			a.pui.bidx = k
 		}
 	}
 	a.onButton(controls.BtnDataPush, true) // into the folder
+	settle(a)
 	if filepath.Base(a.pui.bdir) != "breaks" || len(a.pui.bents) != 2 {
 		t.Fatalf("folder %s %+v", a.pui.bdir, a.pui.bents)
 	}
 	a.pui.bidx = 1
 	a.onPad(4, 100, true) // the target pad: A05
 	a.onPad(4, 0, false)
+	settle(a)
 	a.smpKnob(2, 30) // TAKE less than all
 	c.lines = nil
 	a.onButton(controls.BtnDataPush, true) // onto A05
@@ -233,6 +236,7 @@ func TestShots0927(t *testing.T) {
 		a.samplerOpen(smpTape)
 		a.pui.bdir = filepath.Join(sd, "FMSTEP", "samples", "breaks")
 		a.browseScan()
+		settle(a)
 		a.pui.bidx = 1
 		e, _ := a.browseSel()
 		a.browseFile(e)

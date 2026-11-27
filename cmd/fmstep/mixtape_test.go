@@ -120,6 +120,7 @@ func TestMixtape(t *testing.T) {
 	}
 	a.pui.bdir = dir
 	a.browseScan()
+	settle(a)
 	for k, e := range a.pui.bents {
 		if e.path == path {
 			a.pui.bidx = k
@@ -128,6 +129,7 @@ func TestMixtape(t *testing.T) {
 	if e, ok := a.browseSel(); !ok || e.path != path {
 		t.Fatalf("take not listed: %+v", a.pui.bents)
 	}
+	settle(a)
 	a.smpKnob(0, 4) // START
 	a.draw()
 	a.onButton(controls.BtnDataPush, true)

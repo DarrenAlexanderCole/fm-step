@@ -1031,6 +1031,8 @@ static float g_pan_s[kTracks];
 static float m_lad[kTracks], m_bus = 0, m_out = 0; static long m_hot = 0, m_tot = 0;
 
 static float* g_usb_dst = nullptr;  // where RenderBlock puts the USB copy (audio thread)
+static std::atomic<float> g_usb_peak{0};      // 0.9.30: loudest sample sent to USB since the last report
+static std::atomic<float> g_usb_peak_10s{0};  // ... since the last STATS line
 static float g_usb_smooth = 0.5f;
 static int g_kill = 0;  // 0 run, 1 fading out, 2 silent: clear, 3 fading in
 static float g_kill_g = 1;
@@ -1316,7 +1318,7 @@ static void RenderBlock(float* out) {
   g_fx_hp += (fx_hp_t - g_fx_hp) * 0.035f;
   // 0.7.3: both filters always run (switching them in and out popped);
   // fully open they sit at 20 kHz / 12 Hz.
-  float usb_gain = powf(10.0f, -24.0f * (1.0f - G(G_USB_LEVEL)) / 20.0f);  // -24..0 dB
+  float usb_gain = powf(10.0f, -40.0f * (1.0f - G(G_USB_LEVEL)) / 20.0f);  // -40..0 dB (0.9.30; was -24)
   float g_lp = Svf::G(40.0f * powf(500.0f, g_fx_lp));
   float g_hp = Svf::G(12.0f * powf(250.0f, g_fx_hp));
   MasterParams mcp = MasterPrep();
@@ -1369,6 +1371,9 @@ static void RenderBlock(float* out) {
       g_usb_smooth += (usb_gain - g_usb_smooth) * 0.002f;
       g_usb_dst[2 * n] = SafeClip(l * g_usb_smooth);
       g_usb_dst[2 * n + 1] = SafeClip(rr * g_usb_smooth);
+      float up = std::max(fabsf(g_usb_dst[2 * n]), fabsf(g_usb_dst[2 * n + 1]));
+      if (up > g_usb_peak.load(std::memory_order_relaxed)) g_usb_peak.store(up, std::memory_order_relaxed);
+      if (up > g_usb_peak_10s.load(std::memory_order_relaxed)) g_usb_peak_10s.store(up, std::memory_order_relaxed);
     }
     if (spec_t >= 0) g_scope.Push(g_scope_tr[n], g_scope_tr[n]);
     else g_scope.Push(l, rr);
@@ -1665,6 +1670,8 @@ static const unsigned kUsbRing = 1u << 15;  // frames (0.68 s)
 static float g_usb_ring[kUsbRing * 2];
 static std::atomic<unsigned> g_usb_w{0}, g_usb_r{0};
 static std::atomic<bool> g_usb_on{false};
+static std::atomic<bool> g_usb_streaming{false};  // 0.9.30: the computer / phone is reading right now
+static std::atomic<long> g_usb_last_write_us{0};
 static std::atomic<long> g_usb_frames{0}, g_usb_skips{0}, g_usb_xruns{0};
 static char g_usb_info[200] = "starting";
 
@@ -1751,6 +1758,7 @@ static void* UsbThread(void*) {
       rs.started = false;
       continue;
     }
+    g_usb_last_write_us.store(NowUs(), std::memory_order_relaxed);
     // Resample from the ring (48 kHz, codec clock) to the gadget rate (USB
     // host clock) with cubic interpolation. The step is nudged by how full
     // the ring is, so the two clocks never drift apart.
@@ -1879,11 +1887,27 @@ static void* OutThread(void*) {
       }
       printf("SPEC %.3f %.3f %s\n", g_scope.peak_l.exchange(0), g_scope.peak_r.exchange(0), hex);
     }
+    // 0.9.30 USB check: when a phone / computer starts or stops reading, the
+    // level sent (UL, ~12 per second, while it reads) and the 10 s peak.
+    {
+      static int ul_tick = 0;
+      bool reading = g_usb_on.load() && NowUs() - g_usb_last_write_us.load() < 500000L;
+      if (reading != g_usb_streaming.load()) {
+        g_usb_streaming.store(reading);
+        printf("USB_STREAM %s %s\n", reading ? "on" : "off", g_usb_info);
+      }
+      if (++ul_tick >= 20) {  // ~12 per second
+        ul_tick = 0;
+        printf("UL %d %.4f\n", g_usb_streaming.load() ? 1 : 0, g_usb_peak.exchange(0));
+      }
+    }
     if (NowUs() - last_stats > 10000000L) {
       last_stats = NowUs();
-      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld\n",
+      float up = g_usb_peak_10s.exchange(0);
+      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d\n",
              g_render_max_us.exchange(0), g_pcm.period * 1000000u / 48000u, g_pcm.xruns, g_active.load(),
-             g_usb_info, g_usb_frames.load(), g_usb_skips.load(), g_usb_xruns.load());
+             g_usb_info, g_usb_frames.load(), g_usb_skips.load(), g_usb_xruns.load(),
+             up > 1e-6f ? 20.0f * log10f(up) : -120.0f, g_usb_streaming.load() ? 1 : 0);
     }
     fflush(stdout);
   }

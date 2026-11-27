@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.30 — 27 Nov (stability + I/O check)
+- No more freezes from the card (0.9.29 was restarted 6 times between 9 and 27 Nov: heartbeat_timeout, the UI loop stuck > 3 s). The UI loop no longer reads or writes the SD card: WAV lengths, waveforms and folder lists come from a cache filled in the background (cardio.go), and the autosave, kit, character and KEEP files are written in the background (newest wins; exit flushes, then saves as before). SAMPLE SELECT no longer scans every MIXTAPE take (that scan fed the old LIBRARY, no longer shown). While a folder or file is being read, the browser says READING...
+- Freeze recorder: if the UI loop ever stops for 1.5 s, app.log gets FREEZE and every goroutine's stack (before the supervisor's 3 s kill), and FREEZE_END when it moves again.
+- MIXTAPE: at start, takes a crash left open get their WAV header sizes set to what is on the card (MIXTAPE_REPAIRED).
+- OUTPUT CHECK (PROJECT menu): 7 guided steps of 90 s (ERASE + PUSH: next) for the speaker / headphones / rear outs question and USB-C recording. The whole session, app.log records the sound cards, every mixer control and its changes, input devices that report jacks (IO_SWITCH), and extcon. Read-only: nothing is switched yet; 0.9.31 routes the speaker from what this finds (speaker off when the rear outs are in; headphones always on, following MAIN VOLUME).
+- USB-C: USB LEVEL now goes down to -40 dB (was -24; SHIFT + K3 on GLOBAL). GLOBAL shows a USB meter (-60..0 dBFS, peak hold, red from -1 dBFS) and lights USB · RECORDING while a phone or computer records. The engine logs USB_STREAM on / off and the 10 s USB peak in STATS.
+- Engine rebuilt on the Mac's Linux VM from the pinned sources: an unchanged rebuild rendered audio bit-identical to the 0.9.29 card binary; the 0.9.30 engine's main output is bit-identical too (demo-warm render).
+
 ## 0.9.29 — 8 Nov
 - STOP: the second STOP (or STOP when stopped) now silences the pads too. 0.9.28's kill faded everything for 30 ms but left pad voices playing, so long pads came straight back.
 - Fader effects work on every screen: on the SHAPER, SAMPLE SELECT and PAD BANKS the fader went to the retired chop scrubber and did nothing. The fader SPACE ECHO now takes the pads (tracks 9-16) as well as the synths.

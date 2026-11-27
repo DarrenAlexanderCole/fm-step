@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"fmstep/internal/controls"
@@ -177,7 +178,7 @@ var (
 	pEqHighFreq = param{key: "eq_high_freq", label: "HIGH FREQ", max: 1, show: func(v float64) string { return hzShow(eqHighHz(v)) }}
 	pPanSnap    = param{key: "pan", label: "PAN SNAP", max: 1, choices: []float64{0, 0.5, 1}, show: pPan.show}
 	pUsbLevel   = param{key: "usb_level", label: "USB LEVEL", max: 1, show: func(v float64) string {
-		return fmt.Sprintf("%.1f DB", -24*(1-v)) // USB recording level, before MAIN VOLUME
+		return fmt.Sprintf("%.1f DB", usbDb(v)) // USB recording level, before MAIN VOLUME (0.9.30: -40..0 dB)
 	}}
 	pVoices   = param{key: "voices", label: "VOICES", min: 1, max: 6, steps: 6, show: func(v float64) string { return fmt.Sprintf("%d", int(v)) }}
 	pSubOct   = param{key: "sub_oct", label: "SUB OCT", min: 1, max: 2, steps: 2, show: func(v float64) string { return fmt.Sprintf("-%d", int(v)) }}
@@ -234,7 +235,7 @@ func pageIndex(name string) int {
 var charDefaults = map[string]float64{
 	"drift": 0.35, "chorus": 0.3, "softness": 0.35, "tape_drive": 0.4,
 	"tape_age": 0.25, "hiss": 0.15, "crackle": 0, "glue": 0.5,
-	"usb_level": 0.625, // USB audio copy level: -9 dB (0 = -24 dB, 1 = 0 dB)
+	"usb_level": 0.775, // USB audio copy level: -9 dB (0.9.30: 0 = -40 dB, 1 = 0 dB)
 }
 
 // ------------------------------------------------------------------ dsp process
@@ -249,6 +250,9 @@ type dsp struct {
 	smp  smpData // FLUX part 2: tape levels, grab overview, zoom (sampler.go)
 	mt   mtData  // MIXTAPE and the mixer levels (mixtape.go)
 	pads padData // 0.9.27 pads: loads, SAMPLE IN, master gain (pads.go)
+
+	usbPeak    atomic.Uint64 // 0.9.30: UL lines, the level sent to USB (float64 bits)
+	usbReading atomic.Bool   // a phone / computer is reading the USB audio
 
 	specMu sync.Mutex // latest SPEC line (visualizer)
 	spec   [48]float64
@@ -302,6 +306,15 @@ func startDSP(bin, dev string, logf func(string, ...any)) (*dsp, error) {
 			line := sc.Text()
 			if strings.HasPrefix(line, "SPEC ") {
 				d.parseSpec(line)
+				continue
+			}
+			if strings.HasPrefix(line, "UL ") { // 0.9.30: USB level, ~12 a second (not logged)
+				var on int
+				var pk float64
+				if _, err := fmt.Sscanf(line, "UL %d %g", &on, &pk); err == nil {
+					d.usbReading.Store(on == 1)
+					d.usbPeak.Store(math.Float64bits(pk))
+				}
 				continue
 			}
 			if d.pads.parse(line) { // PLOADED / PRECDONE / MGR ...
@@ -396,39 +409,44 @@ type tourStep struct {
 }
 
 type app struct {
-	smp       smpState         // FLUX part 2: LIBRARY / CHOP / SLICE (sampler.go)
-	util      utilState        // 0.9.26 SHIFT + PAD (util.go)
-	pads      padsState        // 0.9.27 every pad its own sound (pads.go)
-	pui       padUI            // 0.9.27 the sampler screens (pads_ui.go)
-	vis       visState         // 0.9.27 MELT / COLLAGE (vis.go)
-	kp        [3]knobPickState // 0.9.28 K1-K3 pick-up
-	lights    map[byte]bool    // 0.9.27 button lights sent
-	mt        mtState          // MIXTAPE (mixtape.go)
-	keep      map[int]bool     // the models marked KEEP (keep.go)
-	user      string
-	char      map[string]float64
-	scr       *panel.Screen
-	cs        *panel.ControlSurface
-	dsp       *dsp
-	preset    *sound.Preset // the selected track's sound (points into proj)
-	proj      *seq.Project
-	slot      int
-	modified  bool
-	pageIdx   int
-	octave    int
-	shift     bool
-	recHeld   bool
-	tapHeld   bool // TAP TEMPO held: DATA sets an exact BPM
-	tapTurned bool
-	mode      mode
-	lastCC    [128]int
-	ccKnown   [128]bool
-	accum     [3]float64
-	held      map[int]int
-	taps      []time.Time
-	status    string
-	statusAt  time.Time
-	dirty     bool
+	wd         freezeWatch // 0.9.30 freeze recorder (freeze.go)
+	ioc        ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
+	usbHold    float64     // 0.9.30 USB meter peak hold (GLOBAL page)
+	usbHoldAt  time.Time
+	saveFailed atomic.Bool      // 0.9.30 a background project save failed: save again
+	smp        smpState         // FLUX part 2: LIBRARY / CHOP / SLICE (sampler.go)
+	util       utilState        // 0.9.26 SHIFT + PAD (util.go)
+	pads       padsState        // 0.9.27 every pad its own sound (pads.go)
+	pui        padUI            // 0.9.27 the sampler screens (pads_ui.go)
+	vis        visState         // 0.9.27 MELT / COLLAGE (vis.go)
+	kp         [3]knobPickState // 0.9.28 K1-K3 pick-up
+	lights     map[byte]bool    // 0.9.27 button lights sent
+	mt         mtState          // MIXTAPE (mixtape.go)
+	keep       map[int]bool     // the models marked KEEP (keep.go)
+	user       string
+	char       map[string]float64
+	scr        *panel.Screen
+	cs         *panel.ControlSurface
+	dsp        *dsp
+	preset     *sound.Preset // the selected track's sound (points into proj)
+	proj       *seq.Project
+	slot       int
+	modified   bool
+	pageIdx    int
+	octave     int
+	shift      bool
+	recHeld    bool
+	tapHeld    bool // TAP TEMPO held: DATA sets an exact BPM
+	tapTurned  bool
+	mode       mode
+	lastCC     [128]int
+	ccKnown    [128]bool
+	accum      [3]float64
+	held       map[int]int
+	taps       []time.Time
+	status     string
+	statusAt   time.Time
+	dirty      bool
 
 	tour         []tourStep
 	tourIdx      int
@@ -713,7 +731,12 @@ func (a *app) loadCharacter() {
 	}
 }
 
-func (a *app) saveCharacter() {
+func (a *app) saveCharacter() { // 0.9.30: in the background (cardio.go)
+	b, _ := json.MarshalIndent(a.char, "", "  ")
+	cio.Write(filepath.Join(a.user, "character.json"), b, false, nil)
+}
+
+func (a *app) saveCharacterNow() {
 	b, _ := json.MarshalIndent(a.char, "", "  ")
 	os.WriteFile(filepath.Join(a.user, "character.json"), b, 0644)
 }
@@ -1316,17 +1339,42 @@ type savedState struct {
 
 func (a *app) projectPath() string { return filepath.Join(a.user, "project_current.json") }
 
-// saveSession writes the whole project (all 8 sounds, patterns, mixer) and
-// the UI state. Called on exit, every 30 s when something changed, and when
-// a project is saved to a slot.
+// saveSession writes the whole project (all sounds, patterns, mixer) and the
+// UI state. Called every 30 s when something changed and when a project is
+// saved to a slot. 0.9.30: the card write (with fsync) runs in the background
+// (cardio.go); the project is encoded here, so what is written is this moment.
 func (a *app) saveSession() {
+	b, err := a.proj.JSON()
+	if err != nil {
+		a.log("PROJECT_SAVE_FAILED %v", err)
+		return
+	}
+	a.sq.projDirty = false
+	name := a.proj.Name
+	cio.Write(a.projectPath(), b, true, func(err error) {
+		if err != nil {
+			a.log("PROJECT_SAVE_FAILED %v", err)
+			a.saveFailed.Store(true)
+			return
+		}
+		a.log("SESSION_SAVED project=%q", name)
+	})
+	cio.Write(filepath.Join(a.user, "state_v7.json"), a.stateJSON(), false, nil)
+}
+
+func (a *app) stateJSON() []byte {
+	b, _ := json.MarshalIndent(savedState{a.octave, a.pageIdx, a.faderIdx, a.bank, pages[a.pageIdx].name}, "", "  ")
+	return b
+}
+
+// saveSessionNow: the same, on the spot (exit, after the queue is flushed).
+func (a *app) saveSessionNow() {
 	if err := a.proj.Save(a.projectPath()); err != nil {
 		a.log("PROJECT_SAVE_FAILED %v", err)
 	} else {
 		a.sq.projDirty = false
 	}
-	b, _ := json.MarshalIndent(savedState{a.octave, a.pageIdx, a.faderIdx, a.bank, pages[a.pageIdx].name}, "", "  ")
-	os.WriteFile(filepath.Join(a.user, "state_v7.json"), b, 0644)
+	os.WriteFile(filepath.Join(a.user, "state_v7.json"), a.stateJSON(), 0644)
 	a.log("SESSION_SAVED project=%q", a.proj.Name)
 }
 
@@ -1479,8 +1527,15 @@ func main() {
 	var msg []byte
 	lastDraw := time.Time{}
 	exit := false
+	a.wd.start(a.log)
+	ioMonitor(a.log)     // 0.9.30: jacks and mixer controls to app.log (iomon.go)
+	go a.mtRepairTakes() // 0.9.30: close takes a crash left open (mixtape_repair.go)
 	for !exit {
 		send(link.Heartbeat)
+		a.wd.tick()
+		if cio.takeChanged() {
+			a.dirty = true
+		}
 		if a.cs != nil {
 			for _, b := range a.cs.Read(buf) {
 				if b >= 0xF8 {
@@ -1567,7 +1622,8 @@ func main() {
 				}
 			}
 		}
-		if !a.tourDone {
+		a.ioTick()
+		if !a.tourDone && !a.ioc.on {
 			for a.tourIdx < len(a.tour) && a.tour[a.tourIdx].done(a) {
 				a.log("TOUR_STEP_DONE %d", a.tourIdx+1)
 				a.tourIdx++
@@ -1584,7 +1640,9 @@ func main() {
 		a.seqTick()
 		a.mtTick()
 		a.padsTick()
-		if a.dirty || time.Now().Before(a.ui.animUntil) || time.Since(lastDraw) > 300*time.Millisecond {
+		a.puiTick()
+		meter := pages[a.pageIdx].name == "GLOBAL" && a.mode == modePlay && time.Since(lastDraw) > 100*time.Millisecond // 0.9.30: USB meter
+		if a.dirty || meter || time.Now().Before(a.ui.animUntil) || time.Since(lastDraw) > 300*time.Millisecond {
 			a.draw()
 			a.dirty = false
 			lastDraw = time.Now()
@@ -1594,6 +1652,7 @@ func main() {
 	}
 
 	a.log("EXIT_TO_STOCK begin")
+	a.wd.off.Store(true)
 	if a.mt.rec || a.mt.stopping { // finish the take properly first
 		a.mtStop()
 		for t0 := time.Now(); time.Since(t0) < 4*time.Second && a.mt.stopping; time.Sleep(20 * time.Millisecond) {
@@ -1601,6 +1660,9 @@ func main() {
 		}
 	}
 	a.mtListenStop()
+	if !cio.Flush(3*time.Second, func() { send(link.Heartbeat) }) {
+		a.log("CARD_FLUSH_TIMEOUT pending=%d", cio.Pending())
+	}
 	a.padsSave(true)
 	a.lightsOff() // button lights off for the stock software
 	a.dsp.send("STOP")
@@ -1610,8 +1672,8 @@ func main() {
 		a.scr.Text(6, 90, 2, cWhite, "SAVING...")
 		a.scr.Flush()
 	}
-	a.saveSession()
-	a.saveCharacter()
+	a.saveSessionNow()
+	a.saveCharacterNow()
 	a.dsp.stop()
 	a.log("DSP_STOPPED")
 	if a.scr != nil {

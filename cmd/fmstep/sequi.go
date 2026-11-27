@@ -959,6 +959,9 @@ func (a *app) seqTick() {
 		a.paintPads()
 		a.dirty = true
 	}
+	if a.saveFailed.Swap(false) { // 0.9.30: the background save failed: try again
+		a.sq.projDirty = true
+	}
 	if a.sq.projDirty && now.Sub(a.sq.lastSave) > 30*time.Second {
 		a.sq.lastSave = now
 		a.saveSession()

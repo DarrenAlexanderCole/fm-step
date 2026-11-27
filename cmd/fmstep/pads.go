@@ -193,9 +193,15 @@ func (a *app) padsSave(now bool) {
 	if !a.pads.dirty || (!now && time.Since(a.pads.savedAt) < 2*time.Second) {
 		return
 	}
-	if os.WriteFile(a.kitPath(), a.kitJSON(), 0644) == nil {
-		a.pads.dirty, a.pads.savedAt = false, time.Now()
+	if now { // exit: on the spot, after anything still queued
+		cio.Flush(2*time.Second, nil)
+		if os.WriteFile(a.kitPath(), a.kitJSON(), 0644) == nil {
+			a.pads.dirty, a.pads.savedAt = false, time.Now()
+		}
+		return
 	}
+	cio.Write(a.kitPath(), a.kitJSON(), false, nil) // 0.9.30: in the background
+	a.pads.dirty, a.pads.savedAt = false, time.Now()
 }
 
 func (a *app) padsChanged() {
@@ -486,8 +492,8 @@ func (a *app) padPeaks(i int) []float64 {
 	if s.empty() {
 		return nil
 	}
-	if s.peaks == nil {
-		s.peaks, _ = wavPeaks(s.Path, s.Start, s.Len, 1024)
+	if s.peaks == nil { // 0.9.30: read in the background, drawn when it arrives
+		s.peaks = cio.Peaks(s.Path, s.Start, s.Len, 1024)
 	}
 	return s.peaks
 }
@@ -501,7 +507,7 @@ func (a *app) padTaken(i int) float64 {
 	if s.Len > 0 {
 		return s.Len
 	}
-	if t := wavSeconds(s.Path); t > 0 {
+	if t, _ := cio.Seconds(s.Path); t > 0 { // 0.9.30: from the cache
 		return math.Min(padMaxSecs, t-s.Start)
 	}
 	return 0

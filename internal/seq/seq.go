@@ -304,9 +304,19 @@ func Load(path string) (*Project, error) {
 	return p, nil
 }
 
+// JSON is what Save writes (0.9.30: the app encodes on the UI loop and
+// writes in the background).
+func (p *Project) JSON() ([]byte, error) {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
 // Save writes atomically (tmp, fsync, rename).
 func (p *Project) Save(path string) error {
-	b, err := json.Marshal(p)
+	b, err := p.JSON()
 	if err != nil {
 		return err
 	}
@@ -318,7 +328,7 @@ func (p *Project) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = f.Write(append(b, '\n')); err == nil {
+	if _, err = f.Write(b); err == nil {
 		err = f.Sync()
 	}
 	if cerr := f.Close(); err == nil {
