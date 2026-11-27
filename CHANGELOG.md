@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.31 — 27 Nov (speaker, SAMPLE IN inputs)
+- Speaker: plays only when nothing is in the headphones or the rear outs (Darren's rule). FM-STEP watches the codec's "Headphones Jack" and "Line Out Jack" and sets its "Builtin Speaker Switch" (found by the 0.9.30 OUTPUT CHECK logs). Logged as IO_SPEAKER on / off.
+- SAMPLE IN records from an input: the right button is INPUT, a drop-down list (REAR IN · MIC · USB-C · MIX); each press moves down, DATA turns it, it closes after 2.5 s. REAR / MIC flip the codec's "TRS Switch" / "Builtin Microphone Switch" (put back as found at Exit to Stock). USB-C records what a phone or computer plays into the MPC (44.1 kHz, converted to 48 kHz with the clocks kept together). MIX is the old behaviour (what FM-STEP plays).
+- A live stereo input meter (-60..0 dBFS, 1.5 s peak hold; green, amber from -6, red from -1 with TOO HOT), K1 GAIN (-24..+36 dB), K2 MONITOR (hear the input; MIXTAPE records it too). MIC starts with MONITOR at 0 (feedback). Messages for waiting (USB: pick the MPC as the phone's speaker) and very quiet.
+- The input devices open only while SAMPLE IN is on screen (engine: audioin.h / audioin_dev.h, INSRC INGAIN INMON INACT, IL meter, INSTATE log lines).
+- MIXTAPE: while recording, the live wave shows what goes to the card (MTL), so MONITOR no longer makes it jump.
+- Leaving the sampler saves the kit in the background (0.9.30 did it on the spot).
+
 ## 0.9.30 — 27 Nov (stability + I/O check)
 - No more freezes from the card (0.9.29 was restarted 6 times between 9 and 27 Nov: heartbeat_timeout, the UI loop stuck > 3 s). The UI loop no longer reads or writes the SD card: WAV lengths, waveforms and folder lists come from a cache filled in the background (cardio.go), and the autosave, kit, character and KEEP files are written in the background (newest wins; exit flushes, then saves as before). SAMPLE SELECT no longer scans every MIXTAPE take (that scan fed the old LIBRARY, no longer shown). While a folder or file is being read, the browser says READING...
 - Freeze recorder: if the UI loop ever stops for 1.5 s, app.log gets FREEZE and every goroutine's stack (before the supervisor's 3 s kill), and FREEZE_END when it moves again.

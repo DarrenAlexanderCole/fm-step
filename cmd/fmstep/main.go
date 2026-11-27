@@ -251,6 +251,12 @@ type dsp struct {
 	mt   mtData  // MIXTAPE and the mixer levels (mixtape.go)
 	pads padData // 0.9.27 pads: loads, SAMPLE IN, master gain (pads.go)
 
+	inMu      sync.Mutex // 0.9.31: IL lines, SAMPLE IN's input level (sampin.go)
+	inPk      [2]float64
+	inSrcSeen int
+	inState   int
+	inAt      time.Time
+
 	usbPeak    atomic.Uint64 // 0.9.30: UL lines, the level sent to USB (float64 bits)
 	usbReading atomic.Bool   // a phone / computer is reading the USB audio
 
@@ -306,6 +312,10 @@ func startDSP(bin, dev string, logf func(string, ...any)) (*dsp, error) {
 			line := sc.Text()
 			if strings.HasPrefix(line, "SPEC ") {
 				d.parseSpec(line)
+				continue
+			}
+			if strings.HasPrefix(line, "IL ") { // 0.9.31: SAMPLE IN meter, ~12 a second (not logged)
+				d.parseIL(line)
 				continue
 			}
 			if strings.HasPrefix(line, "UL ") { // 0.9.30: USB level, ~12 a second (not logged)
@@ -411,6 +421,7 @@ type tourStep struct {
 type app struct {
 	wd         freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc        ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
+	in         inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
 	usbHold    float64     // 0.9.30 USB meter peak hold (GLOBAL page)
 	usbHoldAt  time.Time
 	saveFailed atomic.Bool      // 0.9.30 a background project save failed: save again
@@ -1528,8 +1539,9 @@ func main() {
 	lastDraw := time.Time{}
 	exit := false
 	a.wd.start(a.log)
-	ioMonitor(a.log)     // 0.9.30: jacks and mixer controls to app.log (iomon.go)
-	go a.mtRepairTakes() // 0.9.30: close takes a crash left open (mixtape_repair.go)
+	ioMonitor(a.log)       // 0.9.30: jacks and mixer controls to app.log (iomon.go)
+	go speakerRoute(a.log) // 0.9.31: speaker only when no headphones and no rear outs (ioroute.go)
+	go a.mtRepairTakes()   // 0.9.30: close takes a crash left open (mixtape_repair.go)
 	for !exit {
 		send(link.Heartbeat)
 		a.wd.tick()
@@ -1664,7 +1676,8 @@ func main() {
 		a.log("CARD_FLUSH_TIMEOUT pending=%d", cio.Pending())
 	}
 	a.padsSave(true)
-	a.lightsOff() // button lights off for the stock software
+	codec.restore(a.log) // 0.9.31: the input switches as the stock software left them
+	a.lightsOff()        // button lights off for the stock software
 	a.dsp.send("STOP")
 	a.allNotesOff()
 	if a.scr != nil {

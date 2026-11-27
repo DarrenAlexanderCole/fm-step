@@ -34,6 +34,7 @@ static std::atomic<float> g_mt_gain{1.0f};
 static std::atomic<int> g_mt_comp{0};
 static float g_mt_env = 0;  // compressor envelope (audio thread)
 static std::atomic<int> g_mt_mon{0};
+static std::atomic<float> g_mt_lpk{0};  // 0.9.31: what is being recorded, for the live wave (MTL)
 static std::atomic<float> g_mt_camt{0.5f};   // 0.9.26 comp AMOUNT: 0.5 as before, 1 = 12 dB lower threshold
 static std::atomic<float> g_mt_gr{1.0f};     // lowest comp gain since the last report
 static std::atomic<float> g_mt_senda{0.0f};  // 0.9.26 COMP + FX: the dry mix into RACK send A
@@ -130,6 +131,8 @@ static inline void MixtapeWrite(float* pl, float* pr) {
   float al = fabsf(l), ar = fabsf(r);
   if (al > g_mt_pk[0].load(std::memory_order_relaxed)) g_mt_pk[0].store(al, std::memory_order_relaxed);
   if (ar > g_mt_pk[1].load(std::memory_order_relaxed)) g_mt_pk[1].store(ar, std::memory_order_relaxed);
+  float am = std::max(al, ar);
+  if (am > g_mt_lpk.load(std::memory_order_relaxed)) g_mt_lpk.store(am, std::memory_order_relaxed);
 }
 
 static void MtHeader(FILE* f, uint32_t frames) {
@@ -370,6 +373,9 @@ static void MixtapeReport(int tick) {
     if (g_mt_on.load() || g_mt_mon.load()) printf("MTG %.3f\n", g_mt_gr.exchange(1.0f));
   }
   if (g_mp_ended.exchange(0)) printf("MTPEND\n");
+  // 0.9.31: the live wave while recording shows what goes to the card (MONITOR
+  // only changes what you hear), ~30 a second like LV
+  if (tick % 8 == 0 && g_mt_on.load() == 1) printf("MTL %.4f\n", g_mt_lpk.exchange(0));
   if (g_lv_on.load() && tick % 8 == 0) {
     char hex[2 * (kTracks + 1) + 1];
     for (int i = 0; i < kTracks + 1; ++i) {

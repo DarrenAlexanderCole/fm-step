@@ -342,6 +342,7 @@ func (a *app) smpEnter(view int) {
 	if a.dsp != nil {
 		a.dsp.send("SCRUB %d", b2i(view == smpChop || view == smpSlice))
 	}
+	a.inActive(view == smpRecIn) // 0.9.31: the input runs only on SAMPLE IN
 	// 0.9.30: no smpScan here any more. It read the header of every MIXTAPE
 	// take and sample on the UI loop for the old LIBRARY (no longer drawn),
 	// and froze 0.9.29 twice on SAMPLE SELECT.
@@ -363,8 +364,12 @@ func (a *app) smpLeave() {
 	if a.dsp != nil {
 		a.dsp.send("SCRUB 0")
 	}
+	a.inActive(false)
 	a.mtListenStop()
-	a.padsSave(true)
+	if a.pads.dirty { // 0.9.31: in the background (was on the spot, on the UI loop)
+		cio.Write(a.kitPath(), a.kitJSON(), false, nil)
+		a.pads.dirty, a.pads.savedAt = false, time.Now()
+	}
 	a.smp.view = smpOff
 	if a.scr != nil {
 		a.scr.Invalidate()

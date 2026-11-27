@@ -60,6 +60,7 @@ type mtData struct {
 	lvAt       time.Time
 	recent     []float64 // the mix level, ~30 a second (-48..0 dB as 0..1), newest last
 	recEnv     []float64 // the take being recorded, one level per report (~0.1 s)
+	mtlAt      time.Time // 0.9.31: last MTL (recording): LV stops drawing the wave
 }
 
 func db48(lin float64) float64 { return math.Max(0, math.Min(1, (20*math.Log10(lin+1e-6)+48)/48)) }
@@ -83,7 +84,9 @@ func (d *mtData) parse(line string, logf func(string, ...any)) bool {
 				d.lv[j] = uint8(v)
 			}
 			d.lvAt = time.Now()
-			d.recent = append(d.recent, math.Max(0, (float64(d.lv[lvMix])/255*60-12)/48))
+			if time.Since(d.mtlAt) > 300*time.Millisecond { // 0.9.31: while recording, MTL draws the wave
+				d.recent = append(d.recent, math.Max(0, (float64(d.lv[lvMix])/255*60-12)/48))
+			}
 			if len(d.recent) > 300 {
 				d.recent = append(d.recent[:0], d.recent[len(d.recent)-150:]...)
 			}
@@ -102,6 +105,22 @@ func (d *mtData) parse(line string, logf func(string, ...any)) bool {
 			d.frames = nf
 			d.drops, _ = strconv.Atoi(f[4])
 			d.recAt = time.Now()
+			d.mu.Unlock()
+		}
+		return true
+	case "MTL": // 0.9.31: what is being recorded, ~30 a second: the live wave while recording
+		if len(f) == 2 {
+			pk, _ := strconv.ParseFloat(f[1], 64)
+			v := 0.0
+			if pk > 1e-6 {
+				v = math.Max(0, (20*math.Log10(pk)+48)/48)
+			}
+			d.mu.Lock()
+			d.recent = append(d.recent, v)
+			if len(d.recent) > 300 {
+				d.recent = append(d.recent[:0], d.recent[len(d.recent)-150:]...)
+			}
+			d.mtlAt = time.Now()
 			d.mu.Unlock()
 		}
 		return true

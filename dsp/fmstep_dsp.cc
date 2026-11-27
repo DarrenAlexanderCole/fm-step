@@ -1041,6 +1041,7 @@ static void KillAll();
 #include "sampler.h"  // FLUX part 2: tape, GRAB, slices, scrub
 #include "mixtape.h"  // 0.9.22: MIXTAPE recorder, LISTEN, mixer levels
 #include "padsampler.h"  // 0.9.27: every pad its own sound
+#include "audioin.h"     // 0.9.31: SAMPLE IN from the rear inputs, the mic, USB-C
 
 // ---- RACK MASTER (0.9.27): a bus compressor and a limiter at the very end
 struct MasterParams { bool mc, lim; float thr, ratio, ca, cr, mk, ceil, lr; };
@@ -1324,6 +1325,8 @@ static void RenderBlock(float* out) {
   MasterParams mcp = MasterPrep();
   float smp_l[kBlock] = {0}, smp_r[kBlock] = {0};
   SamplerRender(smp_l, smp_r);
+  InBlock();  // 0.9.31: SAMPLE IN's input (rear, mic, USB-C), when one is picked
+  const float in_mon = g_in_have ? g_in_mon.load(std::memory_order_relaxed) : 0.0f;
   {
     int ct = g_pad_track.load(std::memory_order_relaxed);
     if (ct < 0) ct = g_chop_track.load(std::memory_order_relaxed);
@@ -1363,7 +1366,14 @@ static void RenderBlock(float* out) {
     l *= g_kill_g;
     rr *= g_kill_g;
     TapeWrite(l, rr);  // the rolling tape: what you hear, before MAIN VOLUME
-    PadRecWrite(l, rr);  // SAMPLE IN: the mix onto a pad
+    InMeterMix(l, rr);  // 0.9.31: SAMPLE IN from MIX: its meter
+    if (g_in_have) {
+      PadRecWrite(g_in_l[n], g_in_r[n]);  // 0.9.31: SAMPLE IN from an input onto a pad
+      l += g_in_l[n] * in_mon;  // MONITOR: hear it (MIXTAPE records it too)
+      rr += g_in_r[n] * in_mon;
+    } else if (g_in_src.load(std::memory_order_relaxed) == 0 || !g_in_act.load(std::memory_order_relaxed)) {
+      PadRecWrite(l, rr);  // SAMPLE IN: the mix onto a pad
+    }
     MixtapeWrite(&l, &rr);  // MIXTAPE: the same, to the card (when recording); MONITOR: hear it processed
     LevelPeak(kTracks, std::max(fabsf(l), fabsf(rr)));
     MixtapePlay(&l, &rr);  // LISTEN: a take from the card (not recorded)
@@ -1511,6 +1521,7 @@ static int Parse(const char* line, Cmd* c) {
     int sr = SamplerParse(op, a, c);
     if (sr >= 0) return sr;
     if (MixtapeParse(op, a) == 0) return 0;
+    if (InParse(op, a) == 0) return 0;
   }
   if (!strcmp(op, "P")) {
     if (sscanf(a, "%63s %f", name, &v) != 2) return 0;
@@ -1699,6 +1710,7 @@ static int FindUac2Card() {
 }
 
 static std::atomic<bool> g_quit{false};
+#include "audioin_dev.h"  // 0.9.31: capture threads (needs PcmOpen's helpers, NowUs, g_quit)
 
 static void* UsbThread(void*) {
   int card = FindUac2Card();
@@ -1872,6 +1884,7 @@ static void* OutThread(void*) {
     PrintReps();
     MixtapeReport(++mt_tick);
     PadReport(mt_tick);
+    InReport(mt_tick);
     MasterReport(mt_tick);
     if (spec_tick % 10 == 5) SamplerTapeReport();
     { Cmd gc; if (SamplerPoll(&gc)) while (!g_grab_swaps.Push(gc)) usleep(1000); }
@@ -2028,6 +2041,10 @@ int main(int argc, char** argv) {
   pthread_create(&ot, nullptr, OutThread, nullptr);
   bool usb = getenv("FMSTEP_NO_USB_AUDIO") == nullptr;
   if (usb) pthread_create(&ut, nullptr, UsbThread, nullptr);
+  InInit();  // 0.9.31: input capture threads (idle until SAMPLE IN asks)
+  pthread_t it1, it3;
+  pthread_create(&it1, nullptr, InThread, (void*)(intptr_t)1);
+  pthread_create(&it3, nullptr, InThread, (void*)(intptr_t)3);
 
   char line[256];
   while (fgets(line, sizeof(line), stdin)) {
@@ -2041,6 +2058,8 @@ int main(int argc, char** argv) {
   pthread_join(at, nullptr);
   pthread_join(ot, nullptr);
   if (usb) pthread_join(ut, nullptr);
+  pthread_join(it1, nullptr);
+  pthread_join(it3, nullptr);
   printf("EXIT xruns=%ld usb=%s usb_frames=%ld\n", g_pcm.xruns, g_usb_info, g_usb_frames.load());
   return 0;
 }

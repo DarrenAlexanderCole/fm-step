@@ -21,3 +21,9 @@ Read `handoff-0.9.29.md` first (workflow, safety rules, architecture). This note
 2. Routing Darren asked for: headphones always on and following MAIN VOLUME; when the rear outs are plugged in, sound only from headphones + rear outs, never the speaker. Use the switch / control the check finds.
 3. USB: from STATS usb_peak_db and USB_STREAM vs how hot the iPhone recording sounds, decide between a lower default, a limiter on the USB copy, or telling the phone app's input gain.
 4. Then Darren's list in handoff-0.9.29 §8.
+
+## 0.9.31 (27 Nov, built after the 0.9.30 test)
+- 0.9.30 on hardware: no freezes (31 min), takes repaired, OUTPUT CHECK not run but the startup log listed the codec controls: Headphones Jack, Line Out Jack, Builtin Speaker Switch, TRS Switch, Builtin Microphone Switch, Playback Volume. Input devices: event1 "I2S Headphones" (SW_HEADPHONE_INSERT), event2 "I2S Line Out Jack" (SW_LINEOUT_INSERT). The iPhone never read the USB stream.
+- Darren's rules: speaker only when nothing is in headphones or rear outs. SAMPLE IN must record the rear input or the phone (it recorded only the mix).
+- 0.9.31: ioroute.go (speaker + input switches), sampin.go (INPUT list, meter, GAIN, MONITOR), dsp/audioin.h + audioin_dev.h (capture threads, I2S at 48k, UAC2 at its rate via UsbResampler). The capture side is untested on hardware: check INSTATE lines.
+- Next after 0.9.31's test: 0.9.32 instruments (tracks 1-8 fresh: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE; page 1 INSTRUMENT, an OSCILLATOR page, an LFO page; MODEL page and old names gone). Open: keep a backup of the old project (recommended yes); GRANULAR as Plaits' grain sounds or true granular from samples.

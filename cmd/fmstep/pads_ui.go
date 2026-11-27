@@ -208,6 +208,8 @@ func (a *app) smpScreen(b int) {
 			}
 		case 1:
 			a.recInToggle()
+		case 2: // 0.9.31: INPUT (sampin.go)
+			a.inNext(1)
 		}
 	case smpBanks:
 		if b == 1 {
@@ -299,6 +301,10 @@ func (a *app) smpData(d2 byte) {
 		d = -1
 	}
 	switch a.smp.view {
+	case smpRecIn: // 0.9.31: DATA moves the open INPUT list
+		if time.Since(a.in.menuAt) < 2500*time.Millisecond {
+			a.inNext(d)
+		}
 	case smpTape:
 		if n := len(a.pui.bents); n > 0 {
 			a.pui.bidx = max(0, min(n-1, a.pui.bidx+d*a.padAccel()))
@@ -443,6 +449,9 @@ func (a *app) smpKnob(k, delta int) {
 	case smpTape:
 		a.browseKnob(k, delta)
 		return
+	case smpRecIn: // 0.9.31: K1 GAIN, K2 MONITOR
+		a.inKnob(k, delta)
+		return
 	case smpShaper:
 		if a.smp.ask >= 0 {
 			a.say("THIS PAD IS EMPTY  ·  LEFT: SAMPLE IN  ·  RIGHT: SAMPLE SELECT")
@@ -582,7 +591,7 @@ func (a *app) recInToggle() {
 	a.dsp.pads.mu.Unlock()
 	a.dsp.send("PREC %d", i)
 	a.say("RECORDING ONTO " + slotName(i) + "  ·  MIDDLE: STOP (UP TO 20 S)")
-	a.log("PAD_REC_START %s", slotName(i))
+	a.log("PAD_REC_START %s input=%s gain_db=%.1f", slotName(i), inNames[a.inSrc()], a.char["in_gain"])
 }
 
 // ---------------------------------------------------------------- SAMPLE SELECT
@@ -1301,35 +1310,4 @@ func (a *app) drawBanks(c *gfx.Canvas) {
 		}
 	}
 	a.uiBottom(c, "PAD BANK: NEXT BANK  ·  PADS: PLAY / PICK  ·  PUSH: SHAPE  ·  ERASE + PAD: EMPTY")
-}
-
-// SAMPLE IN: record what you hear onto the pad
-func (a *app) drawRecIn(c *gfx.Canvas) {
-	i := a.padSel()
-	mid := "RECORD"
-	if a.pads.recOn {
-		mid = "STOP"
-	}
-	btnLegend(c, [3]string{"BACK", mid, ""}, map[bool]int{true: 1, false: -1}[a.pads.recOn])
-	c.Text(10, 46, "SAMPLE IN", gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(112, 47, "ONTO "+slotName(i)+"  ·  WHAT YOU HEAR", gfx.Small, uDim, gfx.Left|gfx.Mid)
-	glass(c, 8, 58, 304, 116, 10, uRed)
-	a.dsp.pads.mu.Lock()
-	n := a.dsp.pads.recLen
-	a.dsp.pads.mu.Unlock()
-	secs := float64(n) / 48000
-	if a.pads.recOn {
-		secs = math.Max(secs, time.Since(a.pads.recStart).Seconds())
-		if secs >= padMaxSecs+0.2 {
-			a.recInToggle()
-		}
-	}
-	c.Text(160, 104, fmt.Sprintf("%.1f S", math.Min(secs, padMaxSecs)), gfx.Title, uText, gfx.Center|gfx.Mid)
-	c.RoundRect(28, 130, 264, 6, 3, uPanel2, 1)
-	c.RoundRect(28, 130, 264*math.Min(1, secs/padMaxSecs), 6, 3, uRed, 0.9)
-	if a.pads.recOn && int(time.Since(a.pads.recStart).Seconds()*2)%2 == 0 {
-		c.Circle(28, 104, 5, uRed, 1)
-	}
-	c.Text(160, 152, "UP TO 20 S  ·  PLAY THE PADS, THE SYNTHS, THE TAPE: IT ALL GOES IN", gfx.Small, uDim, gfx.Center|gfx.Mid)
-	a.uiBottom(c, "MIDDLE / PUSH: RECORD · STOP  ·  LEFT: BACK")
 }
