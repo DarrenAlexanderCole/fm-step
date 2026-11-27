@@ -61,6 +61,7 @@ type seqUI struct {
 	projNames [16]string
 	previews  []preview
 	flash     [seq.Tracks]time.Time
+	padHit    [128]time.Time // 0.9.32: a pad slot played by the sequence (MUTE: PAD pages)
 	lastPaint time.Time
 
 	// tour progress
@@ -818,10 +819,15 @@ func (a *app) onSeqButton(note byte) bool {
 // hardStop: STOP means silence. The sequencer stops and the engine fades
 // everything (notes, echoes, reverb, stutter) out in 30 ms, without a click.
 func (a *app) hardStop() {
-	a.dsp.lines([]string{"STOP", "KILL"})
+	a.dsp.lines([]string{"STOP", "KILL", "PX"})
 	for idx := range a.held {
 		delete(a.held, idx)
 	}
+	a.mtListenStop() // 0.9.32: a file playing in SAMPLE SELECT / a take (LISTEN) stops too
+	for i := range a.smp.held {
+		a.smp.held[i] = false
+	}
+	a.smp.btnHeld = false
 	a.sq.playing, a.sq.posPat, a.sq.recVal = false, -1, nil
 	a.followPage()
 	a.say("STOP: ALL SOUND OFF")
@@ -955,6 +961,10 @@ func (a *app) seqTick() {
 	if (a.mode == modePatterns || a.mode == modeTracks || a.mode == modeFX) && now.Sub(a.sq.lastPaint) > 100*time.Millisecond {
 		a.paintPads()
 	}
+	if a.sq.muteMode != muteOff && now.Sub(a.sq.lastPaint) > 60*time.Millisecond { // 0.9.32: MUTE pads blink with activity
+		a.paintMutePads()
+		a.sq.lastPaint = now
+	}
 	if a.loopShown() && !a.sq.loopPainted {
 		a.paintPads()
 		a.dirty = true
@@ -991,6 +1001,9 @@ func (a *app) onEngineLine(l string) {
 			for t := 0; t < seq.Tracks; t++ {
 				if st := &a.proj.Pat[p].S[t][s]; st.On {
 					a.sq.flash[t] = now
+					if t >= 8 && st.Note >= 36 && st.Note < 52 {
+						a.sq.padHit[(t-8)*16+st.Note-36] = now
+					}
 					if !a.proj.Tracks[t].Muted {
 						a.addHit(t, st.Note, st.Vel, s, a.proj.Pat[p].Len)
 					}

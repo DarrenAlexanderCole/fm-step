@@ -732,14 +732,39 @@ func (a *app) loadCharacter() {
 			}
 			for k, v := range m {
 				if _, ok := charDefaults[k]; ok {
-					a.char[k] = math.Max(0, math.Min(1, v))
+					lo, hi := 0.0, 1.0
+					if r, raw := charRange[k]; raw { // 0.9.32: settings that are not 0..1
+						lo, hi = r[0], r[1]
+					}
+					a.char[k] = math.Max(lo, math.Min(hi, v))
 				}
 			}
 		}
 	}
+	// 0.9.32: USB LEVEL at the bottom (-40 dB) sent the iPhone a whisper that
+	// turned to crunch when turned up. Once: bring a setting under -20 dB to -6 dB.
+	if a.char["usb_fix_0932"] == 0 {
+		if a.char["usb_level"] < 0.5 {
+			a.log("USB_LEVEL_RAISED from_db=%.1f to_db=-6.0", usbDb(a.char["usb_level"]))
+			a.char["usb_level"] = 0.85
+		}
+		a.char["usb_fix_0932"] = 1
+		defer a.saveCharacter()
+	}
 	for k, v := range a.char {
+		if _, raw := charRange[k]; raw {
+			continue // app-side settings, not engine parameters
+		}
 		a.dsp.set(k, v)
 	}
+}
+
+// charRange: character settings whose values are not 0..1 (0.9.32).
+var charRange = map[string][2]float64{
+	"in_src":       {0, 3},
+	"in_gain":      {-24, 36},
+	"in_mon":       {0, 1},
+	"usb_fix_0932": {0, 1},
 }
 
 func (a *app) saveCharacter() { // 0.9.30: in the background (cardio.go)

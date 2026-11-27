@@ -241,27 +241,20 @@ func (a *app) smpScreen(b int) {
 				a.smpPad(a.smp.sel, 110, true)
 				a.smp.btnHeld = true
 			case 2:
-				a.pui.page, a.pui.trimSet = pageTrim, false
-				a.say("TRIM  ·  LEFT / RIGHT: IN / OUT  ·  AGAIN: LOCK")
+				a.pui.page = pageTrim
+				a.say("TRIM  ·  K1: IN  ·  K3: OUT  ·  DATA: ZOOM")
 			}
-		case pageTrim:
+		case pageTrim: // 0.9.32: the buttons only change pages; K1 / K3 move IN / OUT
 			switch b {
+			case 0:
+				a.pui.page = pageEnv
+				a.say("ENV")
 			case 1:
 				a.smpPad(a.smp.sel, 110, true)
 				a.smp.btnHeld = true
-			default:
-				out := b == 2
-				if a.pui.trimSet && a.pui.trimOut == out {
-					lk := &a.pui.inLock
-					if out {
-						lk = &a.pui.outLock
-					}
-					*lk = !*lk
-					a.say(map[bool]string{false: "IN", true: "OUT"}[out] + map[bool]string{true: " LOCKED", false: " UNLOCKED"}[*lk])
-				} else {
-					a.pui.trimOut, a.pui.trimSet = out, true
-					a.say(map[bool]string{false: "IN", true: "OUT"}[out] + "  ·  DATA MOVES IT  ·  PUSH: FINE")
-				}
+			case 2:
+				a.pui.page = pageTune
+				a.say("TUNE")
 			}
 		case pageTune:
 			switch b {
@@ -273,6 +266,9 @@ func (a *app) smpScreen(b int) {
 			case 1:
 				a.smpPad(a.smp.sel, 110, true)
 				a.smp.btnHeld = true
+			case 2: // 0.9.32: round to ENV
+				a.pui.page = pageEnv
+				a.say("ENV")
 			}
 		}
 	}
@@ -285,11 +281,17 @@ func (a *app) smpPush() {
 	case smpBanks:
 		a.samplerOpen(smpShaper)
 	case smpShaper:
-		if a.pui.page == pageTrim {
-			a.pui.fine = !a.pui.fine
-			a.say(map[bool]string{true: "FINE", false: "BIG MOVES"}[a.pui.fine])
+		if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
+			a.pui.zoom = 1
+			a.say("ZOOM: ALL")
 		}
 	case smpRecIn:
+		if time.Since(a.in.menuAt) < 2500*time.Millisecond { // 0.9.32: PUSH picks the input, it doesn't record
+			a.in.menuAt = time.Time{}
+			a.say("INPUT  ·  " + inNames[a.inSrc()])
+			a.dirty = true
+			return
+		}
 		a.recInToggle()
 	}
 }
@@ -301,10 +303,8 @@ func (a *app) smpData(d2 byte) {
 		d = -1
 	}
 	switch a.smp.view {
-	case smpRecIn: // 0.9.31: DATA moves the open INPUT list
-		if time.Since(a.in.menuAt) < 2500*time.Millisecond {
-			a.inNext(d)
-		}
+	case smpRecIn: // DATA opens the INPUT list (0.9.32), then moves it
+		a.inNext(d)
 	case smpTape:
 		if n := len(a.pui.bents); n > 0 {
 			a.pui.bidx = max(0, min(n-1, a.pui.bidx+d*a.padAccel()))
@@ -314,7 +314,11 @@ func (a *app) smpData(d2 byte) {
 		a.paintPads()
 	case smpShaper:
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
-			a.trimMove(d * a.padAccel())
+			if a.shift { // 0.9.32: SHIFT + DATA moves the last marker touched, finely
+				a.trimMarker(a.pui.trimOut, d*a.padAccel(), true)
+			} else { // DATA zooms in on the last marker touched
+				a.pui.zoom = math.Max(0.002, math.Min(1, a.trimZoom()*math.Pow(1.08, -float64(d*a.padAccel()))))
+			}
 			break
 		}
 		a.smp.sel = (a.smp.sel + d + 16) % 16
@@ -479,19 +483,23 @@ func (a *app) smpKnob(k, delta int) {
 			pick("R", &e.R)
 		}
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
-	case pageTrim:
+	case pageTrim: // 0.9.32: K1 IN, K2 HEIGHT (SHIFT: SNAP), K3 OUT
 		switch k {
 		case 0:
-			a.pui.height = math.Max(1, math.Min(8, a.trimHeight()*math.Pow(1.04, float64(delta))))
+			a.trimMarker(false, delta, false)
 		case 1:
-			a.pui.acc[1] += float64(delta)
-			if math.Abs(a.pui.acc[1]) >= 8 {
-				a.pui.acc[1] = 0
-				a.pui.snap = !a.pui.snap
-				a.say(map[bool]string{true: "SNAP: ZERO CROSSINGS (NO CLICKS)", false: "SNAP OFF"}[a.pui.snap])
+			if a.shift {
+				a.pui.acc[1] += float64(delta)
+				if math.Abs(a.pui.acc[1]) >= 8 {
+					a.pui.acc[1] = 0
+					a.pui.snap = !a.pui.snap
+					a.say(map[bool]string{true: "SNAP: ZERO CROSSINGS (NO CLICKS)", false: "SNAP OFF"}[a.pui.snap])
+				}
+			} else {
+				a.pui.height = math.Max(1, math.Min(8, a.trimHeight()*math.Pow(1.04, float64(delta))))
 			}
 		case 2:
-			a.pui.zoom = math.Max(0.004, math.Min(1, a.trimZoom()*math.Pow(1.05, -float64(delta))))
+			a.trimMarker(true, delta, false)
 		}
 	case pageTune:
 		key := func(name string) string { return fmt.Sprintf("pad%d:%s", i, name) }
@@ -529,19 +537,14 @@ func (a *app) trimZoom() float64 {
 func (a *app) trimHeight() float64 { return math.Max(1, a.pui.height) }
 
 // trimMove: DATA moves IN or OUT (big moves = a 60th of the view; fine = a 1200th)
-func (a *app) trimMove(clicks int) {
+// trimMarker moves IN (out false) or OUT: a knob step is 1/60 of the view,
+// fine (SHIFT + DATA) 1/1200 of it. The view zooms around the marker moved last.
+func (a *app) trimMarker(out bool, clicks int, fine bool) {
 	i := a.padSel()
 	s := a.pslot(i)
-	if !a.pui.trimSet {
-		a.say("LEFT: IN  ·  RIGHT: OUT  ·  THEN DATA MOVES IT")
-		return
-	}
-	if (a.pui.trimOut && a.pui.outLock) || (!a.pui.trimOut && a.pui.inLock) {
-		a.say(map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut] + " IS LOCKED  ·  PRESS ITS BUTTON AGAIN")
-		return
-	}
+	a.pui.trimOut, a.pui.trimSet = out, true
 	step := a.trimZoom() / 60
-	if a.pui.fine {
+	if fine {
 		step = a.trimZoom() / 1200
 	}
 	mv := float64(clicks) * step
@@ -1012,21 +1015,7 @@ func (a *app) smpHot() int {
 func (a *app) drawTrim(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
-	in, out := "IN", "OUT"
-	if a.pui.inLock {
-		in = "IN · LOCK"
-	}
-	if a.pui.outLock {
-		out = "OUT · LOCK"
-	}
-	on := -1 // 0.9.28: nothing picked until LEFT (IN) or RIGHT (OUT)
-	if a.pui.trimSet {
-		on = 0
-		if a.pui.trimOut {
-			on = 2
-		}
-	}
-	btnLegend(c, [3]string{in, "PLAY", out}, on)
+	btnLegend(c, [3]string{"ENV", "PLAY", "TUNE"}, -1) // 0.9.32: pages only
 	a.padTitle(c, i)
 	x0, y0, w, h := 8.0, 58.0, 304.0, 116.0
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
@@ -1058,16 +1047,10 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	c.Rect(x0+8, y0+8, math.Max(0, clip(xi)-(x0+8)), h-16, uBG, 0.45)
 	c.Rect(clip(xo), y0+8, math.Max(0, x0+w-8-clip(xo)), h-16, uBG, 0.45)
 	if xi >= x0+8 && xi <= x0+w-8 {
-		c.Line(xi, y0+8, xi, y0+h-12, 1.4, knobCols[0], 0.95)
-		if a.pui.inLock {
-			lockIconUI(c, xi, y0+14, knobCols[0])
-		}
+		c.Line(xi, y0+8, xi, y0+h-12, map[bool]float64{true: 1.4, false: 2.2}[a.pui.trimOut], knobCols[0], 0.95)
 	}
 	if xo >= x0+8 && xo <= x0+w-8 {
-		c.Line(xo, y0+8, xo, y0+h-12, 1.4, knobCols[2], 0.95)
-		if a.pui.outLock {
-			lockIconUI(c, xo, y0+14, knobCols[2])
-		}
+		c.Line(xo, y0+8, xo, y0+h-12, map[bool]float64{true: 2.2, false: 1.4}[a.pui.trimOut], knobCols[2], 0.95)
 	}
 	if p := a.padPlaying(a.smp.sel); p >= 0 {
 		pv := s.In + p*(s.Out-s.In)
@@ -1085,13 +1068,13 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	if z*taken < 1 {
 		zs = fmt.Sprintf("%.0f MS", z*taken*1000)
 	}
-	mockKnobs(c, [3]string{"HEIGHT", "SNAP", "ZOOM"}, [3]string{fmt.Sprintf("x%.1f", a.trimHeight()), map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap], zs},
-		[3]float64{(a.trimHeight() - 1) / 7, b2f(a.pui.snap), 1 - math.Log(z)/math.Log(0.004)}, a.smpHot())
-	fine := "PUSH: FINE"
-	if a.pui.fine {
-		fine = "FINE  ·  PUSH: BIG MOVES"
+	k2l, k2v, k2n := "HEIGHT", fmt.Sprintf("x%.1f", a.trimHeight()), (a.trimHeight()-1)/7
+	if a.shift {
+		k2l, k2v, k2n = "SNAP", map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap], b2f(a.pui.snap)
 	}
-	a.uiBottom(c, "DATA: MOVE (FAST: FAR)  ·  "+fine+"  ·  CHOP: TUNE")
+	mockKnobs(c, [3]string{"IN", k2l, "OUT"}, [3]string{clockFine(s.In * taken), k2v, clockFine(s.Out * taken)},
+		[3]float64{s.In, k2n, s.Out}, a.smpHot())
+	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]+")  ·  SHIFT + DATA: FINE  ·  PUSH: ALL")
 }
 
 func b2f(b bool) float64 {
@@ -1110,7 +1093,7 @@ func lockIconUI(c *gfx.Canvas, x, y float64, col uint32) {
 func (a *app) drawTune(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
-	btnLegend(c, [3]string{map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev], "PLAY", ""}, map[bool]int{true: 0, false: -1}[s.Rev])
+	btnLegend(c, [3]string{map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev], "PLAY", "ENV"}, map[bool]int{true: 0, false: -1}[s.Rev])
 	a.padTitle(c, i)
 	glass(c, 8, 58, 304, 116, 10, 0x9AA0A6)
 	wave := a.padWave(i, 288)

@@ -275,6 +275,18 @@ func nextTake(dir string) (string, int) {
 func (a *app) mtRecButton(down bool) {
 	if down {
 		a.mt.recDown, a.mt.recUsed = time.Now(), false
+		if a.shift && a.mode != modeConfirmExit { // 0.9.32: SHIFT + SAMPLE RECORD acts on the press
+			a.mt.recUsed = true // the release does nothing
+			if a.mtOnScreen() {
+				a.mtShow(false)
+			} else {
+				a.sq.muteMode = muteOff // whatever was in front goes
+				a.util.menu = false
+				a.mtShow(true)
+				a.paintPads()
+			}
+			a.log("MIXTAPE_VIEW %t", a.mt.view)
+		}
 		return
 	}
 	if a.mt.recUsed || time.Since(a.mt.recDown) > 700*time.Millisecond || a.mode == modeConfirmExit {
@@ -289,6 +301,12 @@ func (a *app) mtRecButton(down bool) {
 	} else if !a.mt.stopping {
 		a.mtStart()
 	}
+}
+
+// mtOnScreen: the tape is what the screen shows (not just switched on behind
+// MUTE or the PROJECT menu).
+func (a *app) mtOnScreen() bool {
+	return a.mt.view && a.sq.muteMode == muteOff && !a.util.menu && a.mode != modeConfirmExit
 }
 
 func (a *app) mtShow(on bool) {
@@ -479,7 +497,7 @@ func (a *app) mtTick() {
 		a.mt.endSeq = endSeq
 	}
 	// levels for the mixer dots (and the cassette while listening)
-	want := a.mt.view || (a.mode == modeTracks && a.ui.mixer && a.smp.view == smpOff)
+	want := a.mt.view || (a.mode == modeTracks && a.ui.mixer && a.smp.view == smpOff) || a.sq.muteMode != muteOff // 0.9.32: MUTE shows activity
 	if want != a.mt.lvOn {
 		a.mt.lvOn = want
 		a.dsp.send("LEVELS %d", b2i(want))

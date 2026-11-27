@@ -85,3 +85,43 @@ func TestMixtapeLiveWaveFromRecording(t *testing.T) {
 		t.Fatalf("LV drew while recording: %d -> %d", n, len(d.mt.recent))
 	}
 }
+
+// 0.9.32: SHIFT + SAMPLE RECORD brings the tape to the front from MUTE, on the press.
+func TestShiftRecShowsTape(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.sq.muteMode = muteTracks
+	a.mt.view = true // switched on, but MUTE is in front
+	a.shift = true
+	a.mtRecButton(true)
+	if !a.mtOnScreen() || a.sq.muteMode != muteOff {
+		t.Fatalf("tape not in front: view=%t mute=%d", a.mt.view, a.sq.muteMode)
+	}
+	a.shift = false // SHIFT let go first: the release must not start a take
+	a.mtRecButton(false)
+	if a.mt.rec {
+		t.Fatal("release started recording")
+	}
+	a.shift = true
+	a.mtRecButton(true)
+	if a.mt.view {
+		t.Fatal("second press did not hide the tape")
+	}
+}
+
+// 0.9.32: with the INPUT list open, PUSH picks; it does not record.
+func TestSampleInPushPicks(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.samplerOpen(smpShaper)
+	a.smpEnter(smpRecIn)
+	a.smpData(1) // DATA opens the list
+	a.smpPush()
+	if a.pads.recOn {
+		t.Fatal("PUSH recorded with the list open")
+	}
+	a.smpPush()
+	if !a.pads.recOn {
+		t.Fatal("PUSH did not record with the list closed")
+	}
+}

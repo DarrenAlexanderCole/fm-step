@@ -37,6 +37,7 @@ func init() {
 	charDefaults["in_src"] = inRear
 	charDefaults["in_gain"] = 0 // dB
 	charDefaults["in_mon"] = 1  // REAR / USB: hear it; MIC starts at 0 (feedback)
+	charDefaults["usb_fix_0932"] = 0
 }
 
 type inState struct {
@@ -247,5 +248,9 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		a.animate(time.Now().Add(200 * time.Millisecond))
 	}
 	a.animate(time.Now().Add(120 * time.Millisecond)) // the meter moves
-	a.uiBottom(c, "MIDDLE: RECORD · STOP  ·  RIGHT: INPUT  ·  K1 GAIN  ·  K2 MONITOR")
+	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
+		a.uiBottom(c, "DATA / RIGHT: MOVE  ·  PUSH: PICK")
+	} else {
+		a.uiBottom(c, "MIDDLE: RECORD · STOP  ·  DATA / RIGHT: INPUT  ·  K1 GAIN  ·  K2 MONITOR")
+	}
 }

@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.32 — 27 Nov (fixes from the 0.9.31 test)
+- STOP: also stops a file playing in SAMPLE SELECT or a take (LISTEN), and the held pad previews (STOP STOP left them playing in the sampler).
+- TRIM: the screen buttons only change pages (LEFT: ENV, RIGHT: TUNE; on TUNE, RIGHT goes round to ENV), so ENV · TRIM · TUNE no longer gets mixed up with the OUT marker. K1 moves IN, K3 moves OUT, K2 HEIGHT (SHIFT + K2: SNAP). DATA zooms around the marker moved last; SHIFT + DATA moves it finely; PUSH shows the whole sound. The IN / OUT locks are gone.
+- SAMPLE IN: turning DATA opens the INPUT list; with the list open, PUSH picks the input and closes it (it used to start recording).
+- MUTE pages: each track box lights and shows a level bar while the track sounds (the engine's track levels), and blinks dimly when a muted track's notes go by; PAD pages blink with the pad's steps. The pads do the same (bright while sounding).
+- SHIFT + SAMPLE RECORD acts on the press and always brings MIXTAPE to the front (from MUTE, the PROJECT menu, the sampler, any page); pressed again it hides it. Letting go of SHIFT first no longer starts a take.
+- USB-C: the 0.9.31 iPhone clip measured -38 to -47 dBFS, the same as the USB meter: USB LEVEL was at its bottom (-40 dB), and the quiet signal turned to crunch when turned up. Once, a USB LEVEL under -20 dB is raised to -6 dB (USB_LEVEL_RAISED in app.log). Aim for about -12 dB on the GLOBAL USB meter.
+- Character settings that are not 0..1 (SAMPLE IN input, gain, monitor) are no longer squeezed into 0..1 when loaded, and are not sent to the engine as parameters.
+
 ## 0.9.31 — 27 Nov (speaker, SAMPLE IN inputs)
 - Speaker: plays only when nothing is in the headphones or the rear outs (Darren's rule). FM-STEP watches the codec's "Headphones Jack" and "Line Out Jack" and sets its "Builtin Speaker Switch" (found by the 0.9.30 OUTPUT CHECK logs). Logged as IO_SPEAKER on / off.
 - SAMPLE IN records from an input: the right button is INPUT, a drop-down list (REAR IN · MIC · USB-C · MIX); each press moves down, DATA turns it, it closes after 2.5 s. REAR / MIC flip the codec's "TRS Switch" / "Builtin Microphone Switch" (put back as found at Exit to Stock). USB-C records what a phone or computer plays into the MPC (44.1 kHz, converted to 48 kHz with the clocks kept together). MIX is the old behaviour (what FM-STEP plays).

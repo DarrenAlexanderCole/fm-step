@@ -155,9 +155,7 @@ func TestPads0927(t *testing.T) {
 		t.Fatal("env")
 	}
 	a.onButton(controls.BtnChop, true) // TRIM
-	a.onButton(controls.BtnScreenRight, true)
-	a.pui.dataAt = time.Time{}
-	a.smpData(127)
+	a.smpKnob(2, -1)                   // 0.9.32: K3 moves OUT
 	if a.pslot(4).Out >= 1 {
 		t.Fatal("trim OUT")
 	}

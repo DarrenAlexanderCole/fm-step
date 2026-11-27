@@ -11,6 +11,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -189,6 +190,34 @@ func (a *app) mutePad(idx int) {
 	a.dirty = true
 }
 
+// muteActivity (0.9.32): how much MUTE box i is sounding right now, 0..1.
+// Tracks: the engine's level for the track, or a step it just played (so a
+// muted track still blinks when its notes go by). Pads: a step on that pad.
+func (a *app) muteActivity(i int) float64 {
+	now := time.Now()
+	decay := func(t time.Time) float64 {
+		if t.IsZero() {
+			return 0
+		}
+		return math.Max(0, 1-now.Sub(t).Seconds()/0.25)
+	}
+	switch a.sq.muteMode {
+	case mutePads, mutePadSolo:
+		return decay(a.sq.padHit[(a.muteSampleTrack()-8)*16+i])
+	}
+	v := 0.0
+	if a.dsp != nil {
+		d := &a.dsp.mt
+		d.mu.Lock()
+		b, at := d.lv[i], d.lvAt
+		d.mu.Unlock()
+		if now.Sub(at) < 300*time.Millisecond && b > 0 {
+			v = math.Max(0, math.Min(1, (float64(b)/255*60-12)/36)) // -48..-12 dBFS: off..full
+		}
+	}
+	return math.Max(v, 0.6*decay(a.sq.flash[i]))
+}
+
 func (a *app) paintMutePads() {
 	for i := 0; i < 16; i++ {
 		var on bool
@@ -207,10 +236,18 @@ func (a *app) paintMutePads() {
 			c = trackColours[t]
 			on = (a.sq.padSolo[t]>>i)&1 == 1
 		}
-		if on {
+		act := a.muteActivity(i) // 0.9.32: bright while it sounds
+		switch {
+		case on && act > 0.05:
 			a.padColour(i, c[0], c[1], c[2])
-		} else {
-			r, g, b := scale7(c, 0.06)
+		case on:
+			r, g, b := scale7(c, 0.35)
+			a.padColour(i, r, g, b)
+		case act > 0.05: // muted, its notes going by
+			r, g, b := scale7(c, 0.18)
+			a.padColour(i, r, g, b)
+		default:
+			r, g, b := scale7(c, 0.04)
 			a.padColour(i, r, g, b)
 		}
 	}
@@ -253,6 +290,12 @@ func (a *app) drawMutes(c *gfx.Canvas) {
 			al = 0.18
 		}
 		glass(c, x, y, w, h, 6, col)
+		if act := a.muteActivity(i); act > 0.02 { // 0.9.32: what is sounding
+			c.RoundRect(x+2, y+3, 14, 14, 4, col, 0.45*act)
+			if on {
+				c.RoundRect(x+6, y+h-5, (w-12)*act, 2.5, 1.2, col, 0.9)
+			}
+		}
 		c.RoundRect(x+5, y+6, 8, 8, 2, col, al)
 		c.Text(x+70, y+10, fmt.Sprint(i+1), gfx.Small, uDim, gfx.Right|gfx.Mid)
 		tc := uint32(uText)
@@ -273,6 +316,7 @@ func (a *app) drawMutes(c *gfx.Canvas) {
 		"PADS: MUTE A PAD OF " + bank + "  ·  MUTE: PAD SOLOS",
 		"PADS: SOLO A PAD OF " + bank + "  ·  SHIFT + MUTE: ALL CLEAR"}[page]
 	a.uiBottom(c, hint)
+	a.animate(time.Now().Add(120 * time.Millisecond)) // the activity moves
 }
 
 // a sample track on the play view: its mixer knobs (SAMPLE opens the SHAPER)
