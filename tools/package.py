@@ -92,6 +92,11 @@ def main():
     open(os.path.join(ar, "autorun.json"), "wb").write(js)
     open(os.path.join(ar, "autorun.sh"), "wb").write(shb)
     open(os.path.join(ar, "autorun.check"), "wb").write(hashlib.sha256(js + shb + SALT).hexdigest().encode("ascii"))
+    # 0.9.43: FM-STEP's name and picture in SampleBoot's boot menu (the firmware ignores them)
+    open(os.path.join(ar, "sampleboot.txt"), "w").write("FM-STEP %s\n" % a.version)
+    pic = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sampleboot.png")
+    if os.path.exists(pic):
+        shutil.copyfile(pic, os.path.join(ar, "sampleboot.png"))
     if a.enable:
         open(os.path.join(fm, "ENABLE"), "w").close()
 

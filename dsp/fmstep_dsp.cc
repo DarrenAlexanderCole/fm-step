@@ -1540,7 +1540,18 @@ static void RenderBlock(float* out) {
     l *= g_kill_g;
     rr *= g_kill_g;
     TapeWrite(l, rr);  // the rolling tape: what you hear, before MAIN VOLUME
-    InMeterMix(l, rr);  // 0.9.31: SAMPLE IN from MIX: its meter
+    // 0.9.43: SAMPLE IN's GAIN works on MIX too (it was only applied to the
+    // inputs): the meter and the recording take the mix times the gain
+    // (clamped at full scale); what you hear is not changed.
+    float mxl = l, mxr = rr;
+    if (g_in_src.load(std::memory_order_relaxed) == 0) {
+      const float g = g_in_gain.load(std::memory_order_relaxed);
+      if (g != 1.0f) {
+        mxl = std::max(-1.0f, std::min(1.0f, l * g));
+        mxr = std::max(-1.0f, std::min(1.0f, rr * g));
+      }
+    }
+    InMeterMix(mxl, mxr);  // 0.9.31: SAMPLE IN from MIX: its meter
     // 0.9.33: sampling from USB-C, the USB copy is the mix without that input
     // (else what the phone plays comes straight back to it: an echo loop)
     const bool usb_echo = g_in_have && g_in_src.load(std::memory_order_relaxed) == 3;
@@ -1551,7 +1562,7 @@ static void RenderBlock(float* out) {
       l += g_in_l[n] * in_mon;  // MONITOR: hear it (MIXTAPE records it too)
       rr += g_in_r[n] * in_mon;
     } else if (g_in_src.load(std::memory_order_relaxed) == 0 || !g_in_act.load(std::memory_order_relaxed)) {
-      PadRecWrite(l, rr);  // SAMPLE IN: the mix onto a pad
+      PadRecWrite(mxl, mxr);  // SAMPLE IN: the mix onto a pad (with GAIN, 0.9.43)
     }
     MixtapeWrite(&l, &rr);  // MIXTAPE: the same, to the card (when recording); MONITOR: hear it processed
     LevelPeak(kTracks, std::max(fabsf(l), fabsf(rr)));

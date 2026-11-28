@@ -183,6 +183,26 @@ def t_exit(e):
     check(e.stat("last_result") == "exit_to_stock", "last_result")
     check("RESTORE_SH STOCK_ALREADY_ACTIVE" in lg, "ExecStopPost did not run/confirm")
 
+@test("from SampleBoot's menu: autorun/mods/FM-STEP finds the card (0.9.43)")
+def t_sampleboot(e):
+    ar = os.path.join(e.sd, "autorun")
+    mods = os.path.join(ar, "mods")
+    os.makedirs(mods, exist_ok=True)
+    dst = os.path.join(mods, "FM-STEP")
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(ar, dst, ignore=shutil.ignore_patterns("mods"))
+    e.stub("ok", "3s")
+    env = dict(e.env, SAMPLE_BASE_ASKED="1")
+    subprocess.run(["sh", os.path.join(dst, "autorun.sh")], env=env, capture_output=True, text=True, timeout=60)
+    try:
+        check(e.wait_done() == 0, "supervisor exit code")
+        ll = e.log("launcher.log")
+        check("from=sampleboot" in ll and ("card=" + e.sd) in ll, "card root not found from mods/")
+        check("APP_HEALTHY" in e.log(), "app did not run")
+        check(e.stock_ok(), "stock not restored")
+    finally:
+        shutil.rmtree(mods, ignore_errors=True)
+
 @test("quick Exit to Stock before healthy is not a failed launch")
 def t_quick_exit(e):
     open(os.path.join(e.fm, "state", "consecutive_failures"), "w").write("1\n")

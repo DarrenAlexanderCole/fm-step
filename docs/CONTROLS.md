@@ -93,8 +93,8 @@ Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MON
 |---|---|
 | INSTRUMENT | the synth (loads its first sound) · its factory sounds · voices |
 | VOICE | the synth's own controls, its picture on screen (e.g. ADDITIVE: BRIGHT, ODD/EVEN, PARTIAL DECAY, SHIFT+K1 STRETCH; FM: ALGORITHM, RATIO, INDEX, SHIFT+K3 FEEDBACK) |
-| OSCILLATOR | one layer per oscillator / operator: the **middle screen button** steps through them (MONO OSC 1-3, SUBTRACTIVE OSC 1-2, FM OP 1-4, BASS OSC + FILTER / SUB, NOISE BAND / TEXTURE, ADDITIVE PARTIALS / COLOUR, GRANULAR SOURCE / MOTION). SHAPE is smooth: sine → tri → saw → square → narrow pulse. TUNE rests on the semitones; SHIFT+K2 FINE |
+| OSCILLATOR | one layer per oscillator / operator: the **middle screen button** steps through them (MONO OSC 1-3, SUBTRACTIVE OSC 1-2, FM OP 1-4, BASS OSC + FILTER / SUB, NOISE BAND / TEXTURE, ADDITIVE PARTIALS / COLOUR, GRANULAR SOURCE / MOTION). SHAPE is smooth: sine → tri → saw → square → narrow pulse. TUNE rests on the semitones; SHIFT+K3 FINE (every instrument's SHIFT knob is K3) |
 | GAIN + COMP | GAIN (+24 dB) · COMP (with its own make-up; 0 = off) · ATTACK · SHIFT+K3 RELEASE: the start of the track's chain |
-| LFO | SHAPE (smooth: sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K1 TARGET (cutoff, pitch, VOICE K1, level, pan) |
+| LFO | middle button: CUTOFF · RESONANCE · DEPTH (the LFO drawn around the cutoff) · SHAPE (smooth: sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K3 TARGET (cutoff, pitch, VOICE K1, level, pan) |
 
 A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.

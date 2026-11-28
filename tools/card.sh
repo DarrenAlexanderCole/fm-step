@@ -131,8 +131,16 @@ echo 0 > "$FM/state/consecutive_failures"
 # --- 4. copy the new build -------------------------------------------------------
 if [ "$COPY" = 1 ]; then
     say "4/4 Copying $VERSION to the card"
-    rm -rf "$CARD/autorun" "$FM/bin"
-    cp -R "$NEW/autorun" "$CARD/autorun"
+    if [ -d "$CARD/autorun/sampleboot" ]; then
+        # 0.9.43: SampleBoot's menu is on the card: FM-STEP goes in as one of its systems
+        rm -rf "$CARD/autorun/mods/FM-STEP" "$FM/bin"
+        mkdir -p "$CARD/autorun/mods"
+        cp -R "$NEW/autorun" "$CARD/autorun/mods/FM-STEP"
+        echo "   SampleBoot found: FM-STEP installed as autorun/mods/FM-STEP"
+    else
+        rm -rf "$CARD/autorun" "$FM/bin"
+        cp -R "$NEW/autorun" "$CARD/autorun"
+    fi
     cp -R "$NEW/FMSTEP/bin" "$FM/bin"
     if [ -f "$FM/fmstep.conf" ] && ! cmp -s "$FM/fmstep.conf" "$NEW/FMSTEP/fmstep.conf"; then
         cp "$FM/fmstep.conf" "$FM/fmstep.conf.prev"

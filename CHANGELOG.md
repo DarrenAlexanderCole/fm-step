@@ -2,6 +2,17 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.43 — 28 Nov (SampleBoot, LFO cutoff, mute groups, MIX gain)
+- 0.9.42 test ran clean (no xruns, render max 2.4 ms, Exit to Stock by restart fine).
+- SampleBoot (pxcm's boot menu, MIT): FM-STEP runs as one of its systems from autorun/mods/FM-STEP (the launcher finds the card root from there) and ships its menu name and picture (sampleboot.txt / .png). The installer puts FM-STEP in mods/ when SampleBoot is on the card, instead of replacing its launcher. Exit to Stock by restart then lands in SampleBoot's menu.
+- SAMPLE IN from MIX: GAIN now acts on what is recorded and on the meter (it was only applied to the inputs). What you hear is unchanged; the recording is clamped at full scale.
+- LFO: the middle button flips to CUTOFF, RESONANCE, DEPTH, drawn as the LFO moving around the cutoff. TARGET moved to SHIFT + K3.
+- SHIFT knobs on the instrument pages are K3 now (two-hand reach): VOICE (STRETCH, KEY TRACK, DRIVE, CRUSH, SCATTER, LEGATO, FEEDBACK, SWEEP) and OSCILLATOR (FINE, DETUNE, STACK).
+- GLOBAL: USB LEVEL row has a level meter by its name.
+- SWING and REC QUANT start off (new projects, the starter, and once for the current session); SWING reads OFF at 0.
+- Pads: MUTE GROUP (ENV page, SHIFT + K3: OFF, 1-8). A pad cuts the other pads of its group in its bank. CHOP over a bank puts the 16 chops in group 1, so the pieces of a break cut each other; set a pad to OFF to let it ring.
+- Engine render unchanged from 0.9.42.
+
 ## 0.9.42 — 28 Nov (GLOBAL effects: AMOUNT, off until turned up)
 - 0.9.41 test ran clean (no xruns, render max 3.2 ms of 5, Exit to Stock by restart fine).
 - GLOBAL: DUB DELAY, REVERB, WARMTH and TAPE each have AMOUNT on K3: how much reaches the master. All start OFF (also for an existing character), so nothing colours the sound until you turn one up. The row reads "OFF · K3 TO TURN UP".

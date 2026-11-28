@@ -55,7 +55,8 @@ func TestInstrumentsMigrationAndPages(t *testing.T) {
 	// TAP TEMPO held: K1 SWING, K2 REC QUANT, K3 USB LEVEL
 	a.tapHeld = true
 	sw := a.proj.G["swing"]
-	a.onKnob(0, 10)
+	a.onKnob(0, 0) // 0.9.43: swing starts off (0): pick it up from the bottom
+	a.onKnob(0, 1)
 	a.onKnob(0, 100)
 	if a.proj.G["swing"] == sw {
 		t.Fatal("K1 did not set SWING while TAP TEMPO was held")

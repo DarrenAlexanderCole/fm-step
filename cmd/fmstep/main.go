@@ -156,12 +156,17 @@ var (
 	pWobDiv = param{key: "wobble_div", label: "RATE", max: 10, steps: 11, show: func(v float64) string { return divNames[int(v)] }}
 	pDlyDiv = param{key: "delay_div", label: "TIME", max: 10, steps: 11, show: func(v float64) string { return divNames[int(v)] }}
 	pTempo  = param{key: "tempo", label: "TEMPO", min: 40, max: 200, steps: 161, show: func(v float64) string { return fmt.Sprintf("%d BPM", int(v)) }}
-	pSwing  = param{key: "swing", label: "SWING", max: 1, show: func(v float64) string { return fmt.Sprintf("%d%%", int(50+v*21+0.5)) }}
-	pQuant  = param{key: "rec_quant", label: "REC QUANT", max: 1, steps: 2, show: func(v float64) string {
+	pSwing  = param{key: "swing", label: "SWING", max: 1, show: func(v float64) string {
+		if v < 0.01 {
+			return "OFF"
+		}
+		return fmt.Sprintf("%d%%", int(50+v*21+0.5))
+	}}
+	pQuant = param{key: "rec_quant", label: "REC QUANT", max: 1, steps: 2, show: func(v float64) string {
 		if v > 0.5 {
 			return "ON"
 		}
-		return "OFF (LIVE FEEL)"
+		return "OFF"
 	}}
 	pPan = param{key: "pan", label: "PAN", max: 1, show: func(v float64) string {
 		switch d := int(math.Round((v - 0.5) * 100)); {
@@ -218,7 +223,7 @@ var pages = []page{
 	{name: "OSCILLATOR", p: [3]param{cont("o1", "O1"), cont("o2", "O2"), cont("o3", "O3")}},
 	// 0.9.41: gain and a compressor at the start of the chain (a bass can get loud)
 	{name: "GAIN + COMP", p: [3]param{pGain, pComp, pCompAtk}, alt: [3]*param{nil, nil, &pCompRel}},
-	{name: "LFO", p: [3]param{pLfoShape, pWobDiv, cont("wobble_depth", "DEPTH")}, alt: [3]*param{&pLfoTarget, nil, nil}},
+	{name: "LFO", p: [3]param{pLfoShape, pWobDiv, cont("wobble_depth", "DEPTH")}, alt: [3]*param{nil, nil, &pLfoTarget}},
 	{name: "AMP", p: [3]param{pAttack, pDecay2, cont("sustain", "SUSTAIN")}, alt: [3]*param{nil, nil, &pRelease}},
 	{name: "SUB + FILTER", p: [3]param{cont("sub_level", "SUB"), cont("cutoff", "CUTOFF"), cont("resonance", "RESONANCE")}, alt: [3]*param{&pSubOct, nil, ptr(cont("drive", "DRIVE"))}},
 	{name: "EQ", p: [3]param{pEqLow, pEqMid, pEqHigh}, alt: [3]*param{&pEqLowFreq, &pEqFreq, &pEqHighFreq}},
@@ -465,6 +470,7 @@ type app struct {
 	recHeld     bool
 	tapHeld     bool    // TAP TEMPO held: DATA sets an exact BPM
 	oscLayerSel [16]int // 0.9.41: the OSCILLATOR layer showing, per track
+	lfoFilter   bool    // 0.9.43: the LFO page's other side (middle button): CUTOFF, RESONANCE, DEPTH
 	tapTurned   bool
 	mode        mode
 	lastCC      [128]int
@@ -1585,6 +1591,7 @@ func main() {
 	a.loadSession()
 	a.migrateInstruments() // 0.9.40, once
 	a.migrate0941()        // 0.9.41, once
+	a.migrate0943()        // 0.9.43, once
 
 	_, err = os.Stat(filepath.Join(a.user, "tour_v8_done"))
 	a.tourDone = err == nil

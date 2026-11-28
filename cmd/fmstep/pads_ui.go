@@ -480,6 +480,13 @@ func (a *app) smpKnob(k, delta int) {
 			pick("S", &e.S)
 		case k == 1:
 			pick("D", &e.D)
+		case k == 2 && a.shift: // 0.9.43 MUTE GROUP: OFF, 1-8
+			g := float64(s.Group) / 8
+			pick("G", &g)
+			if ng := int(math.Round(g * 8)); ng != s.Group {
+				s.Group = ng
+				a.say("MUTE GROUP " + groupName(ng))
+			}
 		case k == 2:
 			pick("R", &e.R)
 		}
@@ -817,6 +824,8 @@ func (a *app) browseLoad(chop bool) {
 		piece := a.pui.bwin / 16
 		for p := 0; p < 16; p++ {
 			a.padAssign(a.slotIdx(p), e.path, a.pui.bstart+float64(p)*piece, piece)
+			a.pslot(a.slotIdx(p)).Group = 1 // 0.9.43: the chops of a break cut each other (MUTE GROUP 1; SHIFT + K3 on ENV)
+			a.padSend(a.slotIdx(p))
 		}
 		a.smp.sel = 0
 		a.say(fmt.Sprintf("CHOPPED OVER BANK %s  ·  16 PADS OF %.2f S", bankName(a.pads.bank), piece))
@@ -1004,9 +1013,14 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 	norms := [3]float64{e.A, e.D, e.R}
 	if a.shift {
 		labels[1], vals[1], norms[1] = "SUSTAIN", fmt.Sprint(int(e.S*99+0.5)), e.S
+		labels[2], vals[2], norms[2] = "MUTE GROUP", groupName(s.Group), float64(s.Group)/8
 	}
 	mockKnobs(c, labels, vals, norms, a.smpHot())
-	a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K2: SUSTAIN  ·  CHOP: TRIM")
+	if s.Group > 0 {
+		a.uiBottom(c, "MUTE GROUP "+groupName(s.Group)+": CUTS THE OTHER PADS OF GROUP "+groupName(s.Group)+"  ·  SHIFT + K3")
+	} else {
+		a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K2 SUSTAIN  ·  SHIFT + K3 MUTE GROUP")
+	}
 }
 
 func (a *app) smpHot() int {

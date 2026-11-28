@@ -215,13 +215,13 @@
  ],
  "g": {
   "tempo": 94,
-  "swing": 0.45,
+  "swing": 0,
   "delay_div": 5,
   "delay_feedback": 0.55,
   "delay_tone": 0.4,
   "reverb_size": 0.55,
   "reverb_tone": 0.45,
-  "rec_quant": 1
+  "rec_quant": 0
  },
  "patterns": [
   {

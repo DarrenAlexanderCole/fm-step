@@ -1,11 +1,17 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
 	"testing"
 	"time"
 
 	"fmstep/internal/controls"
+	"fmstep/internal/gfx"
 	"fmstep/internal/sound"
 )
 
@@ -40,10 +46,10 @@ func TestOscLayersMiddleButton(t *testing.T) {
 	if a.ui.scope != 0 {
 		t.Fatal("the middle button turned the scope on")
 	}
-	// SHIFT + K2 on an osc: FINE
+	// 0.9.43: SHIFT knobs start at K3 (two-hand reach): FINE on SHIFT + K3
 	a.shift = true
-	if a.cur(1).label != "FINE" {
-		t.Fatalf("SHIFT+K2 %q", a.cur(1).label)
+	if a.cur(2).label != "FINE" {
+		t.Fatalf("SHIFT+K3 %q", a.cur(2).label)
 	}
 	a.shift = false
 	// shapes are smooth (no steps) and named in between
@@ -228,4 +234,94 @@ func TestGlobalAmounts(t *testing.T) {
 		t.Fatalf("K3 did not turn the reverb up: %v", a.char["reverb_amt"])
 	}
 	shotPNG(t, a, "v0942-global-reverb")
+}
+
+// 0.9.43: FM-STEP's picture in SampleBoot's menu (tools/sampleboot.png).
+// FMSTEP_SAMPLEBOOT_PNG=path go test ./cmd/fmstep -run SampleBootPicture
+func TestSampleBootPicture(t *testing.T) {
+	out := os.Getenv("FMSTEP_SAMPLEBOOT_PNG")
+	if out == "" {
+		t.Skip("set FMSTEP_SAMPLEBOOT_PNG")
+	}
+	c := gfx.NewCanvas(320, 240)
+	drawIntro(c, 3.0, 0, appVersion)
+	img := image.NewRGBA(image.Rect(0, 0, 320, 240))
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 320; x++ {
+			v := c.Pix[y*320+x]
+			img.Set(x, y, color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255})
+		}
+	}
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	png.Encode(f, img)
+	f.Close()
+}
+
+// 0.9.43
+func TestLfoFilterSide(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.setMode(modePlay)
+	a.ui.scope = 0
+	a.selectTrack(1)
+	a.instLoad(1, 0)
+	a.pageIdx = pageIndex("LFO")
+	a.onButton(controls.BtnScreenMiddle, true)
+	if a.cur(0).key != "cutoff" || a.cur(1).key != "resonance" || a.cur(2).key != "wobble_depth" || a.ui.scope != 0 {
+		t.Fatalf("LFO filter side: %q %q", a.cur(0).key, a.cur(1).key)
+	}
+	shotPNG(t, a, "v0943-lfo-cutoff")
+	a.onButton(controls.BtnScreenMiddle, true)
+	if a.cur(0).key != "lfo_shape" {
+		t.Fatal("did not flip back")
+	}
+	a.shift = true
+	if a.cur(2).key != "lfo_target" {
+		t.Fatal("TARGET not on SHIFT + K3")
+	}
+	a.shift = false
+	// every instrument's SHIFT knob is K3
+	for k, d := range instDefs {
+		if d.vAlt != 2 {
+			t.Errorf("%s VOICE alt on K%d", d.name, d.vAlt+1)
+		}
+		for _, l := range d.osc {
+			if l.alt != nil && l.altK != 2 {
+				t.Errorf("%d %s alt on K%d", k, l.name, l.altK+1)
+			}
+		}
+	}
+}
+
+func TestGrooveStartsOff(t *testing.T) {
+	a := newTestApp(t)
+	if a.proj.G["swing"] != 0 || a.proj.G["rec_quant"] != 0 {
+		t.Fatalf("swing %v quant %v", a.proj.G["swing"], a.proj.G["rec_quant"])
+	}
+	if pSwing.show(0) != "OFF" || pQuant.show(0) != "OFF" {
+		t.Fatal(pSwing.show(0), pQuant.show(0))
+	}
+	a.setMode(modeRack)
+	a.ui.rackFace = 1
+	a.ui.globSlot = 2
+	shotPNG(t, a, "v0943-global-usb")
+}
+
+func TestPadMuteGroup(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	s := a.pslot(0)
+	if s.Group != 0 || groupName(0) != "OFF" {
+		t.Fatal("a new pad has a group")
+	}
+	s.Group = 1
+	b, _ := json.Marshal(s)
+	var back padSlot
+	json.Unmarshal(b, &back)
+	if back.Group != 1 {
+		t.Fatal("group not saved")
+	}
 }

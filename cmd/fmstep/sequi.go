@@ -1471,7 +1471,7 @@ var neutralValues = map[string]float64{
 	"eq_low": 0.5, "eq_mid": 0.5, "eq_high": 0.5, "eq_mid_freq": 0.5, "pan": 0.5,
 	"eq_low_freq": 0.574, "eq_high_freq": 0.5283,
 	"delay_send": 0, "reverb_send": 0, "sub_level": 0, "wobble_depth": 0, "drive": 0,
-	"resonance": 0, "cutoff": 1, "swing": 0, "rec_quant": 1,
+	"resonance": 0, "cutoff": 1, "swing": 0, "rec_quant": 0,
 }
 
 func (a *app) resetKeyTo(key string) float64 {
@@ -1592,6 +1592,14 @@ func (a *app) flipFace() {
 		return
 	case modePlay:
 		if pages[a.pageIdx].name == "OSCILLATOR" && a.ui.scope == 0 && a.oscNext() { // 0.9.41: the next osc / operator
+			return
+		}
+		if pages[a.pageIdx].name == "LFO" && a.ui.scope == 0 { // 0.9.43: LFO <-> its filter
+			a.lfoFilter = !a.lfoFilter
+			a.accum = [3]float64{}
+			a.syncPages()
+			a.say(map[bool]string{true: "LFO  ·  CUTOFF, RESONANCE, DEPTH", false: "LFO  ·  SHAPE, RATE, DEPTH"}[a.lfoFilter])
+			a.dirty = true
 			return
 		}
 		if a.ui.scope == 0 {

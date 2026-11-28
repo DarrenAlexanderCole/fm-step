@@ -283,6 +283,33 @@ func (a *app) drawRack(c *gfx.Canvas) {
 			c.Text(20, y+9, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
 			c.Text(33, y+9, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
 			c.Text(306, y+9, a.rowInfo(r), gfx.Small, uDim, gfx.Right|gfx.Mid)
+			if r.tag == "U" { // 0.9.43: what goes out over USB-C, lights by the label
+				pk := 0.0
+				if a.dsp != nil {
+					pk = math.Float64frombits(a.dsp.usbPeak.Load())
+				}
+				if pk >= a.usbHold || time.Since(a.usbHoldAt) > 1500*time.Millisecond {
+					a.usbHold, a.usbHoldAt = pk, time.Now()
+				}
+				db := -120.0
+				if a.usbHold > 1e-6 {
+					db = 20 * math.Log10(a.usbHold)
+				}
+				for j := 0; j < 12; j++ {
+					th := -48 + float64(j)*4
+					cc, al := uint32(uFaint), 0.7
+					if db >= th {
+						cc, al = uLime, 1
+						if th >= -12 {
+							cc = pYellow
+						}
+						if th >= -4 {
+							cc = uRed
+						}
+					}
+					c.RoundRect(100+float64(j)*6, y+5, 4, 8, 1, cc, al)
+				}
+			}
 		}
 	}
 	a.animate(time.Now().Add(150 * time.Millisecond))

@@ -19,7 +19,11 @@ COMPAT='@COMPAT@'
 PAYLOAD='@PAYLOAD@'
 
 DIR=$(cd "$(dirname "$0")" && pwd)
-SD=$(dirname "$DIR")
+# 0.9.43: also runs from SampleBoot's boot menu, as <card>/autorun/mods/<name>/
+case "$DIR" in
+    */autorun/mods/*) SD="${DIR%/autorun/mods/*}" ;;
+    *) SD=$(dirname "$DIR") ;;
+esac
 FM="$SD/FMSTEP"
 LOGDIR="$FM/logs"
 mkdir -p "$LOGDIR" 2>/dev/null
@@ -32,13 +36,13 @@ log() {
 }
 stay_stock() { log "STAY_STOCK reason=$1"; sync; exit 0; }
 
-log "START version=@VERSION@ dir=$DIR"
+log "START version=@VERSION@ dir=$DIR card=$SD${SAMPLE_BASE_ASKED:+ from=sampleboot}"
 LAUNCH_UP=$(cut -d ' ' -f 1 /proc/uptime 2>/dev/null)
 
 # --- environment ---------------------------------------------------------
 [ "$(id -u)" = 0 ] || stay_stock NOT_ROOT
 [ -d "$FM" ] || stay_stock NO_FMSTEP_FOLDER
-case "$DIR" in */autorun) ;; *) stay_stock WRONG_DIR ;; esac
+case "$DIR" in */autorun|*/autorun/mods/*) ;; *) stay_stock WRONG_DIR ;; esac
 command -v systemd-run >/dev/null 2>&1 || stay_stock NO_SYSTEMD_RUN
 command -v sha256sum >/dev/null 2>&1 || stay_stock NO_SHA256SUM
 

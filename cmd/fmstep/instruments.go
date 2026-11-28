@@ -185,26 +185,26 @@ func oscs3(names ...string) []oscLayer {
 	var ls []oscLayer
 	for i, n := range names {
 		k := func(j int) string { return sound.LayerKey(i, j) }
-		ls = append(ls, oscLayer{n, [3]param{shapeP(k(0)), tuneP(k(1)), cont(k(2), "LEVEL")}, ptr(fineP(k(3), 30)), 1})
+		ls = append(ls, oscLayer{n, [3]param{shapeP(k(0)), tuneP(k(1)), cont(k(2), "LEVEL")}, ptr(fineP(k(3), 30)), 2})
 	}
 	return ls
 }
 
 var instDefs = [8]instDef{
 	{"ADDITIVE", "SINE PARTIALS · ORGANS, BELLS", 0x7FE0FF,
-		[4]param{cont("v1", "BRIGHT"), cont("v2", "ODD/EVEN"), cont("v3", "PARTIAL DECAY"), cont("v4", "STRETCH")}, 0,
+		[4]param{cont("v1", "BRIGHT"), cont("v2", "ODD/EVEN"), cont("v3", "PARTIAL DECAY"), cont("v4", "STRETCH")}, 2,
 		[]oscLayer{
 			{"PARTIALS", [3]param{{key: "o1", label: "PARTIALS", max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f", 4+12*v) }}, centsParam("o2", "SPREAD", 12), cont("o3", "SUB")}, nil, 0},
 			{"COLOUR", [3]param{cont("x10", "GRIT"), cont("x11", "BREATH"), cont("x12", "SHIMMER")}, nil, 0},
 		},
-		"SHIFT + K1  STRETCH (BELLS)", "GRIT: RAW AND DRIVEN  ·  BREATH: AIR  ·  SHIMMER: MOVEMENT"},
+		"SHIFT + K3  STRETCH (BELLS)", "GRIT: RAW AND DRIVEN  ·  BREATH: AIR  ·  SHIMMER: MOVEMENT"},
 	{"SUBTRACTIVE", "2 OSC + FILTER · PADS, CHORDS", 0xFFA040,
 		[4]param{cont("v1", "CUTOFF"), cont("v2", "RESONANCE"), cont("v3", "FILTER ENV"), cont("v4", "KEY TRACK")}, 2,
 		[]oscLayer{
-			{"OSC 1", [3]param{shapeP("o1"), tuneP("o2"), cont("o3", "LEVEL")}, ptr(fineP("o4", 50)), 1},
-			{"OSC 2", [3]param{shapeP("x10"), tuneP("x11"), cont("x12", "LEVEL")}, ptr(fineP("x13", 50)), 1},
+			{"OSC 1", [3]param{shapeP("o1"), tuneP("o2"), cont("o3", "LEVEL")}, ptr(fineP("o4", 50)), 2},
+			{"OSC 2", [3]param{shapeP("x10"), tuneP("x11"), cont("x12", "LEVEL")}, ptr(fineP("x13", 50)), 2},
 		},
-		"SHIFT + K3  KEY TRACK  ·  ENVELOPE: THE AMP DECAY", "SHIFT + K2  FINE TUNE"},
+		"SHIFT + K3  KEY TRACK  ·  ENVELOPE: THE AMP DECAY", "SHIFT + K3  FINE TUNE"},
 	{"BASS", "MONO · SLIDE + ACCENT", 0xFF3F6A,
 		[4]param{cont("v1", "ACCENT"), msParam("v2", "SLIDE", 0.005, 0.405), cont("v3", "SNAP"), cont("v4", "DRIVE")}, 2,
 		[]oscLayer{
@@ -229,12 +229,12 @@ var instDefs = [8]instDef{
 		},
 		"SHIFT + K3  DRIVE  ·  HARD HITS ACCENT  ·  HELD NOTES SLIDE", "GAIN + COMP (NEXT PAGE) MAKES IT LOUD"},
 	{"NOISE", "TUNED NOISE · HATS, SNARES, FIELD", 0xC8C8C0,
-		[4]param{cont("v1", "COLOUR"), cont("v2", "PITCH"), cont("v3", "SNAP"), cont("v4", "CRUSH")}, 0,
+		[4]param{cont("v1", "COLOUR"), cont("v2", "PITCH"), cont("v3", "SNAP"), cont("v4", "CRUSH")}, 2,
 		[]oscLayer{
 			{"BAND", [3]param{cont("o1", "RESONANCE"), cont("o2", "BODY"), cont("o3", "HIGHPASS")}, nil, 0},
 			{"TEXTURE", [3]param{cont("x10", "FIELD"), cont("x11", "STATIC"), cont("x12", "DIST")}, nil, 0},
 		},
-		"SHIFT + K1  CRUSH  ·  THE NOTE MOVES THE PITCH", "FIELD: WIND + RAIN  ·  STATIC: CRACKLE  ·  DIST: FUZZ"},
+		"SHIFT + K3  CRUSH  ·  THE NOTE MOVES THE PITCH", "FIELD: WIND + RAIN  ·  STATIC: CRACKLE  ·  DIST: FUZZ"},
 	{"GRANULAR", "GRAIN CLOUDS · TEXTURES", 0xB07CFF,
 		[4]param{msParam("v1", "SIZE", 0.008, 0.32), {key: "v2", label: "DENSITY", max: 1, show: func(v float64) string { return fmt.Sprintf("%d/S", int(3*math.Pow(50, v)+0.5)) }},
 			cont("v3", "SPRAY"), {key: "v4", label: "SCATTER", max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f ST", v*12) }}}, 2,
@@ -252,9 +252,9 @@ var instDefs = [8]instDef{
 		},
 		"SHIFT + K3  PITCH SCATTER", "WANDER: EACH GRAIN ITS OWN WAVE  ·  REVERSE: BACKWARD GRAINS"},
 	{"MONO SYNTH", "3 OSC + LADDER · LEADS", 0xD6F55C,
-		[4]param{msParam("v1", "GLIDE", 0.002, 1.0), cont("v2", "OSC 3 MOD"), cont("v3", "DRIVE"), stepParam("v4", "LEGATO", 2, []string{"OFF", "ON"})}, 0,
+		[4]param{msParam("v1", "GLIDE", 0.002, 1.0), cont("v2", "OSC 3 MOD"), cont("v3", "DRIVE"), stepParam("v4", "LEGATO", 2, []string{"OFF", "ON"})}, 2,
 		oscs3("OSC 1", "OSC 2", "OSC 3"),
-		"SHIFT + K1  LEGATO  ·  THE FILTER: SUB + FILTER", "SHIFT + K2  FINE  ·  OSC 3 ALSO BENDS 1 + 2 (VOICE K2)"},
+		"SHIFT + K3  LEGATO  ·  THE FILTER: SUB + FILTER", "SHIFT + K3  FINE  ·  OSC 3 ALSO BENDS 1 + 2 (VOICE K2)"},
 	{"FM SYNTH", "4 OPERATORS · KEYS, BELLS, BASS", 0x20E8E0,
 		[4]param{stepParam("v1", "ALGORITHM", 8, []string{"1", "2", "3", "4", "5", "6", "7", "8"}), cont("v2", "VEL > BRIGHT"), cont("v3", "INDEX"), cont("v4", "FEEDBACK")}, 2,
 		func() []oscLayer {
@@ -262,11 +262,11 @@ var instDefs = [8]instDef{
 			for i := 0; i < 4; i++ {
 				k := func(j int) string { return sound.LayerKey(i, j) }
 				ls = append(ls, oscLayer{fmt.Sprintf("OP %d", i+1), [3]param{ratioP(k(0)), cont(k(1), "LEVEL"), opDecayP(k(2))},
-					ptr(param{key: k(3), label: "DETUNE", max: 1, show: func(v float64) string { return fmt.Sprintf("%+d C", int(math.Round((v-0.5)*24))) }}), 0})
+					ptr(param{key: k(3), label: "DETUNE", max: 1, show: func(v float64) string { return fmt.Sprintf("%+d C", int(math.Round((v-0.5)*24))) }}), 2})
 			}
 			return ls
 		}(),
-		"SHIFT + K3  FEEDBACK (OP 4)", "SHIFT + K1  DETUNE  ·  RATIO RESTS ON THE HALVES"},
+		"SHIFT + K3  FEEDBACK (OP 4)", "SHIFT + K3  DETUNE  ·  RATIO RESTS ON THE HALVES"},
 	{"WAVETABLE", "SWEEPING WAVES · MODERN", 0xFF3FA4,
 		[4]param{cont("v1", "POSITION"), cont("v2", "WARP"), {key: "v3", label: "UNISON", max: 1, show: func(v float64) string {
 			n := 1 + 6*v
@@ -274,7 +274,7 @@ var instDefs = [8]instDef{
 				return fmt.Sprintf("%d", int(math.Round(n)))
 			}
 			return fmt.Sprintf("%.1f", n)
-		}}, cont("v4", "SWEEP")}, 0,
+		}}, cont("v4", "SWEEP")}, 2,
 		[]oscLayer{
 			{"UNISON", [3]param{centsParam("o1", "SPREAD", 34), cont("o2", "SUB"), cont("o3", "TONE")}, ptr(param{key: "o4", label: "STACK", max: 1, show: func(v float64) string {
 				if v < 0.01 {
@@ -282,9 +282,9 @@ var instDefs = [8]instDef{
 				}
 				up := tuneSemis(0.5+v*0.5, 12)
 				return fmt.Sprintf("+%.1f ST", up)
-			}}), 0},
+			}}), 2},
 		},
-		"SHIFT + K1  SWEEP (POSITION FOLLOWS EACH NOTE)", "SHIFT + K1  STACK: THE EXTRA VOICES SLIDE UP THROUGH THE INTERVALS"},
+		"SHIFT + K3  SWEEP (POSITION FOLLOWS EACH NOTE)", "SHIFT + K3  STACK: THE EXTRA VOICES SLIDE UP THROUGH THE INTERVALS"},
 }
 
 var instWaveNames = granWaveNames
@@ -374,6 +374,15 @@ func (a *app) syncPages() {
 	if a.preset == nil {
 		return
 	}
+	if li := pageIndex("LFO"); pages[li].name == "LFO" { // 0.9.43: the middle button's filter side
+		if a.lfoFilter {
+			pages[li].title = "LFO > CUTOFF"
+			pages[li].p = [3]param{cont("cutoff", "CUTOFF"), cont("resonance", "RESONANCE"), cont("wobble_depth", "DEPTH")}
+		} else {
+			pages[li].title = ""
+			pages[li].p = [3]param{pLfoShape, pWobDiv, cont("wobble_depth", "DEPTH")}
+		}
+	}
 	vi, oi, ii := pageIndex("VOICE"), pageIndex("OSCILLATOR"), pageIndex("INSTRUMENT")
 	if pages[vi].name != "VOICE" || pages[oi].name != "OSCILLATOR" {
 		return
@@ -432,7 +441,7 @@ func (a *app) pageHint(pg *page) string {
 	case "INSTRUMENT":
 		return "K1  THE SYNTH  ·  K2  ITS SOUNDS  ·  K3  VOICES"
 	case "LFO":
-		return "SHIFT + K1  TARGET  ·  " + lfoTargets[int(a.val("lfo_target"))]
+		return "MIDDLE: CUTOFF  ·  SHIFT + K3  TARGET  ·  " + lfoTargets[int(a.val("lfo_target"))]
 	case "GAIN + COMP":
 		return "SHIFT + K3  RELEASE  ·  COMP BRINGS ITS OWN MAKE-UP"
 	}
@@ -518,6 +527,22 @@ func (a *app) migrateInstruments() {
 func init() {
 	charDefaults["inst_0940"] = 0 // the migrations' flags, kept in character.json (0.9.41)
 	charDefaults["inst_0941"] = 0
+	charDefaults["groove_0943"] = 0
+}
+
+// migrate0943 (once): SWING and REC QUANT start off (they were 59 % / on).
+func (a *app) migrate0943() {
+	if a.char["groove_0943"] != 0 {
+		return
+	}
+	a.char["groove_0943"] = 1
+	for _, k := range []string{"swing", "rec_quant"} {
+		a.proj.G[k] = 0
+		a.dsp.set(k, 0)
+	}
+	a.saveCharacter()
+	a.sq.projDirty = true
+	a.log("MIGRATED_0943 swing=off rec_quant=off")
 }
 
 func (a *app) migrate0941() {
@@ -1263,6 +1288,19 @@ func (a *app) graphLFO(c *gfx.Canvas, col uint32) {
 		}
 		xs = append(xs, gx0+4+x*w)
 		ys = append(ys, mid-(gy1-gy0-22)/2*math.Max(0.04, depth)*b)
+	}
+	if a.lfoFilter { // 0.9.43: the cutoff it moves around, and how far
+		cut := a.val("cutoff")
+		cy := gy1 - 4 - (gy1-gy0-18)*cut
+		span := (gy1 - gy0 - 22) / 2 * depth
+		for i := range ys {
+			ys[i] = math.Max(gy0+14, math.Min(gy1-2, cy-(mid-ys[i])/math.Max(1e-6, (gy1-gy0-22)/2*math.Max(0.04, depth))*span))
+		}
+		c.Line(gx0+4, cy, gx0+4+w, cy, 1, uText, 0.45)
+		c.Text(gx0+8, gy1-8, fmt.Sprintf("CUTOFF %s  ·  RES %s", pct(cut), pct(a.val("resonance"))), gfx.Label, uDim, gfx.Left|gfx.Mid)
+		if a.val("resonance") > 0.02 {
+			c.Circle(gx0+4+w, cy, 2+5*a.val("resonance"), col, 0.3+0.6*a.val("resonance"))
+		}
 	}
 	c.FillUnder(xs, ys, gy1, col, 0.2)
 	c.Polyline(xs, ys, 1.8, col, 1)
