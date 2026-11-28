@@ -71,6 +71,7 @@ type padsState struct {
 	savedAt  time.Time
 	recSlot  int
 	recOn    bool
+	recStop  bool // 0.9.34: the stop is on its way (ask only once)
 	recStart time.Time
 }
 

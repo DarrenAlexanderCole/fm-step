@@ -232,6 +232,9 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], const bool* used
 }
 
 // SAMPLE IN: the mix, frame by frame (audio thread)
+static void InRawArm();                  // audioin.h (0.9.34)
+static void InRawSave(const char* path);  // audioin.h (0.9.34)
+
 static inline void PadRecWrite(float l, float r) {
   if (!g_prec_on.load(std::memory_order_relaxed)) return;
   long n = g_prec_n.load(std::memory_order_relaxed);
@@ -291,13 +294,15 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PTRK")) { int t = -1; sscanf(a, "%d", &t); g_pad_track.store(t >= 0 && t < kTracks ? t : -1); return 0; }
   if (!strcmp(op, "PREC")) {
     int s = -1;
-    if (sscanf(a, "%d", &s) == 1 && s >= 0 && s < kSlots) { g_prec_slot = s; g_prec_n.store(0); g_prec_on.store(1); }
+    if (sscanf(a, "%d", &s) == 1 && s >= 0 && s < kSlots) { g_prec_slot = s; g_prec_n.store(0); InRawArm(); g_prec_on.store(1); }
     return 0;
   }
   if (!strcmp(op, "PRECSTOP")) {
     char path[512] = "";
     sscanf(a, " %511[^\n]", path);
-    g_prec_on.store(0);
+    // 0.9.34: only the first stop counts (the app asked again on every redraw
+    // at the 20 s limit, and each ask wrote the file and said PRECDONE again)
+    if (!g_prec_on.exchange(0)) return 0;
     usleep(12000);  // the audio thread's last frames
     long n = g_prec_n.load(std::memory_order_acquire);
     if (g_prec_slot < 0 || n < 64) { printf("PRECDONE %d 0 -\n", g_prec_slot); fflush(stdout); return 0; }
@@ -314,6 +319,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
         fclose(f);
       }
     }
+    InRawSave(path);
     printf("PRECDONE %d %ld %s\n", g_prec_slot, n, path[0] ? path : "-");
     fflush(stdout);
     return 0;

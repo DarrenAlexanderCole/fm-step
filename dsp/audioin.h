@@ -16,6 +16,7 @@
 // Reports:  IL <peakL> <peakR> <src> <state>  (~12 a second while INACT 1)
 //           INSTATE <src> <text>               (device opened / failed / waiting)
 #pragma once
+#include <sys/stat.h>
 
 static const unsigned kInRing = 1 << 15;  // frames (~0.7 s at 48k), power of 2
 struct InDev {
@@ -33,6 +34,22 @@ static std::atomic<float> g_in_gain{1.0f};
 static std::atomic<float> g_in_mon{0.0f};
 static std::atomic<float> g_in_pk[2];
 static std::atomic<long> g_in_xruns{0};  // 0.9.33: input data lost (the thread was late)
+// 0.9.34: how the input is arriving (STATS), for the USB-C static hunt
+static std::atomic<long> g_in_frames{0};   // frames the capture thread got
+static std::atomic<long> g_in_under{0};    // the audio thread found the ring empty (re-primed, faded)
+static std::atomic<long> g_in_jumps{0};    // the ring ran too full (jumped back to the target)
+static std::atomic<int> g_in_fill_lo{1 << 30}, g_in_fill_hi{0};
+static std::atomic<float> g_in_adj{1.0f};
+static float g_in_mon_s = 0.0f;   // MONITOR, smoothed (no pop when SAMPLE IN opens)
+static int g_in_ramp = 0;         // frames into the fade-in after the input (re)starts
+static const int kInRamp = 960;   // 20 ms
+// 0.9.34: the raw input (before the rate change), recorded with a pad, saved to
+// FMSTEP/logs so a bad take can be checked against what the device delivered
+static const long kInRawMax = 21L * 48000;
+static int16_t* g_in_raw = nullptr;
+static std::atomic<long> g_in_raw_n{0};
+static std::atomic<int> g_in_raw_on{0};
+static std::atomic<int> g_in_raw_rate{0};
 static float g_in_l[kBlock], g_in_r[kBlock];  // the audio thread's current input block
 static bool g_in_have = false;
 static char g_in_info[4][192];
@@ -48,24 +65,101 @@ static void InBlock() {
   InDev* d = g_in_dev[InDevIndex(src)];
   if (!d) return;
   const int rate = d->rate.load(std::memory_order_relaxed);
-  if (rate <= 0 || d->state.load(std::memory_order_relaxed) <= 0) { d->rs.started = false; return; }
+  if (rate <= 0 || d->state.load(std::memory_order_relaxed) <= 0) { d->rs.started = false; g_in_ramp = 0; return; }
   const double step = rate / 48000.0;
   if (fabs(d->rs.step - step) > 1e-9) { d->rs.Init(step, kBlock); }
   float tmp[kBlock * 2];
   const unsigned w = d->w.load(std::memory_order_acquire);
+  const bool was = d->rs.started;
   int rc = d->rs.Pull(d->ring, kInRing, w, w - kInRing + 8, kBlock, tmp);
-  if (rc < 0) return;
+  if (rc < 0) {
+    if (!was) return;  // still filling up
+    // 0.9.34: ran dry. Until now the block was dropped: the recording lost
+    // 12 frames (a splice, a click) and the monitor a block. Now: silence that
+    // keeps time, then a re-prime to the target and a 20 ms fade back in.
+    g_in_under++;
+    d->rs.started = false;
+    g_in_ramp = 0;
+    for (size_t n = 0; n < kBlock; ++n) g_in_l[n] = g_in_r[n] = 0;
+    g_in_have = true;
+    return;
+  }
+  if (rc == 2) { g_in_jumps++; g_in_ramp = 0; }
+  if (!was) g_in_ramp = 0;
+  {
+    const int fill = (int)(unsigned)(w - d->rs.ip);
+    if (fill < g_in_fill_lo.load(std::memory_order_relaxed)) g_in_fill_lo.store(fill, std::memory_order_relaxed);
+    if (fill > g_in_fill_hi.load(std::memory_order_relaxed)) g_in_fill_hi.store(fill, std::memory_order_relaxed);
+    g_in_adj.store((float)d->rs.adj, std::memory_order_relaxed);
+  }
   const float g = g_in_gain.load(std::memory_order_relaxed);
   float pl = 0, pr = 0;
   for (size_t n = 0; n < kBlock; ++n) {
-    g_in_l[n] = tmp[2 * n] * g;
-    g_in_r[n] = tmp[2 * n + 1] * g;
+    float f = 1.0f;
+    if (g_in_ramp < kInRamp) { f = (float)g_in_ramp / kInRamp; f *= f; ++g_in_ramp; }
+    g_in_l[n] = tmp[2 * n] * g * f;
+    g_in_r[n] = tmp[2 * n + 1] * g * f;
     pl = std::max(pl, fabsf(g_in_l[n]));
     pr = std::max(pr, fabsf(g_in_r[n]));
   }
   if (pl > g_in_pk[0].load(std::memory_order_relaxed)) g_in_pk[0].store(pl, std::memory_order_relaxed);
   if (pr > g_in_pk[1].load(std::memory_order_relaxed)) g_in_pk[1].store(pr, std::memory_order_relaxed);
   g_in_have = true;
+}
+
+// audio thread, per frame: MONITOR glides (~40 ms) instead of jumping, and
+// starts from silence each time the input comes on
+static inline float InMonitorGain() {
+  const float t = g_in_have ? g_in_mon.load(std::memory_order_relaxed) : 0.0f;
+  g_in_mon_s += (t - g_in_mon_s) * 0.0005f;
+  return g_in_mon_s;
+}
+
+// STATS: "in_rate=44100 in_under=0 in_jumps=0 in_fill=1900..2300 in_adj_ppm=12"
+static void InStats(char* out, size_t sz, double secs) {
+  const long fr = g_in_frames.exchange(0);
+  const int lo = g_in_fill_lo.exchange(1 << 30), hi = g_in_fill_hi.exchange(0);
+  snprintf(out, sz, "in_rate=%.0f in_under=%ld in_jumps=%ld in_fill=%d..%d in_adj_ppm=%.0f",
+           secs > 0 ? fr / secs : 0.0, g_in_under.load(), g_in_jumps.load(), lo == (1 << 30) ? 0 : lo, hi,
+           (g_in_adj.load() - 1.0f) * 1e6f);
+}
+
+// command thread (PREC): start the raw take when recording from an input
+static void InRawArm() {
+  g_in_raw_on.store(0);
+  g_in_raw_n.store(0);
+  const int src = g_in_src.load();
+  if (!g_in_raw || !g_in_act.load() || src <= 0 || src > 3) return;
+  InDev* d = g_in_dev[InDevIndex(src)];
+  if (!d) return;
+  g_in_raw_rate.store(d->rate.load());
+  g_in_raw_on.store(InDevIndex(src));
+}
+
+// command thread (PRECSTOP): the raw take, next to the logs
+static void InRawSave(const char* wav_path) {
+  g_in_raw_on.store(0);
+  usleep(3000);
+  const long n = g_in_raw_n.load(std::memory_order_acquire);
+  const int rate = g_in_raw_rate.load();
+  if (!g_in_raw || n < 64 || rate <= 0 || !wav_path[0]) return;
+  const char* k = strstr(wav_path, "/samples/recorded/");
+  if (!k) return;
+  char dir[512], path[600];
+  snprintf(dir, sizeof(dir), "%.*s/logs", (int)(k - wav_path), wav_path);
+  mkdir(dir, 0755);
+  const char* base = k + strlen("/samples/recorded/");
+  snprintf(path, sizeof(path), "%s/%.*s raw %d.wav", dir, (int)(strlen(base) > 4 ? strlen(base) - 4 : strlen(base)), base, rate);
+  FILE* f = fopen(path, "wb");
+  if (!f) return;
+  auto u32 = [&](uint32_t v) { fwrite(&v, 4, 1, f); };
+  auto u16 = [&](uint16_t v) { fwrite(&v, 2, 1, f); };
+  fwrite("RIFF", 1, 4, f); u32(36 + (uint32_t)n * 4); fwrite("WAVEfmt ", 1, 8, f);
+  u32(16); u16(1); u16(2); u32(rate); u32(rate * 4); u16(4); u16(16);
+  fwrite("data", 1, 4, f); u32((uint32_t)n * 4);
+  fwrite(g_in_raw, 2, n * 2, f);
+  fclose(f);
+  printf("INRAW %ld %d %s\n", n, rate, path);
 }
 
 // audio thread, MIX source: meter the mix (what SAMPLE IN records)
@@ -78,7 +172,13 @@ static inline void InMeterMix(float l, float r) {
 
 static int InParse(const char* op, const char* a) {
   if (!strcmp(op, "INSRC")) { int s = 0; sscanf(a, "%d", &s); g_in_src.store(std::max(0, std::min(3, s))); return 0; }
-  if (!strcmp(op, "INACT")) { int s = 0; sscanf(a, "%d", &s); g_in_act.store(s != 0); return 0; }
+  if (!strcmp(op, "INACT")) {
+    int s = 0;
+    sscanf(a, "%d", &s);
+    if (s && !g_in_act.load()) { g_in_under.store(0); g_in_jumps.store(0); }
+    g_in_act.store(s != 0);
+    return 0;
+  }
   if (!strcmp(op, "INGAIN")) { float db = 0; sscanf(a, "%f", &db); db = std::max(-24.0f, std::min(36.0f, db)); g_in_gain.store(powf(10.0f, db / 20.0f)); return 0; }
   if (!strcmp(op, "INMON")) { float m = 0; sscanf(a, "%f", &m); g_in_mon.store(std::max(0.0f, std::min(1.0f, m))); return 0; }
   return -1;

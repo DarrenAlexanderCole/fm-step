@@ -571,6 +571,10 @@ func (a *app) trimMarker(out bool, clicks int, fine bool) {
 func (a *app) recInToggle() {
 	i := a.padSel()
 	if a.pads.recOn {
+		if a.pads.recStop { // 0.9.34: asked already (the 20 s limit asked on every redraw)
+			return
+		}
+		a.pads.recStop = true
 		a.dsp.send("PRECSTOP %s", a.pui.recPath)
 		a.say("STOPPED  ·  " + slotName(i))
 		return
@@ -589,7 +593,7 @@ func (a *app) recInToggle() {
 		}
 		n++
 	}
-	a.pads.recSlot, a.pads.recOn, a.pads.recStart = i, true, time.Now()
+	a.pads.recSlot, a.pads.recOn, a.pads.recStart, a.pads.recStop = i, true, time.Now(), false
 	a.dsp.pads.mu.Lock()
 	a.dsp.pads.recLen = 0
 	a.dsp.pads.mu.Unlock()

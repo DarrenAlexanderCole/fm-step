@@ -171,8 +171,20 @@ func inputSwitch(src int, logf func(string, ...any)) {
 		return
 	}
 	mic := src == inMic
-	e1 := codec.set("TRS Switch", !mic)
-	e2 := codec.set("Builtin Microphone Switch", mic)
+	// 0.9.34: flip a switch only when it is not already where we want it (each
+	// write clicked the converter: the pop on opening SAMPLE IN)
+	trs, ok1 := codec.get("TRS Switch")
+	bm, ok2 := codec.get("Builtin Microphone Switch")
+	if ok1 && ok2 && trs == !mic && bm == mic {
+		return
+	}
+	var e1, e2 error
+	if !ok1 || trs != !mic {
+		e1 = codec.set("TRS Switch", !mic)
+	}
+	if !ok2 || bm != mic {
+		e2 = codec.set("Builtin Microphone Switch", mic)
+	}
 	if e1 != nil || e2 != nil {
 		logf("IO_INPUT_SWITCH_FAILED trs=%v mic=%v", e1, e2)
 		return

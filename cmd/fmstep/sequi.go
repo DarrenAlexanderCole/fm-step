@@ -826,6 +826,7 @@ func (a *app) hardStop() {
 	a.mtListenStop() // 0.9.32: a file playing in SAMPLE SELECT / a take (LISTEN) stops too
 	for i := range a.smp.held {
 		a.smp.held[i] = false
+		a.smp.hitAt[i] = time.Time{} // 0.9.34: the playhead stops with the sound
 	}
 	a.smp.btnHeld = false
 	a.sq.playing, a.sq.posPat, a.sq.recVal = false, -1, nil

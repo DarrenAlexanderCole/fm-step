@@ -1356,7 +1356,7 @@ static void RenderBlock(float* out) {
   float smp_l[kBlock] = {0}, smp_r[kBlock] = {0};
   SamplerRender(smp_l, smp_r);
   InBlock();  // 0.9.31: SAMPLE IN's input (rear, mic, USB-C), when one is picked
-  const float in_mon = g_in_have ? g_in_mon.load(std::memory_order_relaxed) : 0.0f;
+  if (!g_in_have) g_in_mon_s = 0.0f;  // 0.9.34: MONITOR glides in from silence (InMonitorGain)
   {
     int ct = g_pad_track.load(std::memory_order_relaxed);
     if (ct < 0) ct = g_chop_track.load(std::memory_order_relaxed);
@@ -1403,6 +1403,7 @@ static void RenderBlock(float* out) {
     const float ul = l, ur = rr;
     if (g_in_have) {
       PadRecWrite(g_in_l[n], g_in_r[n]);  // 0.9.31: SAMPLE IN from an input onto a pad
+      const float in_mon = InMonitorGain();
       l += g_in_l[n] * in_mon;  // MONITOR: hear it (MIXTAPE records it too)
       rr += g_in_r[n] * in_mon;
     } else if (g_in_src.load(std::memory_order_relaxed) == 0 || !g_in_act.load(std::memory_order_relaxed)) {
@@ -1956,11 +1957,13 @@ static void* OutThread(void*) {
     if (NowUs() - last_stats > 10000000L) {
       last_stats = NowUs();
       float up = g_usb_peak_10s.exchange(0);
-      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d usb_limit_db=%.1f in_xruns=%ld\n",
+      char ins[160];
+      InStats(ins, sizeof(ins), 10.0);  // 0.9.34
+      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d usb_limit_db=%.1f in_xruns=%ld %s\n",
              g_render_max_us.exchange(0), g_pcm.period * 1000000u / 48000u, g_pcm.xruns, g_active.load(),
              g_usb_info, g_usb_frames.load(), g_usb_skips.load(), g_usb_xruns.load(),
              up > 1e-6f ? 20.0f * log10f(up) : -120.0f, g_usb_streaming.load() ? 1 : 0,
-             20.0f * log10f(std::max(1e-6f, g_usb_gr.exchange(1.0f))), g_in_xruns.load());
+             20.0f * log10f(std::max(1e-6f, g_usb_gr.exchange(1.0f))), g_in_xruns.load(), ins);
     }
     fflush(stdout);
   }

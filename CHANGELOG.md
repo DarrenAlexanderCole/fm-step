@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.34 — 28 Nov (fixes from the 0.9.33 test)
+- SAMPLE IN from USB-C: B15 (iPhone, 0.9.33) has ~25 clicks a second (B16 from the rear: 2, the music's own edges). They are inside the stream, not dropped blocks, and in bursts about 6.5 ms apart: the moment the USB input's 32-frame wake-ups and the USB output's 48-frame ones line up. The USB input now asks the gadget for 4 x 92 frames (a wake-up every 2 ms). If the input ever runs dry, the recording keeps time with silence and fades back in over 20 ms (it used to lose 12 frames: a splice). STATS gains in_rate, in_under, in_jumps, in_fill, in_adj_ppm. Each take from an input also saves what the device delivered, before the rate change, to FMSTEP/logs ("B15 001 raw 44100.wav"), so the next take shows whether a click came in over USB or was made here.
+- No pop opening SAMPLE IN: MONITOR glides in (~40 ms) from silence, the input fades in for 20 ms when it starts, and the codec's TRS / mic switches are only written when they need to change (each write clicked).
+- STOP also stops the playhead in CHOP / TRIM / the pad wave (the sound stopped, the line kept going).
+- The 20 s limit asked the engine to stop on every redraw: B09 was written and PRECDONE logged 8 times. Now once (the app asks once, and the engine ignores a stop when nothing is recording).
+
 ## 0.9.33 — 28 Nov (USB-C audio, TRIM zoom)
 - USB-C to a phone: clean. The USB copy went through SafeClip, which squashes everything over -3 dBFS; at the 0.9.32 level (-6 dB) the mix lived there (STATS usb_peak_db -2.6..-4 the whole take): the crunch on the iPhone. Now a look-ahead limiter (1 ms, ceiling -1 dBFS, ~50 ms release): offline, a +6 dBFS hit comes out at -1.00 dBFS with nothing clipped and the tone between hits clean to -100 dB. STATS shows usb_limit_db (the most it turned down).
 - USB threads real-time: the USB output and the input capture threads (USB-C, rear, mic) run SCHED_FIFO just under the audio thread. At normal priority the UI's drawing made them miss the gadget's 8 ms buffer: B13 (sampled from the iPhone on 0.9.32) had clicks every ~220 ms and 35 gaps of ~9 ms. STATS shows in_xruns.

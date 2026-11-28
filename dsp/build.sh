@@ -51,5 +51,5 @@ done
 ar rcs "$TP/libplaits.a" "$OBJ"/*.o
 $CXX $FLAGS -Wall -Wno-unused-local-typedefs -Wno-unused-variable -I. -I"$SRC" -static -pthread \
   fmstep_dsp.cc "$TP/libplaits.a" -o fmstep-dsp
-strip fmstep-dsp
+${STRIP:-strip} fmstep-dsp
 sha256sum fmstep-dsp

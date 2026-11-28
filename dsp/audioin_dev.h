@@ -40,6 +40,10 @@ static int InOpen(const char* dev, unsigned want_rate, int* fmt_out, int* bps_ou
   SetInt(&hw, SNDRV_PCM_HW_PARAM_CHANNELS, ch);
   SetInt(&hw, SNDRV_PCM_HW_PARAM_RATE, rate);
   if (rate == 48000) { SetInt(&hw, SNDRV_PCM_HW_PARAM_PERIOD_SIZE, 240); SetInt(&hw, SNDRV_PCM_HW_PARAM_PERIODS, 4); }
+  // 0.9.34: the USB gadget offered 32-frame periods (a wake-up every 0.7 ms,
+  // lined up with the USB-C output's 48 every 6.5 ms: the clicks came that
+  // often). Ask for 4 x 92 (its whole 368-frame buffer).
+  else if (rate == 44100) { SetInt(&hw, SNDRV_PCM_HW_PARAM_PERIOD_SIZE, 92); SetInt(&hw, SNDRV_PCM_HW_PARAM_PERIODS, 4); }
   if (ioctl(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &hw) < 0) {
     // the codec may want other period sizes: let it choose
     Any(&hw);
@@ -127,15 +131,24 @@ static void* InThread(void* arg) {
       continue;
     }
     unsigned w = d->w.load(std::memory_order_relaxed);
+    g_in_frames += x.result;
+    const bool raw = g_in_raw_on.load(std::memory_order_relaxed) == idx;
+    long rn = g_in_raw_n.load(std::memory_order_relaxed);
     for (long i = 0; i < x.result; ++i) {
       const unsigned char* f = buf + i * ch * bps;
       float l = InSample(f, fmt), r = ch > 1 ? InSample(f + bps, fmt) : l;
+      if (raw && rn < kInRawMax) {  // 0.9.34: what the device delivered, untouched
+        g_in_raw[2 * rn] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, l)) * 32767.0f);
+        g_in_raw[2 * rn + 1] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, r)) * 32767.0f);
+        ++rn;
+      }
       unsigned k = (w & (kInRing - 1)) * 2;
       d->ring[k] = l;
       d->ring[k + 1] = r;
       ++w;
     }
     d->w.store(w, std::memory_order_release);
+    if (raw) g_in_raw_n.store(rn, std::memory_order_release);
     if (x.result > 0) set_state(1, "");
   }
   if (fd >= 0) close(fd);
@@ -148,5 +161,6 @@ static void InInit() {
     g_in_dev[i] = new InDev();
     g_in_dev[i]->rs.Init(1.0, kBlock);
   }
+  g_in_raw = (int16_t*)calloc(kInRawMax * 2, sizeof(int16_t));
 }
 
