@@ -307,9 +307,9 @@ func (a *app) ambientDots(c *gfx.Canvas) {
 		style = "ripple"
 	case "DUB DELAY", "REVERB":
 		style = "rain"
-	case "WARMTH", "WOBBLE", "GROOVE":
+	case "WARMTH", "LFO":
 		style = "wave"
-	case "TAPE", "GLOBAL":
+	case "TAPE":
 		style = "twinkle"
 	}
 	band := func(lo, hi int) float64 { // average level 0..1 of bands lo..hi

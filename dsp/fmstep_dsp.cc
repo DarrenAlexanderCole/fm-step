@@ -64,6 +64,7 @@ enum TParam {  // per track, lockable per step
   T_LEVEL, T_VOICES, T_PAN,
   T_EQ_LOW, T_EQ_MID, T_EQ_HIGH, T_EQ_MID_FREQ,
   T_EQ_LOW_FREQ, T_EQ_HIGH_FREQ,  // 0.9.13: SHIFT+K1 / SHIFT+K3 on the EQ page
+  T_V1, T_V2, T_V3, T_V4, T_O1, T_O2, T_O3, T_O4, T_LFO_SHAPE, T_LFO_TARGET,  // 0.9.40 instruments, LFO
   T_COUNT
 };
 static const char* kTNames[T_COUNT] = {
@@ -74,6 +75,7 @@ static const char* kTNames[T_COUNT] = {
   "level", "voices", "pan",
   "eq_low", "eq_mid", "eq_high", "eq_mid_freq",
   "eq_low_freq", "eq_high_freq",
+  "v1", "v2", "v3", "v4", "o1", "o2", "o3", "o4", "lfo_shape", "lfo_target",
 };
 static const float kTDefault[T_COUNT] = {
   8, 0.3f, 0.5f, 0.4f, 0.5f, 0.5f,
@@ -83,6 +85,7 @@ static const float kTDefault[T_COUNT] = {
   0.8f, 4, 0.5f,
   0.5f, 0.5f, 0.5f, 0.5f,
   0.5740f, 0.5283f,  // 150 Hz and 6 kHz, as before
+  0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 0.3f, 0.3f, 0.0f, 0, 0,
 };
 
 enum GParam {  // global
@@ -183,7 +186,7 @@ static std::atomic<int> g_spec_track{-1};   // "SPEC 1 t": analyse track t (post
 
 // ------------------------------------------------------------------ voices
 
-static bool Percussive(int engine) { return engine >= 19; }  // string, modal, drums
+static bool Percussive(int engine) { return engine >= 19 && engine < 24; }  // string, modal, drums (24+: the instruments)
 
 struct Env {
   enum { IDLE, ATTACK, DECAY, SUSTAIN, RELEASE } stage = IDLE;
@@ -258,39 +261,6 @@ static inline float Rand01() {  // xorshift32
   return (g_rng >> 8) * (1.0f / 16777216.0f);
 }
 
-struct SynthVoice {
-  plaits::Voice voice;
-  char ram[32768];
-  int note = -1;
-  int track = 0;
-  float vel = 0;
-  bool gate = false;
-  unsigned age = 0;    // allocation order; also the identity stamp for note-offs
-  float drift = 0;     // slow random pitch wander (analog oscillator feel)
-  float detune = 0;    // per-note fixed offset, cents
-  float lp = 0;        // velocity-tracking tone filter state
-  int perc_hold = 0;   // blocks of trigger high for percussive engines
-  int low = 0;         // blocks of trigger low before a retrigger (clean edge)
-  int tail = 0;        // blocks left before a percussive voice counts as free
-  int quiet = 0;       // consecutive near-silent blocks (frees finished drum hits)
-  Env env;
-  plaits::Voice::Frame frames[plaits::kMaxBlockSize];
-
-  void Init() {
-    stmlib::BufferAllocator alloc(ram, sizeof(ram));
-    voice.Init(&alloc);
-  }
-  bool Free() const { return note < 0 || (env.stage == Env::IDLE && tail <= 0 && !gate); }
-};
-
-static SynthVoice g_voices[kMaxVoices];
-static unsigned g_age = 0;
-
-static float TimeParam(float n, float lo, float hi) { return lo * powf(hi / lo, std::max(0.0f, std::min(1.0f, n))); }
-static float NoteHz(float n) { return 440.0f * powf(2.0f, (n - 69.0f) / 12.0f); }
-
-// ------------------------------------------------------------------ filters
-
 struct Ladder {  // 4-pole TPT ladder, tanh-saturated feedback; coefficient set per block
   float s[4] = {0, 0, 0, 0};
   float y_prev = 0, G = 0.5f;
@@ -309,6 +279,44 @@ struct Ladder {  // 4-pole TPT ladder, tanh-saturated feedback; coefficient set 
     return y * (1 + k * 0.3f) / (1 + drive);  // resonance/drive gain compensation
   }
 };
+
+static float NoteHz(float n) { return 440.0f * powf(2.0f, (n - 69.0f) / 12.0f); }
+#include "instruments.h"
+
+struct SynthVoice {
+  plaits::Voice voice;
+  char ram[32768];
+  int note = -1;
+  int track = 0;
+  float vel = 0;
+  bool gate = false;
+  unsigned age = 0;    // allocation order; also the identity stamp for note-offs
+  float drift = 0;     // slow random pitch wander (analog oscillator feel)
+  float detune = 0;    // per-note fixed offset, cents
+  float lp = 0;        // velocity-tracking tone filter state
+  int perc_hold = 0;   // blocks of trigger high for percussive engines
+  int low = 0;         // blocks of trigger low before a retrigger (clean edge)
+  int tail = 0;        // blocks left before a percussive voice counts as free
+  int quiet = 0;       // consecutive near-silent blocks (frees finished drum hits)
+  Env env;
+  plaits::Voice::Frame frames[plaits::kMaxBlockSize];
+  InstVoice iv;          // 0.9.40: the instrument engines' state
+  float fbuf[plaits::kMaxBlockSize];
+
+  void Init() {
+    stmlib::BufferAllocator alloc(ram, sizeof(ram));
+    voice.Init(&alloc);
+  }
+  bool Free() const { return note < 0 || (env.stage == Env::IDLE && tail <= 0 && !gate); }
+};
+
+static SynthVoice g_voices[kMaxVoices];
+static unsigned g_age = 0;
+
+static float TimeParam(float n, float lo, float hi) { return lo * powf(hi / lo, std::max(0.0f, std::min(1.0f, n))); }
+
+// ------------------------------------------------------------------ filters
+
 
 // BBD-style stereo chorus (two modulated short delays in quadrature).
 // 0.9.26 RACK send effects: what a send can feed besides delay / reverb /
@@ -441,6 +449,7 @@ struct Track {
   bool eq_on = false;
   Ladder ladder;
   float lfo_phase = 0;
+  float lfo01 = 1, lfo_bi = 1, lfo_sh = 0;  // 0.9.40: the LFO this block
   bool retrig = false;
   float cut_smooth = 0.75f;
   float sub_phase = 0, sub_freq = 0, sub_amp = 0, sub_eq = 1;  // sub_eq: low EQ applied to the sub
@@ -514,6 +523,9 @@ static int NoteOn(int t, int note, float vel) {
         if (pass == 0 && g_voices[i].gate) continue;
         if (pick < 0 || g_voices[i].age < g_voices[pick].age) pick = i;
       }
+  bool legato = false;  // 0.9.40: another note of this track still held (glide, mono legato)
+  for (auto& o : g_voices)
+    if (o.track == t && o.gate && o.note >= 0) legato = true;
   SynthVoice& v = g_voices[pick];
   bool was_busy = !v.Free();
   int old_track = v.track;
@@ -531,6 +543,16 @@ static int NoteOn(int t, int note, float vel) {
   v.quiet = 0;
   v.detune = (Rand01() - 0.5f) * 2.0f;  // scaled by the drift amount at render
   g_trk[t].retrig = true;
+  {
+    int eng = (int)lrintf(TP(t, T_ENGINE));
+    if (IsInst(eng)) {
+      int kind = eng - kInstBase;
+      bool keep = legato && was_busy && (kind == 2 || kind == 5);  // BASS / MONO slide into the note
+      InstNoteOn(v.iv, kind, t, note, vel, legato, !keep);
+      if (keep && (kind == 2 || TP(t, T_V4) > 0.5f)) v.env.stage = Env::DECAY;  // BASS slide, MONO LEGATO: no new attack
+      v.iv.lvl0 = was_busy ? v.env.v : 0.0f;
+    }
+  }
   UpdateHeldLow(t);
   if (old_track != t) UpdateHeldLow(old_track);
   return pick;
@@ -1116,7 +1138,7 @@ static void MasterReport(int tick) {
   printf("MGR %.3f %.3f\n", g_mc_gr.exchange(1.0f), g_lim_gr.exchange(1.0f));
 }
 
-struct TrackBlock { plaits::Patch patch; float a, d, s, r; bool perc; };
+struct TrackBlock { plaits::Patch patch; float a, d, s, r; bool perc; bool inst; InstParams ip; float pitch_c; };
 
 // Render one Plaits block (12 frames) of the full chain into out (stereo).
 static void RenderBlock(float* out) {
@@ -1126,20 +1148,54 @@ static void RenderBlock(float* out) {
   SeqBlock();
   TrackBlock tb[kTracks];
   for (int t = 0; t < kTracks; ++t) {
-    int engine = std::max(0, std::min(23, (int)lrintf(TP(t, T_ENGINE))));
+    int engine = std::max(0, std::min(kInstBase + kInstCount - 1, (int)lrintf(TP(t, T_ENGINE))));
     tb[t].perc = Percussive(engine);
+    tb[t].inst = IsInst(engine);
+    // 0.9.40 LFO (was the WOBBLE, cutoff only, sine): shape, target. Phase
+    // and sine as before, so the old sounds stay the same.
+    Track& tr = g_trk[t];
+    if (tr.retrig) { tr.lfo_phase = 0.25f; tr.retrig = false; }  // start at the top (open)
+    {
+      float lfo_hz = 1.0f / DivSeconds(TP(t, T_WOBBLE_DIV));
+      tr.lfo_phase += lfo_hz * kBlock / kSR;
+      int shape = (int)lrintf(TP(t, T_LFO_SHAPE));
+      if (tr.lfo_phase >= 1) {
+        tr.lfo_phase -= 1;
+        if (shape == 4) tr.lfo_sh = Rand01() * 2 - 1;  // (only S&H draws: the old sounds' random stream stays the same)
+      }
+      float ph = tr.lfo_phase, bi = sinf(6.2831853f * ph);
+      if (shape == 1) { float q = ph + 0.25f; q -= floorf(q); bi = 1 - 4 * fabsf(q - 0.5f); }  // triangle, top at the same place as the sine
+      else if (shape == 2) { float q = ph + 0.75f; q -= floorf(q); bi = 1 - 2 * q; }        // saw down, starts at the top
+      else if (shape == 3) bi = ph < 0.5f ? 1.0f : -1.0f;                                     // square
+      else if (shape == 4) bi = tr.lfo_sh;                                                     // sample & hold
+      tr.lfo01 = 0.5f + 0.5f * bi;
+      tr.lfo_bi = bi;
+    }
+    const float ldepth = TP(t, T_WOBBLE_DEPTH);
+    const int ltarget = (int)lrintf(TP(t, T_LFO_TARGET));  // 0 CUTOFF, 1 PITCH, 2 VOICE K1, 3 LEVEL, 4 PAN
+    tb[t].pitch_c = ltarget == 1 ? ldepth * 200.0f * tr.lfo_bi : 0.0f;
+    if (tb[t].inst) {
+      InstParams& ip = tb[t].ip;
+      ip.kind = engine - kInstBase;
+      ip.v[0] = TP(t, T_V1); ip.v[1] = TP(t, T_V2); ip.v[2] = TP(t, T_V3); ip.v[3] = TP(t, T_V4);
+      ip.o[0] = TP(t, T_O1); ip.o[1] = TP(t, T_O2); ip.o[2] = TP(t, T_O3); ip.o[3] = TP(t, T_O4);
+      ip.pitch_c = tb[t].pitch_c;
+      ip.v1_mod = ltarget == 2 ? ldepth * 0.5f * tr.lfo_bi : 0.0f;
+    }
     plaits::Patch& p = tb[t].patch;
     p = plaits::Patch();
     p.harmonics = TP(t, T_HARMONICS);
     p.timbre = TP(t, T_TIMBRE);
+    if (ltarget == 2) p.timbre = std::max(0.0f, std::min(1.0f, p.timbre + ldepth * 0.5f * tr.lfo_bi));
     p.morph = TP(t, T_MORPH);
-    p.engine = engine;
+    p.engine = std::min(engine, 23);
     p.decay = TP(t, T_DECAY);
     p.lpg_colour = TP(t, T_LPG_COLOUR);
     tb[t].a = TimeParam(TP(t, T_ATTACK), 0.001f, 4.0f);
     tb[t].d = TimeParam(TP(t, T_DECAY2), 0.01f, 6.0f);
     tb[t].s = TP(t, T_SUSTAIN);
     tb[t].r = TimeParam(TP(t, T_RELEASE), 0.01f, 6.0f);
+    tb[t].ip.a = tb[t].a; tb[t].ip.d = tb[t].d; tb[t].ip.s = tb[t].s; tb[t].ip.r = tb[t].r;
     memset(g_trk[t].buf, 0, sizeof(g_trk[t].buf));
   }
 
@@ -1151,6 +1207,23 @@ static void RenderBlock(float* out) {
     if (b.perc) { if (v.tail > 0) --v.tail; } else v.tail = 0;
     float lvl = v.env.Process(b.a, b.d, b.s, b.r);
     if (v.Free()) continue;
+    if (b.inst) {  // 0.9.40: the instruments
+      v.drift = v.drift * 0.9995f + (Rand01() - 0.5f) * 0.02f;
+      InstParams ip = b.ip;
+      ip.pitch_c += drift_amt * (v.detune * 6.0f + v.drift * 25.0f);
+      InstRender(v.iv, ip, v.note, v.vel, lvl, v.gate, v.fbuf, kBlock);
+      float g = 0.35f + 0.65f * v.vel;
+      float fc = 20000.0f * powf(0.12f + 0.88f * v.vel * v.vel, softness * 1.6f);
+      float ka = 1.0f - expf(-6.2831853f * fc / kSR);
+      float* buf = g_trk[v.track].buf;
+      for (size_t n = 0; n < kBlock; ++n) {
+        float x = v.fbuf[n];
+        if (!(x == x)) x = 0;  // never pass a NaN on
+        v.lp += ka * (x * g - v.lp);
+        buf[n] += v.lp;
+      }
+      continue;
+    }
     plaits::Modulations m = {};
     m.trigger_patched = true;
     bool high = b.perc ? v.perc_hold > 0 : v.gate;
@@ -1162,7 +1235,7 @@ static void RenderBlock(float* out) {
     v.drift = v.drift * 0.9995f + (Rand01() - 0.5f) * 0.02f;
     float cents = drift_amt * (v.detune * 6.0f + v.drift * 25.0f);
     plaits::Patch patch = b.patch;
-    patch.note = (float)v.note + cents * 0.01f;
+    patch.note = (float)v.note + (cents + b.pitch_c) * 0.01f;
     v.voice.Render(patch, m, v.frames, kBlock);
     float g = (b.perc ? kPercGain : 1.0f) * (0.35f + 0.65f * v.vel) / 32768.0f;
     // softness: harder hits are brighter, soft hits darker (like a real instrument)
@@ -1201,17 +1274,15 @@ static void RenderBlock(float* out) {
 
   for (int t = 0; t < kTracks; ++t) {
     Track& tr = g_trk[t];
-    // wobble LFO per track (retriggered by each new note), cutoff once per block
-    if (tr.retrig) { tr.lfo_phase = 0.25f; tr.retrig = false; }  // start at the top (open)
-    float lfo_hz = 1.0f / DivSeconds(TP(t, T_WOBBLE_DIV));
-    tr.lfo_phase += lfo_hz * kBlock / kSR;
-    if (tr.lfo_phase >= 1) tr.lfo_phase -= 1;
-    float lfo01 = 0.5f + 0.5f * sinf(6.2831853f * tr.lfo_phase);
+    // the LFO (computed above, before the voices): CUTOFF / LEVEL / PAN here
+    const int ltarget = (int)lrintf(TP(t, T_LFO_TARGET));
+    float lfo01 = ltarget == 0 ? tr.lfo01 : 1.0f;
     float depth = TP(t, T_WOBBLE_DEPTH);
     tr.cut_smooth += (TP(t, T_CUTOFF) * cut_scale - tr.cut_smooth) * 0.024f;
     tr.ladder.SetCutoff(25.0f * powf(720.0f, tr.cut_smooth) * powf(2.0f, -depth * 6.0f * (1.0f - lfo01)));
     float res = TP(t, T_RESONANCE), drive = TP(t, T_DRIVE);
     float level = TP(t, T_LEVEL) * kTrackGain * vol2;
+    if (ltarget == 3) level *= 1.0f - depth * (1.0f - tr.lfo01);  // tremolo
     float dsend = TP(t, T_DELAY_SEND);
     if (t == ui) dsend = std::max(dsend, g_throw_smooth);
     float rsend = TP(t, T_REVERB_SEND);
@@ -1227,7 +1298,11 @@ static void RenderBlock(float* out) {
       tr.eq_on = on;
       memcpy(tr.eq_set, ev, sizeof(ev));
     }
-    g_pan_s[t] += (TP(t, T_PAN) - g_pan_s[t]) * 0.05f;
+    {
+      float pan_t = TP(t, T_PAN);
+      if (ltarget == 4) pan_t = std::max(0.0f, std::min(1.0f, pan_t + depth * 0.5f * tr.lfo_bi));
+      g_pan_s[t] += (pan_t - g_pan_s[t]) * 0.05f;
+    }
     float gl = 1.4142136f * cosf(g_pan_s[t] * 1.5707963f), gr = 1.4142136f * sinf(g_pan_s[t] * 1.5707963f);
 
     // sub oscillator follows the track's lowest held note
@@ -2047,6 +2122,7 @@ static int RenderOffline(const char* wav, const char* script) {
 
 static void InitEngine() {
   DefaultParams();
+  InstInit();  // 0.9.40: sine and wavetables
   for (auto& v : g_voices) v.Init();
   for (auto& t : g_trk) { memset(t.lock_on, 0, sizeof(t.lock_on)); }
   for (int t = 0; t < kTracks; ++t) g_pan_s[t] = 0.5f;

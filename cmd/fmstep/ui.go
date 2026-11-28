@@ -252,7 +252,7 @@ func (a *app) touchLayer(c *gfx.Canvas, col uint32) {
 	if pr == nil || pr.count() <= 1 {
 		return
 	}
-	if pn := pages[a.pageIdx].name; pn == "GLOBAL" || pn == "MODEL" {
+	if pn := pages[a.pageIdx].name; pn == "INSTRUMENT" || (pn == "OSCILLATOR" && a.instKind() < 0) {
 		// GLOBAL already shows BPM and voices large, MODEL the name and the lit
 		// chip: no big dot word on top (0.9.25: no saying the same thing twice)
 		return
@@ -821,7 +821,12 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 		tx += float64(a.ui.titleDir) * 36 * (1 - e)
 		tc = gfx.Mix(uBG, uText, e)
 	}
-	w := c.Text(tx, 31, pg.name, gfx.Big, tc, gfx.Left|gfx.Mid)
+	a.syncPages()
+	title := pg.name
+	if pg.title != "" {
+		title = pg.title
+	}
+	w := c.Text(tx, 31, title, gfx.Big, tc, gfx.Left|gfx.Mid)
 	c.Text(tx+w+6, 32.5, fmt.Sprintf("%d/%d", a.pageIdx+1, len(pages)), gfx.Small, uFaint, gfx.Left|gfx.Mid)
 	uiPageDots(c, a.pageIdx, len(pages), 212)
 	// fader effect chip (only while an effect is on)
@@ -835,7 +840,7 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 	c.RoundRect(8, 40, 304, 98, 10, uPanel, 1)
 	if pg.name != "EQ" { // the EQ draws its bands in the knob colours itself
 		a.ambientDots(c)
-		if pg.name != "MODEL" { // 0.9.25: MODEL stays plain: the name and the chips say it
+		if pg.name != "INSTRUMENT" && pg.name != "VOICE" && pg.name != "OSCILLATOR" && pg.name != "LFO" { // 0.9.25 / 0.9.40: pages with their own picture stay plain
 			a.touchLayer(c, col)
 		}
 	}
@@ -846,12 +851,14 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 		a.graphFilter(c, col)
 	case "AMP":
 		a.graphAmp(c, col)
-	case "MODEL":
-		a.graphModel(c, col)
-	case "SOUND":
-		a.graphSound(c, col)
-	case "WOBBLE":
-		a.graphWobble(c, col)
+	case "INSTRUMENT":
+		a.graphInstrument(c)
+	case "VOICE":
+		a.graphVoice(c)
+	case "OSCILLATOR":
+		a.graphOsc(c)
+	case "LFO":
+		a.graphLFO(c, col)
 	case "DUB DELAY":
 		a.graphDelay(c, col)
 	case "REVERB":
@@ -860,15 +867,9 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 		a.graphTape(c, col)
 	case "WARMTH":
 		a.graphWarmth(c, col)
-	case "GLOBAL":
-		a.graphGlobal(c, col)
-	case "GROOVE":
-		a.graphGroove(c, col)
 	}
 	// the flag rides with the knob being turned (the filter page has its own cutoff chip)
-	if kk, _ := a.turning(); kk >= 0 && pg.name == "GLOBAL" {
-		a.knobDot(c, 16, 304, 131) // just a dot along the bottom: the big BPM stays clear
-	} else if kk >= 0 && !(pg.name == "SUB + FILTER" && a.cur(kk).key == "cutoff") && pg.name != "MODEL" {
+	if kk, _ := a.turning(); kk >= 0 && !(pg.name == "SUB + FILTER" && a.cur(kk).key == "cutoff") && pg.name != "INSTRUMENT" && !(pg.name == "OSCILLATOR" && a.instKind() < 0) {
 		a.knobFlag(c, 16, 56, 304, 134) // chip below the graph's own top labels
 	}
 	for k := 0; k < 3; k++ {
@@ -904,7 +905,7 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 		}
 		c.RoundRect(x-7, 204, 14, 2.6, 1.3, knobCols[k], tagA)
 	}
-	a.uiBottom(c, pageHints[pg.name])
+	a.uiBottom(c, a.pageHint(pg))
 }
 
 // ------------------------------------------------------------------ steps
@@ -1196,7 +1197,13 @@ func (a *app) overlayTempo(c *gfx.Canvas) {
 		if i == beat {
 			col = uLime
 		}
-		c.Circle(30+float64(i)*16, 190, 4, col, 1)
+		c.Circle(30+float64(i)*16, 156, 4, col, 1)
+	}
+	// 0.9.40: the project's own settings on K1-K3 (were the GLOBAL / GROOVE pages)
+	for k := 0; k < 3; k++ {
+		pr := &tapParams[k]
+		v := a.val(pr.key)
+		uiKnob(c, 62+float64(k)*98, 192, 15, pr.norm(v), -1, pr.label, pr.show(v), knobCols[k], a.lastKey == pr.key, false)
 	}
 	a.dirty = true
 }

@@ -29,7 +29,7 @@ func testApp() *app {
 
 func TestKnobScalingCoversFullRange(t *testing.T) {
 	a := testApp()
-	a.pageIdx = pageIndex("SOUND") // K1 = harmonics
+	a.pageIdx = pageIndex("VOICE") // K1 = harmonics
 	a.preset.P["harmonics"] = 0.5
 	a.onKnob(0, 64) // first report only sets the position
 	a.onKnob(0, 127)
@@ -47,25 +47,40 @@ func TestKnobScalingCoversFullRange(t *testing.T) {
 	}
 }
 
+// 0.9.40: a CLASSIC sound's OSCILLATOR page picks any of the 24 models;
+// the INSTRUMENT page's K1 picks one of the 8 instruments (and loads its sound).
 func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 	a := testApp()
-	a.pageIdx = pageIndex("MODEL")
+	a.pageIdx = pageIndex("OSCILLATOR")
 	a.preset.P["engine"] = 8
 	a.onKnob(0, 0)
 	for v := 1; v <= 127; v++ {
 		a.onKnob(0, v)
-		if a.preset.P["engine"] == 7 {
-			t.Fatal("chiptune offered")
-		}
 	}
-	if a.preset.P["engine"] != modelChoices[len(modelChoices)-1] {
+	if a.preset.P["engine"] != 23 {
 		t.Fatalf("end of turn = %v", a.preset.P["engine"])
+	}
+	a.pageIdx = pageIndex("INSTRUMENT")
+	a.onKnob(0, 0)
+	a.onKnob(0, 127)
+	if a.preset.P["engine"] != 31 || a.preset.Name != "WAVE PAD" {
+		t.Fatalf("instrument K1 to the end: engine %v %q", a.preset.P["engine"], a.preset.Name)
+	}
+	a.pageIdx = pageIndex("VOICE")
+	if a.cur(0).label != "POSITION" || pages[a.pageIdx].title != "WAVETABLE" {
+		t.Fatalf("VOICE page: %q %q", pages[a.pageIdx].title, a.cur(0).label)
+	}
+	a.pageIdx = pageIndex("INSTRUMENT")
+	a.onKnob(1, 0)
+	a.onKnob(1, 127)
+	if a.preset.Name != "SUPER SAW" {
+		t.Fatalf("K2 sounds: %q", a.preset.Name)
 	}
 }
 
 func TestFineTuneAndHarmonicsNames(t *testing.T) {
 	a := testApp()
-	a.pageIdx = pageIndex("SOUND")
+	a.pageIdx = pageIndex("VOICE")
 	a.onKnob(1, 60)
 	a.onKnob(1, 70) // touches timbre
 	before := a.preset.P["timbre"]
@@ -257,7 +272,7 @@ func TestStepEditing(t *testing.T) {
 		t.Fatalf("hold+K2: %+v", st)
 	}
 	// hold + SHIFT + K1 on the SOUND page locks harmonics
-	a.pageIdx = pageIndex("SOUND")
+	a.pageIdx = pageIndex("VOICE")
 	a.onPad(5, 100, true)
 	a.shift = true
 	a.onKnob(0, 64)
@@ -355,7 +370,7 @@ func TestSixtyFourStepsAndFollow(t *testing.T) {
 }
 
 func TestPageOrderAndEQ(t *testing.T) {
-	want := []string{"MODEL", "EQ", "AMP", "SUB + FILTER", "SOUND", "WARMTH", "WOBBLE", "DUB DELAY", "REVERB", "TAPE", "GLOBAL", "GROOVE"}
+	want := []string{"INSTRUMENT", "VOICE", "OSCILLATOR", "LFO", "AMP", "SUB + FILTER", "EQ", "WARMTH", "DUB DELAY", "REVERB", "TAPE"}
 	for i, n := range want {
 		if pages[i].name != n {
 			t.Fatalf("page %d = %s, want %s", i+1, pages[i].name, n)
@@ -385,16 +400,6 @@ func TestPageOrderAndEQ(t *testing.T) {
 	if a.preset.P["eq_mid"] != 0.5 || a.preset.P["eq_high"] != 0.5 {
 		t.Fatal("double press should reset the whole page")
 	}
-	// GROOVE: SHIFT + K3 snaps pan between left, centre and right
-	a.pageIdx = pageIndex("GROOVE")
-	a.shift = true
-	a.preset.P["pan"] = 0.42
-	a.onKnob(2, 64)
-	a.onKnob(2, 127)
-	if a.preset.P["pan"] != 1 {
-		t.Fatalf("pan snap gave %v", a.preset.P["pan"])
-	}
-	a.shift = false
 	// STOP while playing lets tails ring; STOP again = silence
 	c.lines = nil
 	a.sq.playing = true

@@ -145,7 +145,7 @@ func TestSixteenTracks(t *testing.T) {
 
 func TestKnobPickup(t *testing.T) {
 	a := testApp()
-	a.pageIdx = pageIndex("SOUND") // K1 = harmonics
+	a.pageIdx = pageIndex("VOICE") // K1 = harmonics
 	a.preset.P["harmonics"] = 0.5
 	a.onKnob(0, 120) // first report: where the knob is
 	a.onKnob(0, 110) // far above 0.5, moving down, not there yet

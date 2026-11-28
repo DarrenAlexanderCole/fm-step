@@ -42,6 +42,8 @@ var engineNames = []string{
 	"STRING MACHINE", "CHIPTUNE", "ANALOG", "WAVESHAPER", "2-OP FM", "GRANULAR",
 	"ADDITIVE", "WAVETABLE", "CHORDS", "SPEECH", "SWARM", "NOISE",
 	"PARTICLE", "STRING", "MODAL", "BASS DRUM", "SNARE", "HI-HAT",
+	// 0.9.40: the instruments (engines 24-31, dsp/instruments.h)
+	"ADDITIVE", "SUBTRACTIVE", "BASS", "NOISE", "GRANULAR", "MONO SYNTH", "FM SYNTH", "WAVETABLE",
 }
 
 // Models offered on the MODEL page (chiptune left out on request).
@@ -195,9 +197,10 @@ var (
 )
 
 type page struct {
-	name string
-	p    [3]param
-	alt  [3]*param
+	name  string
+	title string // what the page shows as its title (empty: the name); 0.9.40
+	p     [3]param
+	alt   [3]*param
 }
 
 func ptr(p param) *param { return &p }
@@ -205,21 +208,28 @@ func ptr(p param) *param { return &p }
 // Page order (user's layout, 0.8.2): the core of the sound first, then the
 // effects, then the utility pages.
 var pages = []page{
-	{name: "MODEL", p: [3]param{pEngine, cont("decay", "LPG DECAY"), cont("lpg_colour", "LPG COLOUR")}},
-	{name: "EQ", p: [3]param{pEqLow, pEqMid, pEqHigh}, alt: [3]*param{&pEqLowFreq, &pEqFreq, &pEqHighFreq}},
+	// 0.9.40: tracks 1-8 are instruments. INSTRUMENT picks the synth; VOICE
+	// and OSCILLATOR are that synth's own pages (syncPages, instruments.go).
+	// GLOBAL and GROOVE are gone from the track's pages (they set the whole
+	// project): TEMPO, SWING, REC QUANT and USB LEVEL live under TAP TEMPO
+	// (hold it), LEVEL and PAN on the mixer, VOICES on INSTRUMENT.
+	{name: "INSTRUMENT", p: [3]param{pInstr, pISound, pVoices}},
+	{name: "VOICE", p: [3]param{cont("v1", "V1"), cont("v2", "V2"), cont("v3", "V3")}},
+	{name: "OSCILLATOR", p: [3]param{cont("o1", "O1"), cont("o2", "O2"), cont("o3", "O3")}},
+	{name: "LFO", p: [3]param{pLfoShape, pWobDiv, cont("wobble_depth", "DEPTH")}, alt: [3]*param{&pLfoTarget, nil, nil}},
 	{name: "AMP", p: [3]param{pAttack, pDecay2, cont("sustain", "SUSTAIN")}, alt: [3]*param{nil, nil, &pRelease}},
-	{name: "SUB + FILTER", p: [3]param{cont("sub_level", "SUB"), cont("cutoff", "CUTOFF"), cont("resonance", "RESONANCE")}, alt: [3]*param{&pSubOct, nil, nil}},
-	{name: "SOUND", p: [3]param{cont("harmonics", "HARMONICS"), cont("timbre", "TIMBRE"), cont("morph", "MORPH")}},
+	{name: "SUB + FILTER", p: [3]param{cont("sub_level", "SUB"), cont("cutoff", "CUTOFF"), cont("resonance", "RESONANCE")}, alt: [3]*param{&pSubOct, nil, ptr(cont("drive", "DRIVE"))}},
+	{name: "EQ", p: [3]param{pEqLow, pEqMid, pEqHigh}, alt: [3]*param{&pEqLowFreq, &pEqFreq, &pEqHighFreq}},
 	// Character page: global "signature" settings, kept across sounds.
 	{name: "WARMTH", p: [3]param{cont("drift", "DRIFT"), cont("chorus", "CHORUS"), cont("softness", "SOFTNESS")}},
-	{name: "WOBBLE", p: [3]param{pWobDiv, cont("wobble_depth", "DEPTH"), cont("drive", "DRIVE")}},
 	{name: "DUB DELAY", p: [3]param{pDlyDiv, pFeedback, cont("delay_send", "SEND")}, alt: [3]*param{nil, nil, ptr(cont("delay_tone", "TONE"))}},
 	{name: "REVERB", p: [3]param{cont("reverb_send", "SEND"), cont("reverb_size", "SIZE"), cont("reverb_tone", "TONE")}},
 	{name: "TAPE", p: [3]param{cont("tape_drive", "DRIVE"), cont("tape_age", "AGE"), cont("hiss", "HISS")},
 		alt: [3]*param{ptr(cont("glue", "GLUE")), nil, ptr(cont("crackle", "CRACKLE"))}},
-	{name: "GLOBAL", p: [3]param{pTempo, pVoices, cont("level", "LEVEL")}, alt: [3]*param{nil, nil, &pUsbLevel}},
-	{name: "GROOVE", p: [3]param{pSwing, pQuant, pPan}, alt: [3]*param{nil, nil, &pPanSnap}},
 }
+
+// tapParams (0.9.40): K1-K3 while TAP TEMPO is held: the project's own settings.
+var tapParams = [3]param{pSwing, pQuant, pUsbLevel}
 
 func pageIndex(name string) int {
 	for i := range pages {
@@ -442,6 +452,7 @@ type app struct {
 	cs         *panel.ControlSurface
 	dsp        *dsp
 	preset     *sound.Preset // the selected track's sound (points into proj)
+	isound     [16]int       // 0.9.40: which factory sound of its instrument each track last loaded
 	proj       *seq.Project
 	slot       int
 	modified   bool
@@ -674,6 +685,9 @@ func (a *app) allNotesOff() {
 }
 
 func (a *app) val(key string) float64 {
+	if key == "_isound" {
+		return float64(a.isound[a.proj.Track])
+	}
 	if _, ok := charDefaults[key]; ok {
 		return a.char[key]
 	}
@@ -694,6 +708,20 @@ func (a *app) val(key string) float64 {
 // selected track's sound). While recording with the sequencer running, a
 // track parameter is recorded as a lock on the playing step instead.
 func (a *app) setVal(key string, v float64) {
+	// 0.9.40: the INSTRUMENT page: K1 swaps the synth (with its first sound),
+	// K2 steps through the synth's sounds
+	if key == "_isound" {
+		if k := a.instKind(); k >= 0 {
+			a.instLoad(k, int(math.Round(v)))
+		}
+		return
+	}
+	if key == "engine" && sound.IsInst(v) && pages[a.pageIdx].name == "INSTRUMENT" {
+		if int(math.Round(v))-sound.InstBase != a.instKind() {
+			a.instLoad(int(math.Round(v))-sound.InstBase, 0)
+		}
+		return
+	}
 	switch {
 	case isChar(key):
 		a.char[key] = v
@@ -810,6 +838,7 @@ func (a *app) knobParam(k int) *param {
 }
 
 func (a *app) cur(k int) *param {
+	a.syncPages()
 	pg := &pages[a.pageIdx]
 	if a.shift && pg.alt[k] != nil {
 		return pg.alt[k]
@@ -870,6 +899,17 @@ func (a *app) onKnob(k, value int) {
 	}
 	if a.shift {
 		a.util.shiftUsed = true
+	}
+	if a.tapHeld { // 0.9.40: SWING, REC QUANT, USB LEVEL while TAP TEMPO is held
+		pr := &tapParams[k]
+		n, ok := a.knobPick(k, delta, "tap:"+pr.key, pr.norm(a.val(pr.key)))
+		a.tapTurned = true
+		if ok {
+			a.setVal(pr.key, pr.denorm(n))
+		}
+		a.lastKey = pr.key
+		a.dirty = true
+		return
 	}
 	if a.mt.view && a.smp.view == smpOff { // 0.9.24: the recorder's own knobs
 		a.mtKnob(k, delta)
@@ -1529,6 +1569,7 @@ func main() {
 	a.padsInit()
 	a.mtSendRec() // 0.9.27: the take's TAPE FX chain
 	a.loadSession()
+	a.migrateInstruments() // 0.9.40, once
 
 	_, err = os.Stat(filepath.Join(a.user, "tour_v8_done"))
 	a.tourDone = err == nil
@@ -1680,7 +1721,7 @@ func main() {
 		a.mtTick()
 		a.padsTick()
 		a.puiTick()
-		meter := pages[a.pageIdx].name == "GLOBAL" && a.mode == modePlay && time.Since(lastDraw) > 100*time.Millisecond // 0.9.30: USB meter
+		meter := a.tapHeld && time.Since(lastDraw) > 100*time.Millisecond // 0.9.30: USB meter (0.9.40: under TAP TEMPO)
 		if a.dirty || meter || time.Now().Before(a.ui.animUntil) || time.Since(lastDraw) > 300*time.Millisecond {
 			a.draw()
 			a.dirty = false

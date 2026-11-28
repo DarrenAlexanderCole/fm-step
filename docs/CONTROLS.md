@@ -11,7 +11,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | K1 · K2 · K3 | the three settings shown (colours: K1 cyan, K2 orange, K3 magenta); SHIFT for the alternates shown in orange |
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
-| TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click |
+| TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL (the project's own settings, 0.9.40) |
 | − / + | octave |
 | NOTE REPEAT (hold) | dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
@@ -32,7 +32,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 
 | Button | View | Pads |
 |---|---|---|
-| (start) | **Play**: 12 sound pages (MODEL, EQ, AMP, SUB + FILTER, SOUND, WARMTH, WOBBLE, DUB DELAY, REVERB, TAPE, GLOBAL, GROOVE) | play notes on the selected track |
+| (start) | **Play**: 11 sound pages (INSTRUMENT, VOICE, OSCILLATOR, LFO, AMP, SUB + FILTER, EQ, WARMTH, DUB DELAY, REVERB, TAPE) | play notes on the selected track |
 | SEQ | **Steps**: 4 bars × 16 dots | tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
 | SAMPLE | **Tracks**: all tracks' notes, or the mixer (middle button / DATA) | 1–8 select a track, 9–16 mute · K1 level, K2 pan, K3 delay send (SHIFT: reverb send) |
 | SHIFT + LOOP | **Patterns** | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
@@ -83,3 +83,16 @@ PAD FX opens the **LIBRARY**: your MIXTAPE takes (newest first), then the WAVs i
 **Into the sequence:** the chop track's notes play slices (pad 1 = C1 / note 36 … pad 16 = note 51), with the MOTION and DRIFT you set. Arm SEQ REC, press PLAY and play the pads in CHOP: the hits are recorded onto the chop track like any notes. Edit them in the step view (SEQ, select the chop track). While a track is the chop track, its synth is silent.
 
 PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO and − / + keep working inside the sampler; any other view button leaves it.
+
+## Instruments (0.9.40)
+
+Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE.
+
+| Page | K1 · K2 · K3 (SHIFT: the orange one) |
+|---|---|
+| INSTRUMENT | the synth (loads its first sound) · its 3 factory sounds · voices |
+| VOICE | the synth's own controls, its picture on screen (e.g. ADDITIVE: BRIGHT, ODD/EVEN, PARTIAL DECAY, SHIFT+K1 STRETCH; FM: ALGORITHM, RATIO, INDEX, SHIFT+K3 FEEDBACK) |
+| OSCILLATOR | the synth's oscillators (waves, detune, mixes) |
+| LFO | SHAPE (sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K1 TARGET (cutoff, pitch, VOICE K1, level, pan) |
+
+A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.

@@ -31,6 +31,9 @@ var Defaults = map[string]float64{
 	"tempo": 120, "voices": 6, "level": 0.8, "pan": 0.5,
 	"eq_low": 0.5, "eq_mid": 0.5, "eq_high": 0.5, "eq_mid_freq": 0.5,
 	"eq_low_freq": 0.574, "eq_high_freq": 0.5283, // 150 Hz, 6 kHz
+	// 0.9.40: the instruments' VOICE (v) and OSCILLATOR (o) knobs, the LFO's shape and target
+	"v1": 0.5, "v2": 0.5, "v3": 0.5, "v4": 0, "o1": 0.5, "o2": 0.3, "o3": 0.3, "o4": 0,
+	"lfo_shape": 0, "lfo_target": 0,
 }
 
 // Factory returns the built-in presets with every parameter filled in.

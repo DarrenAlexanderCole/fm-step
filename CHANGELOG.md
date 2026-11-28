@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.40 — 28 Nov (the eight instruments)
+- Tracks 1-8 are eight synths written from scratch (dsp/instruments.h, engines 24-31), each with its own sound and its own pages: ADDITIVE (16 sine partials, brightness, odd/even, partial decay, stretch), SUBTRACTIVE (2 band-limited oscillators into a resonant ladder with its own envelope and key tracking), BASS (saw/square + sub, accent on hard hits, slide on held notes, snap, drive), NOISE (white to brown, a tuned resonant band, body, snap, crush, highpass), GRANULAR (clouds of grains of its own sine/tri/saw/vowel wave: size, density, spray, pitch scatter, octaves), MONO SYNTH (3 oscillators, glide, osc 3 bends 1+2, drive, legato), FM SYNTH (4 operators, 8 algorithms, 8 ratio sets, index, feedback, modulator decay, velocity brightness) and WAVETABLE (8 band-limited waves morphed, warp, unison 1-4, sweep, sub, tone). 3 factory sounds each.
+- Pages: INSTRUMENT (K1 the synth, K2 its sounds, K3 voices), VOICE and OSCILLATOR (the synth's own knobs and picture), LFO (was WOBBLE: shape sine / tri / saw / square / S&H, rate, depth, SHIFT+K1 target cutoff / pitch / VOICE K1 / level / pan), then AMP, SUB + FILTER (DRIVE on SHIFT+K3), EQ, WARMTH, DUB DELAY, REVERB, TAPE.
+- GLOBAL and GROOVE left the track's pages (they set the whole project): hold TAP TEMPO for BPM (DATA), SWING (K1), REC QUANT (K2) and USB LEVEL (K3). LEVEL and PAN are on the mixer, VOICES on INSTRUMENT.
+- Once, the session's tracks 1-8 become the 8 instruments in order (mixer settings kept); the session before is kept in FMSTEP/user/before_0.9.40/. The sounds from before stay in the Sounds banks as CLASSIC: loading one shows its SOUND knobs on VOICE and its MODEL on OSCILLATOR.
+- Old sounds render bit-identically (demo render vs the 0.9.33 container build).
+
 ## 0.9.39 — 28 Nov (restart exit: back to the question)
 - 0.9.38 test: Exit to Stock restarted cleanly (BOOT_MARKED_GOOD, no update mode). But at the "Start FM-STEP?" question after the restart, Start FM-STEP went to stock: the one-time stay-stock flag overrode the answer. The question already gives the choice, so the flag is gone (an old one is cleared at the next start, OLD_STAY_STOCK_FLAG_CLEARED).
 - Found in the test: with the MPC connected to a computer by USB-C at power-on, the stock software does not ask "Start FM-STEP?" at all. Noted in FMSTEP/README.txt.

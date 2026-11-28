@@ -26,3 +26,21 @@ func TestSlotRoundTrip(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 }
+
+func TestInstSounds(t *testing.T) {
+	for k, ps := range InstSounds {
+		if len(ps) != 3 {
+			t.Fatalf("instrument %d: %d sounds", k, len(ps))
+		}
+		for _, p := range ps {
+			if len(p.P) != len(Defaults) || p.P["engine"] != float64(InstBase+k) || len(p.Name) > 16 {
+				t.Errorf("%s: %d params engine %v", p.Name, len(p.P), p.P["engine"])
+			}
+			for key, v := range p.P {
+				if (key[0] == 'v' || key[0] == 'o') && len(key) == 2 && (v < 0 || v > 1) {
+					t.Errorf("%s %s=%v", p.Name, key, v)
+				}
+			}
+		}
+	}
+}
