@@ -36,6 +36,8 @@ static std::atomic<float> g_in_pk[2];
 static std::atomic<long> g_in_xruns{0};  // 0.9.33: input data lost (the thread was late)
 // 0.9.34: how the input is arriving (STATS), for the USB-C static hunt
 static std::atomic<long> g_in_frames{0};   // frames the capture thread got
+static std::atomic<long> g_in_gapf{0}, g_in_gaps{0};  // 0.9.35: holes (64..4096 frames of exact 0) and their frames
+static long g_in_gaps_seen = 0, g_in_gapf_seen = 0, g_in_frames_seen = 0;
 static std::atomic<long> g_in_under{0};    // the audio thread found the ring empty (re-primed, faded)
 static std::atomic<long> g_in_jumps{0};    // the ring ran too full (jumped back to the target)
 static std::atomic<int> g_in_fill_lo{1 << 30}, g_in_fill_hi{0};
@@ -117,11 +119,15 @@ static inline float InMonitorGain() {
 
 // STATS: "in_rate=44100 in_under=0 in_jumps=0 in_fill=1900..2300 in_adj_ppm=12"
 static void InStats(char* out, size_t sz, double secs) {
-  const long fr = g_in_frames.exchange(0);
+  const long fr = g_in_frames.load() - g_in_frames_seen;
+  g_in_frames_seen += fr;
+  const long gf = g_in_gapf.load() - g_in_gapf_seen, gn = g_in_gaps.load() - g_in_gaps_seen;
+  g_in_gapf_seen += gf;
+  g_in_gaps_seen += gn;
   const int lo = g_in_fill_lo.exchange(1 << 30), hi = g_in_fill_hi.exchange(0);
-  snprintf(out, sz, "in_rate=%.0f in_under=%ld in_jumps=%ld in_fill=%d..%d in_adj_ppm=%.0f",
+  snprintf(out, sz, "in_rate=%.0f in_under=%ld in_jumps=%ld in_fill=%d..%d in_adj_ppm=%.0f in_gaps=%ld in_gap_pct=%.1f",
            secs > 0 ? fr / secs : 0.0, g_in_under.load(), g_in_jumps.load(), lo == (1 << 30) ? 0 : lo, hi,
-           (g_in_adj.load() - 1.0f) * 1e6f);
+           (g_in_adj.load() - 1.0f) * 1e6f, gn, fr > 0 ? 100.0 * gf / fr : 0.0);
 }
 
 // command thread (PREC): start the raw take when recording from an input
@@ -190,5 +196,10 @@ static void InReport(int tick) {
   const int src = g_in_src.load();
   int st = 1;
   if (src > 0) { InDev* d = g_in_dev[InDevIndex(src)]; st = d ? d->state.load() : -1; }
-  printf("IL %.4f %.4f %d %d\n", g_in_pk[0].exchange(0), g_in_pk[1].exchange(0), src, st);
+  // 0.9.35: 5th field, the share of the last ~80 ms that came in as holes (0..100)
+  static long fr0 = 0, gf0 = 0;
+  const long fr = g_in_frames.load(), gf = g_in_gapf.load();
+  const double gp = fr > fr0 ? 100.0 * (gf - gf0) / (fr - fr0) : 0.0;
+  fr0 = fr; gf0 = gf;
+  printf("IL %.4f %.4f %d %d %.1f\n", g_in_pk[0].exchange(0), g_in_pk[1].exchange(0), src, st, std::min(100.0, gp));
 }

@@ -43,3 +43,20 @@ func TestRecStopAskedOnce(t *testing.T) {
 		t.Fatal("next take did not start")
 	}
 }
+
+// 0.9.35: holes in the USB input show on SAMPLE IN.
+func TestSampleInGapWarning(t *testing.T) {
+	a := newTestApp(t)
+	a.samplerOpen(smpShaper)
+	a.smpEnter(smpRecIn)
+	a.char["in_src"] = inUSB
+	a.dsp.parseIL("IL 0.3 0.3 3 1 38.0")
+	if !a.dsp.inGapRecent() {
+		t.Fatal("gap not seen")
+	}
+	shotPNG(t, a, "v0935-samplein-gaps")
+	a.dsp.parseIL("IL 0.3 0.3 3 1") // the old 4-field line still parses
+	if a.dsp.inGap != 0 {
+		t.Fatalf("gap %.1f", a.dsp.inGap)
+	}
+}

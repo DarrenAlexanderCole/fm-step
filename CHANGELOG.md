@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.35 — 28 Nov (USB-C holes found, black screen after exit)
+- The raw take from 0.9.34 settled the USB-C question: "B05 001 raw 44100.wav" (what the MPC received, untouched) has ~0.9 s of clean audio, then a hole of ~250-450 frames of exact silence in every 1024 frames (the iPhone's 23 ms audio cycle): 31 % of the take is silence the phone sent. That is the ripping. FM-STEP lost nothing on its side (in_xruns=0). B13 (0.9.32) had the same holes from 6.3 s.
+- The phone also sent ~0.4 % less than 44.1 kHz (in_rate ~43,950). 0.9.34's rate follower could pull only 0.2 %, so its buffer ran down to 5 frames and emptied 3 times (in_under). It now pulls up to 2 %; offline, a source 0.5 % slow holds at 1,700-2,200 frames with no empties.
+- SAMPLE IN shows HOLES IN WHAT THE PHONE SENDS (n %) while they arrive, and STATS logs in_gaps / in_gap_pct, so a bad take is visible before recording.
+- Exit to Stock: since 0.9.30, 5 of 7 exits went black: the stock program starts, then it quits or the system begins shutting down within seconds (recovery.log: STOCK_PID_CHANGED now=0, or STOCK_RESTORED then RESTORE_SH SYSTEM_STOPPING). Nothing FM-STEP writes says why, so the supervisor now watches for 20 s after the restore and, if that happens, saves the system journal to FMSTEP/logs/exit-journal-*.txt (AFTER_RESTORE_OK when all is well).
+- app.log says the right version again (0.9.34 still said 0.9.33).
+
 ## 0.9.34 — 28 Nov (fixes from the 0.9.33 test)
 - SAMPLE IN from USB-C: B15 (iPhone, 0.9.33) has ~25 clicks a second (B16 from the rear: 2, the music's own edges). They are inside the stream, not dropped blocks, and in bursts about 6.5 ms apart: the moment the USB input's 32-frame wake-ups and the USB output's 48-frame ones line up. The USB input now asks the gadget for 4 x 92 frames (a wake-up every 2 ms). If the input ever runs dry, the recording keeps time with silence and fades back in over 20 ms (it used to lose 12 frames: a splice). STATS gains in_rate, in_under, in_jumps, in_fill, in_adj_ppm. Each take from an input also saves what the device delivered, before the rate change, to FMSTEP/logs ("B15 001 raw 44100.wav"), so the next take shows whether a click came in over USB or was made here.
 - No pop opening SAMPLE IN: MONITOR glides in (~40 ms) from silence, the input fades in for 20 ms when it starts, and the codec's TRS / mic switches are only written when they need to change (each write clicked).

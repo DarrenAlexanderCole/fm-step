@@ -12,6 +12,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -403,6 +404,7 @@ func (s *sup) restoreAndExit(why string) {
 			if s.sdPresent() {
 				s.st.SetLastResult(why)
 			}
+			s.watchAfterRestore(pid, 20*time.Second)
 			os.Exit(0)
 		}
 		s.log.Event("STOCK_RESTORE_FAILED", "attempt", attempt, "err", err)
@@ -416,6 +418,58 @@ func (s *sup) restoreAndExit(why string) {
 		}
 		s.reboot("stock_restore_failed")
 	}
+}
+
+// watchAfterRestore (0.9.35): since 0.9.30 the MPC often goes black right
+// after Exit to Stock: the stock program starts, then quits or the whole
+// system starts shutting down within seconds (STOCK_PID_CHANGED now=0,
+// RESTORE_SH SYSTEM_STOPPING), and nothing on the card says why. For a while
+// after a good restore, watch; if the stock program goes or the system starts
+// stopping, save the system journal next to recovery.log (exit-journal-*.txt).
+// Real device only (the tests use a stand-in systemctl).
+func (s *sup) watchAfterRestore(pid int, d time.Duration) {
+	if s.cfg.Systemctl != "/usr/bin/systemctl" || !s.sdPresent() {
+		return
+	}
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		time.Sleep(250 * time.Millisecond)
+		p2, ok := s.stock.StockRunning()
+		stopping := s.shuttingDown()
+		if ok && p2 == pid && !stopping {
+			continue
+		}
+		s.log.Event("AFTER_RESTORE_TROUBLE", "was", pid, "now", p2, "running", ok, "stopping", stopping)
+		s.dumpJournal()
+		return
+	}
+	s.log.Event("AFTER_RESTORE_OK", "pid", pid, "watched_s", int(d.Seconds()))
+}
+
+func (s *sup) dumpJournal() {
+	name := filepath.Join(s.cfg.SDRoot, "FMSTEP", "logs", "exit-journal-"+time.Now().UTC().Format("20060102-150405")+".txt")
+	f, err := os.Create(name)
+	if err != nil {
+		s.log.Event("JOURNAL_DUMP_FAILED", "err", err)
+		return
+	}
+	run := func(title string, cmd ...string) {
+		fmt.Fprintf(f, "==== %s\n", title)
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, cmd[0], cmd[1:]...).CombinedOutput()
+		f.Write(out)
+		if err != nil {
+			fmt.Fprintf(f, "(%v)\n", err)
+		}
+	}
+	run("stock unit", s.cfg.Systemctl, "show", s.cfg.StockUnit, "-p", "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts")
+	run("jobs", s.cfg.Systemctl, "list-jobs", "--no-pager")
+	run("journal", "journalctl", "-b", "--no-pager", "-o", "short-monotonic", "-n", "400")
+	run("dmesg", "dmesg")
+	f.Close()
+	syscall.Sync()
+	s.log.Event("JOURNAL_DUMPED", "file", filepath.Base(name))
 }
 
 // promptRecovery shows a recovery screen. Returns true to retry, false to reboot.

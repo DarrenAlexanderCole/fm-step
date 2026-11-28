@@ -88,6 +88,7 @@ static void* InThread(void* arg) {
   unsigned char* buf = nullptr;
   long retry_at = 0;
   int last_state = -9;
+  long zrun = 0;  // 0.9.35: digital silence in a row (holes in what the device sends)
   auto set_state = [&](int s, const char* why) {
     d->state.store(s);
     if (s != last_state) {
@@ -137,6 +138,11 @@ static void* InThread(void* arg) {
     for (long i = 0; i < x.result; ++i) {
       const unsigned char* f = buf + i * ch * bps;
       float l = InSample(f, fmt), r = ch > 1 ? InSample(f + bps, fmt) : l;
+      if (l == 0.0f && r == 0.0f) ++zrun;
+      else {
+        if (zrun >= 64 && zrun <= 4096) { g_in_gapf += zrun; g_in_gaps++; }
+        zrun = 0;
+      }
       if (raw && rn < kInRawMax) {  // 0.9.34: what the device delivered, untouched
         g_in_raw[2 * rn] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, l)) * 32767.0f);
         g_in_raw[2 * rn + 1] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, r)) * 32767.0f);
@@ -160,6 +166,8 @@ static void InInit() {
   for (int i : {1, 3}) {
     g_in_dev[i] = new InDev();
     g_in_dev[i]->rs.Init(1.0, kBlock);
+    g_in_dev[i]->rs.kp = 0.05;   // 0.9.35: 0.9.34 could only pull 0.2 %; the iPhone sent 0.4 % less
+    g_in_dev[i]->rs.lim = 0.02;  // than 44.1 kHz, so the ring ran down to nothing (in_fill 5..)
   }
   g_in_raw = (int16_t*)calloc(kInRawMax * 2, sizeof(int16_t));
 }

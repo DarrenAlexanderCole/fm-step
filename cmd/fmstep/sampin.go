@@ -120,12 +120,25 @@ func (a *app) inKnob(k, delta int) {
 func (d *dsp) parseIL(line string) {
 	var l, r float64
 	var src, st int
-	if _, err := fmt.Sscanf(line, "IL %g %g %d %d", &l, &r, &src, &st); err != nil {
+	var gap float64
+	n, _ := fmt.Sscanf(line, "IL %g %g %d %d %g", &l, &r, &src, &st, &gap)
+	if n < 4 {
 		return
 	}
 	d.inMu.Lock()
 	d.inPk, d.inSrcSeen, d.inState, d.inAt = [2]float64{l, r}, src, st, time.Now()
+	d.inGap = gap
+	if gap > 2 {
+		d.inGapAt = time.Now()
+	}
 	d.inMu.Unlock()
+}
+
+// inGapRecent: the input had holes in the last 1.5 s.
+func (d *dsp) inGapRecent() bool {
+	d.inMu.Lock()
+	defer d.inMu.Unlock()
+	return !d.inGapAt.IsZero() && time.Since(d.inGapAt) < 1500*time.Millisecond
 }
 
 // drawRecIn: SAMPLE IN.
@@ -192,6 +205,13 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	}
 	status := ""
 	switch {
+	case src == inUSB && a.dsp != nil && a.dsp.inGapRecent():
+		// 0.9.35: B05's raw take: the iPhone sent ~400 frames of silence in
+		// every 1024 (its 23 ms audio cycle) - holes that arrive in the data
+		a.dsp.inMu.Lock()
+		g := a.dsp.inGap
+		a.dsp.inMu.Unlock()
+		status = fmt.Sprintf("HOLES IN WHAT THE PHONE SENDS (%.0f %%)  ·  NOT THE MPC", math.Max(2, g))
 	case time.Since(a.in.hotAt) < 1500*time.Millisecond:
 		status = "TOO HOT  ·  TURN K1 GAIN DOWN"
 	case src != inMix && st == 2:

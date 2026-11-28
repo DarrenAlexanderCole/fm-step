@@ -10,6 +10,7 @@
 struct UsbResampler {
   double step = 1, frac = 0, adj = 1, fill_s = 0;
   int target = 2048;
+  double kp = 0.002, lim = 0.005;  // 0.9.35: the input uses a stronger pull (a phone can be 0.5 % off)
   unsigned ip = 0;  // integer read position in ring frames (wraps with the writer)
   bool started = false;
 
@@ -35,8 +36,8 @@ struct UsbResampler {
     // over ~1 s, then correct the speed by at most +-0.5 %
     fill_s += (fill - fill_s) * 0.01;
     double err = (fill_s - target) / target;
-    adj += (1.0 + 0.002 * err - adj) * 0.02;
-    adj = std::max(0.995, std::min(1.005, adj));
+    adj += (1.0 + kp * err - adj) * 0.02;
+    adj = std::max(1.0 - lim, std::min(1.0 + lim, adj));
     const unsigned m = ring_size - 1;
     for (unsigned i = 0; i < n; ++i) {
       float t = (float)frac;

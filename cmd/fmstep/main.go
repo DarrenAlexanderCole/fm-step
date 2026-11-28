@@ -253,6 +253,8 @@ type dsp struct {
 
 	inMu      sync.Mutex // 0.9.31: IL lines, SAMPLE IN's input level (sampin.go)
 	inPk      [2]float64
+	inGap     float64   // 0.9.35: % of the input arriving as holes (USB-C from a phone)
+	inGapAt   time.Time // last time it was over 2 %
 	inSrcSeen int
 	inState   int
 	inAt      time.Time
