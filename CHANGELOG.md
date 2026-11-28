@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.42 — 28 Nov (GLOBAL effects: AMOUNT, off until turned up)
+- 0.9.41 test ran clean (no xruns, render max 3.2 ms of 5, Exit to Stock by restart fine).
+- GLOBAL: DUB DELAY, REVERB, WARMTH and TAPE each have AMOUNT on K3: how much reaches the master. All start OFF (also for an existing character), so nothing colours the sound until you turn one up. The row reads "OFF · K3 TO TURN UP".
+- DUB DELAY: TIME, FEEDBACK, AMOUNT (SHIFT+K1 TONE). REVERB: SIZE, TONE, AMOUNT. WARMTH: DRIFT, CHORUS, AMOUNT (SHIFT+K1 SOFTNESS; AMOUNT scales all three). TAPE: DRIVE, AGE, AMOUNT (SHIFT: GLUE, HISS, CRACKLE; AMOUNT blends dry and tape, so 0 also means no hiss).
+- The tracks' delay / reverb sends stay on the mixer; they are heard once the effect's AMOUNT is up.
+- Classic render: within 1 LSB of the reference (948 of 5.6 M samples differ by 1, compiler reordering).
+
 ## 0.9.41 — 28 Nov (shape the oscillators; MASTER and GLOBAL)
 - OSCILLATOR pages have a layer per oscillator / operator; the middle screen button steps through them and K1-K3 shape the one showing: MONO SYNTH OSC 1-3 and SUBTRACTIVE OSC 1-2 (SHAPE, TUNE, LEVEL, SHIFT+K2 FINE), FM SYNTH OP 1-4 (RATIO, LEVEL, DECAY, SHIFT+K1 DETUNE), BASS OSC + FILTER and SUB (level, square→sine, -1→-2 oct), NOISE BAND and TEXTURE, ADDITIVE PARTIALS and COLOUR, GRANULAR SOURCE and MOTION. Each layer draws itself from its knobs.
 - SHAPE is one smooth knob (sine → triangle → saw → square → narrowing pulse) instead of steps; tunings glide but rest on the semitones, FM ratios rest on the halves; ADDITIVE's partial count, GRANULAR's source (all 8 waves) and WAVETABLE's unison (1-7 voices, fading in) are smooth too, and WAVETABLE has STACK (SHIFT+K1 on OSCILLATOR): the extra voices slide up through the intervals. The LFO SHAPE is smooth as well.

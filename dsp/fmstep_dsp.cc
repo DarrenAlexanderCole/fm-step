@@ -103,6 +103,7 @@ enum GParam {  // global
   G_SEND_A_FX, G_SEND_B_FX, G_SPACE_AMT,  // RACK: what send A / B feed (0.9.26: index/5: dub delay, reverb, space echo, chorus, phaser, crush)
   G_RCH_RATE, G_RCH_DEPTH, G_RPH_RATE, G_RPH_FB, G_RCR_BITS, G_RCR_RATE,  // 0.9.26 rack chorus / phaser / crush
   G_MC_ON, G_MC_THRESH, G_MC_RATIO, G_MC_ATTACK, G_MC_RELEASE, G_MC_MAKEUP, G_LIM_ON, G_LIM_CEIL, G_LIM_RELEASE,  // 0.9.27 master
+  G_DELAY_AMT, G_REVERB_AMT, G_WARMTH_AMT, G_TAPE_AMT,  // 0.9.42: how much of each reaches the master (the app starts them at 0)
   G_BUS_LEVEL,  // 0.9.41 MASTER LEVEL: the whole bus, before the comp / limiter (and what SAMPLE IN from MIX takes)
   G_COUNT
 };
@@ -115,6 +116,7 @@ static const char* kGNames[G_COUNT] = {
   "rack_a", "rack_b", "space_amt",
   "rack_chorus_rate", "rack_chorus_depth", "rack_phaser_rate", "rack_phaser_fb", "rack_crush_bits", "rack_crush_rate",
   "mc_on", "mc_thresh", "mc_ratio", "mc_attack", "mc_release", "mc_makeup", "lim_on", "lim_ceiling", "lim_release",
+  "delay_amt", "reverb_amt", "warmth_amt", "tape_amt",
   "bus_level",
 };
 static const float kGDefault[G_COUNT] = {
@@ -126,6 +128,7 @@ static const float kGDefault[G_COUNT] = {
   0, 0.2f, 0.55f,  // A = dub delay, B = reverb (as before 0.9.25)
   0.35f, 0.6f, 0.3f, 0.5f, 0.4f, 0.4f,
   0, 0.6f, 0.12f, 0.3f, 0.2f, 0.2f, 0, 0.95f, 0.15f,
+  1, 1, 1, 1,  // full (as before 0.9.42) unless the app says otherwise
   0.8f,  // 0 dB (-24..+6)
 };
 
@@ -1250,8 +1253,9 @@ static void RenderBlock(float* out) {
     memset(g_trk[t].buf, 0, sizeof(g_trk[t].buf));
   }
 
-  float drift_amt = G(G_DRIFT);
-  float softness = G(G_SOFTNESS);
+  const float warmth = G(G_WARMTH_AMT);  // 0.9.42: WARMTH AMOUNT scales drift, softness and chorus
+  float drift_amt = warmth >= 0.9999f ? G(G_DRIFT) : G(G_DRIFT) * warmth;
+  float softness = warmth >= 0.9999f ? G(G_SOFTNESS) : G(G_SOFTNESS) * warmth;
   for (auto& v : g_voices) {
     if (v.note < 0) continue;
     TrackBlock& b = tb[v.track];
@@ -1408,7 +1412,8 @@ static void RenderBlock(float* out) {
   float fb = G(G_DELAY_FEEDBACK) * 1.15f;
   float tone = G(G_DELAY_TONE);
   float master_target = G(G_MASTER);
-  float chorus_amt = G(G_CHORUS);
+  float chorus_amt = warmth >= 0.9999f ? G(G_CHORUS) : G(G_CHORUS) * warmth;
+  const float dly_amt = G(G_DELAY_AMT), rev_amt = G(G_REVERB_AMT), tape_amt = G(G_TAPE_AMT);
   float beat_s = 60.0f / Bpm();
   float fx_lp_t = G(G_FX_LP), fx_hp_t = G(G_FX_HP), fx_pan_t = G(G_FX_PAN);
   float fx_space_t = G(G_FX_SPACE), fx_stutter = G(G_FX_STUTTER), fx_slicer = G(G_FX_SLICER), fx_wash = G(G_FX_WASH);
@@ -1447,6 +1452,7 @@ static void RenderBlock(float* out) {
     s_throw[n] = 0.5f * (cl + cr);
     float dl, dr;
     g_delay->Process(dly_in[n], dly_s, fb, tone, &dl, &dr);
+    if (dly_amt < 0.9999f) { dl *= dly_amt; dr *= dly_amt; }  // 0.9.42 DUB DELAY AMOUNT
     rv[n].l += dl * 0.25f;
     rv[n].r += dr * 0.25f;
     g_wash += (fx_wash - g_wash) * 0.0005f;  // reverb wash: the whole mix into a long reverb
@@ -1494,8 +1500,8 @@ static void RenderBlock(float* out) {
     if (ct >= 0 && ct < kTracks) LevelPeak(ct, sp);
   }
   for (size_t n = 0; n < kBlock; ++n) {
-    float l = out[2 * n] + rv[n].l;
-    float rr = out[2 * n + 1] + rv[n].r;
+    float l = out[2 * n] + (rev_amt < 0.9999f ? rv[n].l * rev_amt : rv[n].l);  // 0.9.42 REVERB AMOUNT
+    float rr = out[2 * n + 1] + (rev_amt < 0.9999f ? rv[n].r * rev_amt : rv[n].r);
     l *= kBusGain;
     rr *= kBusGain;
     l += smp_l[n];  // slices and scrub join the mix here (so the fader fx and tape colour them)
@@ -1507,7 +1513,13 @@ static void RenderBlock(float* out) {
     l *= sg;
     rr *= sg;
     m_bus = std::max(m_bus, std::max(fabsf(l), fabsf(rr)));
-    g_tape.Process(&l, &rr);  // glue, tape saturation, head bump, age, noise
+    if (tape_amt >= 0.9999f) g_tape.Process(&l, &rr);  // glue, tape saturation, head bump, age, noise
+    else if (tape_amt > 1e-4f) {  // 0.9.42 TAPE AMOUNT: dry / tape blend; 0 = no tape at all
+      float tl = l, tr2 = rr;
+      g_tape.Process(&tl, &tr2);
+      l += (tl - l) * tape_amt;
+      rr += (tr2 - rr) * tape_amt;
+    }
     {
       float a, b;
       g_djf[0].Run(l, g_lp, 1.1f, &a, &b); l = a;

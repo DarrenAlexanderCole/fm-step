@@ -202,3 +202,30 @@ func TestShots0941(t *testing.T) {
 	a.pageIdx = pageIndex("OSCILLATOR")
 	shotPNG(t, a, "v0941-noise-static")
 }
+
+// 0.9.42: DUB DELAY, REVERB, WARMTH, TAPE: K3 AMOUNT to the master, off at the start
+func TestGlobalAmounts(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	for _, k := range []string{"delay_amt", "reverb_amt", "warmth_amt", "tape_amt"} {
+		if a.char[k] != 0 {
+			t.Fatalf("%s starts at %v", k, a.char[k])
+		}
+	}
+	a.setMode(modeRack)
+	a.ui.rackFace = 1
+	for row, key := range map[int]string{3: "delay_amt", 4: "reverb_amt", 5: "warmth_amt", 6: "tape_amt"} {
+		a.ui.globSlot = row
+		if a.knobParam(2).key != key || a.knobParam(2).show(0) != "OFF" {
+			t.Fatalf("row %d K3 %q", row, a.knobParam(2).key)
+		}
+	}
+	a.ui.globSlot = 4
+	a.onKnob(2, 0)
+	a.onKnob(2, 1)
+	a.onKnob(2, 80)
+	if a.char["reverb_amt"] < 0.5 {
+		t.Fatalf("K3 did not turn the reverb up: %v", a.char["reverb_amt"])
+	}
+	shotPNG(t, a, "v0942-global-reverb")
+}

@@ -244,6 +244,9 @@ func pageIndex(name string) int {
 var charDefaults = map[string]float64{
 	"drift": 0.35, "chorus": 0.3, "softness": 0.35, "tape_drive": 0.4,
 	"tape_age": 0.25, "hiss": 0.15, "crackle": 0, "glue": 0.5,
+	// 0.9.42: how much DUB DELAY, REVERB, WARMTH and TAPE reach the master
+	// (GLOBAL, K3). Off until turned up.
+	"delay_amt": 0, "reverb_amt": 0, "warmth_amt": 0, "tape_amt": 0,
 	"usb_level": 0.775, // USB audio copy level: -9 dB (0.9.30: 0 = -40 dB, 1 = 0 dB)
 	"bus_level": 0.6,   // 0.9.41 MASTER LEVEL: -6 dB (-24..+6), so sampling the MIX is not so hot
 }

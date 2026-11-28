@@ -12,7 +12,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
-| RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE) · DATA picks the row |
+| RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row |
 | − / + | octave |
 | NOTE REPEAT (hold) | dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |

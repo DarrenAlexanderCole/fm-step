@@ -91,7 +91,22 @@ var (
 	pSoftness = cont("softness", "SOFTNESS")
 	pHiss     = cont("hiss", "HISS")
 	pCrackle  = cont("crackle", "CRACKLE")
+	pDlyAmt   = amtParam("delay_amt")
+	pRvAmt    = amtParam("reverb_amt")
+	pWarmAmt  = amtParam("warmth_amt")
+	pTapeAmt  = amtParam("tape_amt")
 )
+
+// amtParam (0.9.42): K3 on DUB DELAY, REVERB, WARMTH and TAPE: how much
+// reaches the master. 0 is OFF, and that is where they start.
+func amtParam(key string) param {
+	return param{key: key, label: "AMOUNT", max: 1, show: func(v float64) string {
+		if v < 0.005 {
+			return "OFF"
+		}
+		return pct(v)
+	}}
+}
 
 func busDb(v float64) float64 { return -24 + 30*v }
 
@@ -112,10 +127,10 @@ var globalRows = []rackRow{
 	{"G", "GROOVE", uLime, [3]*param{&pTempo, &pSwing, &pQuant}, [3]*param{}},
 	{"K", "KEY", pLilac, [3]*param{&pKeyRoot, &pKeyScale, &pNone}, [3]*param{}},
 	{"U", "USB LEVEL", pBlue, [3]*param{&pUsbLevel, &pNone, &pNone}, [3]*param{}},
-	{"D", "DUB DELAY", knobCols[1], [3]*param{&pDlyDiv, &pFeedback, &pDlyTone}, [3]*param{}},
-	{"R", "REVERB", knobCols[2], [3]*param{&pRvSize, &pRvTone, &pNone}, [3]*param{}},
-	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pSoftness}, [3]*param{}},
-	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pHiss}, [3]*param{&pGlue, nil, &pCrackle}},
+	{"D", "DUB DELAY", knobCols[1], [3]*param{&pDlyDiv, &pFeedback, &pDlyAmt}, [3]*param{&pDlyTone, nil, nil}},
+	{"R", "REVERB", knobCols[2], [3]*param{&pRvSize, &pRvTone, &pRvAmt}, [3]*param{}},
+	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pWarmAmt}, [3]*param{&pSoftness, nil, nil}},
+	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pTapeAmt}, [3]*param{&pGlue, &pHiss, &pCrackle}},
 }
 
 func (a *app) rackRows() []rackRow {
@@ -173,6 +188,9 @@ func (a *app) sendFx(s int) string {
 }
 
 func (a *app) rowInfo(r rackRow) string {
+	if r.p[2] != nil && r.p[2].label == "AMOUNT" && a.val(r.p[2].key) < 0.005 {
+		return "OFF  ·  K3 TO TURN UP"
+	}
 	var parts []string
 	for k := 0; k < 3; k++ {
 		if r.p[k].key == "" {
@@ -283,8 +301,15 @@ func (a *app) drawRack(c *gfx.Canvas) {
 	hint := "DATA: ROW  ·  MIDDLE: GLOBAL  ·  SAMPLING THE MIX TAKES THIS LEVEL"
 	if face == 1 {
 		hint = "DATA: ROW  ·  MIDDLE: MASTER  ·  FOR THE WHOLE PROJECT"
-		if sel == 6 {
-			hint = "SHIFT + K1  GLUE  ·  SHIFT + K3  CRACKLE"
+		switch sel {
+		case 3:
+			hint = "K3 AMOUNT TO THE MASTER  ·  SHIFT + K1  TONE"
+		case 4:
+			hint = "K3 AMOUNT TO THE MASTER  ·  TRACKS SEND ON THE MIXER"
+		case 5:
+			hint = "K3 AMOUNT  ·  SHIFT + K1  SOFTNESS"
+		case 6:
+			hint = "K3 AMOUNT  ·  SHIFT: GLUE · HISS · CRACKLE"
 		}
 	} else if sel > 0 {
 		hint = "PUSH: ON / OFF  ·  OFF UNTIL YOU SWITCH IT ON"
