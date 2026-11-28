@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.36 — 28 Nov (USB-C: the interrupt threads, exit evidence)
+- B07 002 (0.9.35, no holes from the phone) still has splices: the wave jumps by thousands mid-cycle (e.g. 5387 -> -68 at 2.432 s), data missing, not silence, in runs about 4.95 ms apart: one audio period (240 frames at 48 kHz). The camera-app recordings on the phone were distorted too, so both directions of the USB link were hurt, while the rear input stays clean. Suspect: FM-STEP's real-time threads sat above the kernel's interrupt threads (FIFO 50): the audio thread (60) renders 1-2.4 ms every 5 ms and could keep the USB controller from re-queueing its 1 ms packets in time. Now audio 45, USB / inputs 47, all under 50. Untested on the MPC.
+- app.log gets IO_KERNEL, IO_UDC (USB link speed), IO_IRQ and IO_RT_THREADS (every real-time thread and its priority) 6 s after start, to confirm.
+- Exit to Stock: 0.9.35 failed again but before its 20 s watch (the stock program died within a second, STOCK_PID_CHANGED now=0). The journal is now saved the moment the stock program dies (exit-journal-*.txt), and restore-stock.sh saves one too when it sees the system stopping (stop-journal-*.txt).
+
 ## 0.9.35 — 28 Nov (USB-C holes found, black screen after exit)
 - The raw take from 0.9.34 settled the USB-C question: "B05 001 raw 44100.wav" (what the MPC received, untouched) has ~0.9 s of clean audio, then a hole of ~250-450 frames of exact silence in every 1024 frames (the iPhone's 23 ms audio cycle): 31 % of the take is silence the phone sent. That is the ripping. FM-STEP lost nothing on its side (in_xruns=0). B13 (0.9.32) had the same holes from 6.3 s.
 - The phone also sent ~0.4 % less than 44.1 kHz (in_rate ~43,950). 0.9.34's rate follower could pull only 0.2 %, so its buffer ran down to 5 frames and emptied 3 times (in_under). It now pulls up to 2 %; offline, a source 0.5 % slow holds at 1,700-2,200 frames with no empties.

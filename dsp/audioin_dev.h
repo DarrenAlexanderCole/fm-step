@@ -82,7 +82,7 @@ static float InSample(const unsigned char* p, int fmt) {
 static void* InThread(void* arg) {
   const int idx = (int)(intptr_t)arg;
   InDev* d = g_in_dev[idx];
-  { sched_param sp; sp.sched_priority = 55; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }  // 0.9.33
+  { sched_param sp; sp.sched_priority = kPrioIo; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }  // 0.9.33, 0.9.36
   int fd = -1, fmt = 0, bps = 4;
   unsigned rate = 0, ch = 2, period = 240;
   unsigned char* buf = nullptr;

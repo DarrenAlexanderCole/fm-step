@@ -386,6 +386,9 @@ func (s *sup) restoreAndExit(why string) {
 		s.log.Event("SYSTEM_STOPPING_SKIP_RESTORE", "why", why)
 		os.Exit(0)
 	}
+	if s.cfg.Systemctl == "/usr/bin/systemctl" && s.sdPresent() {
+		s.stock.OnDied = s.dumpJournal // 0.9.36: the black-screen exits died here, before any watch
+	}
 	for attempt := 1; ; attempt++ {
 		if s.stockStopped {
 			s.waitDevicesFree()

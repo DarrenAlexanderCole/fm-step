@@ -54,7 +54,50 @@ func ioMonitor(logf func(string, ...any)) {
 		ioInputs(logf)
 		go ioMixerWatch(logf)
 		go ioExtconWatch(logf)
+		go func() { time.Sleep(6 * time.Second); ioSched(logf) }()
 	}()
+}
+
+// ioSched (0.9.36): the kernel, the USB link speed and every real-time thread
+// with its priority, to check that FM-STEP's threads sit under the interrupt
+// threads (the USB-C clicks came every audio period).
+func ioSched(logf func(string, ...any)) {
+	rel := readTrim("/proc/sys/kernel/osrelease")
+	ver := readTrim("/proc/sys/kernel/version")
+	logf("IO_KERNEL release=%q version=%q realtime=%q", rel, ver, readTrim("/sys/kernel/realtime"))
+	udcs, _ := filepath.Glob("/sys/class/udc/*")
+	for _, u := range udcs {
+		logf("IO_UDC %s speed=%q state=%q max=%q", filepath.Base(u), readTrim(filepath.Join(u, "current_speed")),
+			readTrim(filepath.Join(u, "state")), readTrim(filepath.Join(u, "maximum_speed")))
+	}
+	if b, err := os.ReadFile("/proc/interrupts"); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if ll := strings.ToLower(l); strings.Contains(ll, "usb") || strings.Contains(ll, "dwc") || strings.Contains(ll, "otg") || strings.Contains(ll, "i2s") {
+				logf("IO_IRQ %s", strings.Join(strings.Fields(l), " "))
+			}
+		}
+	}
+	tasks, _ := filepath.Glob("/proc/[0-9]*/task/[0-9]*/stat")
+	var rt []string
+	for _, t := range tasks {
+		b, err := os.ReadFile(t)
+		if err != nil {
+			continue
+		}
+		st := string(b)
+		i, j := strings.IndexByte(st, '('), strings.LastIndexByte(st, ')')
+		if i < 0 || j < i {
+			continue
+		}
+		f := strings.Fields(st[j+1:])
+		// after "comm)": rt_priority (field 40) is f[37], policy (41) f[38]
+		if len(f) < 39 || f[38] == "0" {
+			continue
+		}
+		rt = append(rt, fmt.Sprintf("%s=%s", st[i+1:j], f[37])) // name=FIFO/RR priority
+	}
+	sort.Strings(rt)
+	logf("IO_RT_THREADS n=%d %s", len(rt), strings.Join(rt, " "))
 }
 
 // ---------------------------------------------------------------- input devices

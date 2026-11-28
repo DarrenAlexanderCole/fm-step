@@ -1714,6 +1714,12 @@ static int CountActive() {
 // The two clocks (codec and USB host) drift a little, so the ring is kept
 // about two periods deep and re-centred when it drifts (rare tiny glitch in
 // the USB copy only, never in the main output).
+// 0.9.36: real-time priorities stay under the kernel's interrupt threads
+// (SCHED_FIFO 50). At 60 / 55 the audio thread's 1-2.4 ms render every 5 ms
+// could hold off the USB controller's interrupt work: the USB-C clicks in
+// B07 002 come every 4.95 ms (one audio period), in and out of the MPC alike.
+static const int kPrioAudio = 45;  // was 60
+static const int kPrioIo = 47;     // USB out, inputs (light, must not wait for a render); was 55
 static const unsigned kUsbRing = 1u << 15;  // frames (0.68 s)
 static float g_usb_ring[kUsbRing * 2];
 static std::atomic<unsigned> g_usb_w{0}, g_usb_r{0};
@@ -1752,7 +1758,7 @@ static std::atomic<bool> g_quit{false};
 static void* UsbThread(void*) {
   // 0.9.33: real-time like the audio thread (one step below it). At normal
   // priority the UI's drawing made it miss the gadget's 8 ms buffer: clicks.
-  { sched_param sp; sp.sched_priority = 55; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
+  { sched_param sp; sp.sched_priority = kPrioIo; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
   int card = FindUac2Card();
   if (card < 0) { snprintf(g_usb_info, sizeof(g_usb_info), "off(no-uac2-card)"); return nullptr; }
   char dev[64];
@@ -1871,7 +1877,7 @@ static void* UsbThread(void*) {
 }
 
 static void* AudioThread(void*) {
-  sched_param sp; sp.sched_priority = 60;
+  sched_param sp; sp.sched_priority = kPrioAudio;
   pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
   const unsigned frames = g_pcm.period;
   float* f = new float[frames * 2];

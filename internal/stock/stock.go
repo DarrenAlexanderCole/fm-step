@@ -20,6 +20,7 @@ import (
 
 type Controller struct {
 	Systemctl string
+	OnDied    func() // 0.9.36: called once if the stock program dies while being checked
 	Unit      string
 	Exe       string
 	Log       *logx.Logger
@@ -124,6 +125,11 @@ func (c *Controller) Verify(timeout, stable time.Duration) (int, error) {
 					same = false
 					if c.Log != nil {
 						c.Log.Event("STOCK_PID_CHANGED", "was", pid, "now", p2, "running", ok2)
+					}
+					if c.OnDied != nil && !ok2 { // 0.9.36: save the evidence before anything else happens
+						f := c.OnDied
+						c.OnDied = nil
+						f()
 					}
 					break
 				}
