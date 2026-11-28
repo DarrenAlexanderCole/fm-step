@@ -26,10 +26,16 @@ Read `handoff-0.9.29.md` first (workflow, safety rules, architecture). This note
 - 0.9.30 on hardware: no freezes (31 min), takes repaired, OUTPUT CHECK not run but the startup log listed the codec controls: Headphones Jack, Line Out Jack, Builtin Speaker Switch, TRS Switch, Builtin Microphone Switch, Playback Volume. Input devices: event1 "I2S Headphones" (SW_HEADPHONE_INSERT), event2 "I2S Line Out Jack" (SW_LINEOUT_INSERT). The iPhone never read the USB stream.
 - Darren's rules: speaker only when nothing is in headphones or rear outs. SAMPLE IN must record the rear input or the phone (it recorded only the mix).
 - 0.9.31: ioroute.go (speaker + input switches), sampin.go (INPUT list, meter, GAIN, MONITOR), dsp/audioin.h + audioin_dev.h (capture threads, I2S at 48k, UAC2 at its rate via UsbResampler). The capture side is untested on hardware: check INSTATE lines.
-- Next: 0.9.33 instruments (tracks 1-8 fresh: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE; page 1 INSTRUMENT, an OSCILLATOR page, an LFO page; MODEL page and old names gone). Open: keep a backup of the old project (recommended yes); GRANULAR as Plaits' grain sounds or true granular from samples.
+- Next: 0.9.34 instruments (tracks 1-8 fresh: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE; page 1 INSTRUMENT, an OSCILLATOR page, an LFO page; MODEL page and old names gone). Open: keep a backup of the old project (recommended yes); GRANULAR as Plaits' grain sounds or true granular from samples.
 
 ## 0.9.32 (27 Nov, after the 0.9.31 test)
 - 0.9.31 on hardware: speaker routing fine; SAMPLE IN from MIX, REAR, MIC and USB-C all worked (INSTATE data; iPhone over USB at 44.1 kHz). Darren: good mic levels.
 - Darren found: STOP STOP left sampler playback going; ENV/TRIM/TUNE navigation clashed with the OUT marker (his fix: K1 IN, K3 OUT, DATA zoom, SHIFT+DATA fine, buttons for pages); DATA push on the INPUT list started recording; no activity on MUTE pages; SHIFT+SAMPLE RECORD unreliable; USB to iPhone crunchy and low.
 - The iPhone clip (IMG_1954.MOV, Camera app) peaked at -38..-47 dBFS = usb_peak_db in STATS: USB LEVEL was -40 dB. Only ~745 distinct sample values in 12 s: the crunch is the quiet signal made loud. 0.9.32 raises it once to -6 dB. If it is still crunchy at a healthy level, look at the iPhone app's own processing next (try Voice Memos / GarageBand).
 - Engine unchanged from 0.9.31 (same fmstep-dsp).
+
+## 0.9.33 (28 Nov, after the 0.9.32 test)
+- 0.9.32 on hardware: K1/K3 trim fine; DATA zoom glitchy; USB-C sampling had "feedback flutter static"; USB out to the iPhone very crunchy.
+- Causes found: (1) USB copy through SafeClip (knee 0.7 = -3 dBFS) with the mix hot before MAIN VOLUME; (2) UsbThread and InThread at normal priority with an 8 ms gadget buffer: B13 001.wav had clicks every ~220 ms + 35 gaps of 8-17 ms; (3) TRIM peaks read from the card per zoom step and normalised per view.
+- The resampler (usb_resampler.h) tested clean offline: 1 kHz through 48k->44.1k with 100 ppm drift, THD+N -82.6 dB; SAMPLE IN's 12-frame pulls with drift up to 0.2 %: steady, no jumps.
+- Fixes: UsbLimit (look-ahead limiter), SCHED_FIFO 55 for USB / input threads, USB echo guard while sampling USB-C, padAudio in cardio.go for TRIM. New STATS fields: usb_limit_db, in_xruns.

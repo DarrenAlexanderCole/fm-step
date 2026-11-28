@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.33 — 28 Nov (USB-C audio, TRIM zoom)
+- USB-C to a phone: clean. The USB copy went through SafeClip, which squashes everything over -3 dBFS; at the 0.9.32 level (-6 dB) the mix lived there (STATS usb_peak_db -2.6..-4 the whole take): the crunch on the iPhone. Now a look-ahead limiter (1 ms, ceiling -1 dBFS, ~50 ms release): offline, a +6 dBFS hit comes out at -1.00 dBFS with nothing clipped and the tone between hits clean to -100 dB. STATS shows usb_limit_db (the most it turned down).
+- USB threads real-time: the USB output and the input capture threads (USB-C, rear, mic) run SCHED_FIFO just under the audio thread. At normal priority the UI's drawing made them miss the gadget's 8 ms buffer: B13 (sampled from the iPhone on 0.9.32) had clicks every ~220 ms and 35 gaps of ~9 ms. STATS shows in_xruns.
+- Sampling from USB-C, the USB output carries the mix without that input, so what the phone plays can't come straight back to it (no echo loop).
+- TRIM zoom: the pad's audio (its 20 s) is read into memory once; every DATA step draws from it at once and the height no longer changes with the zoom (0.9.32 read the card per step: blank frames and jumping heights). SHIFT + DATA is gone from the hint (DATA's zoom is enough).
+
 ## 0.9.32 — 27 Nov (fixes from the 0.9.31 test)
 - STOP: also stops a file playing in SAMPLE SELECT or a take (LISTEN), and the held pad previews (STOP STOP left them playing in the sampler).
 - TRIM: the screen buttons only change pages (LEFT: ENV, RIGHT: TUNE; on TUNE, RIGHT goes round to ENV), so ENV · TRIM · TUNE no longer gets mixed up with the OUT marker. K1 moves IN, K3 moves OUT, K2 HEIGHT (SHIFT + K2: SNAP). DATA zooms around the marker moved last; SHIFT + DATA moves it finely; PUSH shows the whole sound. The IN / OUT locks are gone.

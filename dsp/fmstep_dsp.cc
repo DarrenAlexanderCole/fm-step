@@ -216,6 +216,36 @@ static inline float SafeClip(float x) {
   return copysignf(0.7f + o / (1.0f + o * 3.333f), x);
 }
 
+// 0.9.33: the USB copy's limiter. SafeClip squashed everything over -3 dBFS,
+// and at a healthy USB LEVEL the mix lived there: the iPhone heard crunch.
+// This looks 1 ms ahead, turns the gain down before a peak arrives (ceiling
+// -1 dBFS) and lets it back up over ~50 ms: clean, no clipping.
+struct UsbLim {
+  static const int L = 48;
+  float dl[L * 2] = {0};
+  float pk[L] = {0};
+  int pos = 0;
+  float g = 1;
+};
+static UsbLim g_ulim;
+static std::atomic<float> g_usb_gr{1.0f};  // lowest gain since the last STATS line
+static inline void UsbLimit(float l, float r, float* ol, float* orr) {
+  UsbLim& m = g_ulim;
+  const float ceil = 0.891f;  // -1 dBFS
+  m.dl[2 * m.pos] = l;
+  m.dl[2 * m.pos + 1] = r;
+  m.pk[m.pos] = std::max(fabsf(l), fabsf(r));
+  m.pos = (m.pos + 1) % UsbLim::L;
+  float mx = 0;
+  for (int i = 0; i < UsbLim::L; ++i) mx = std::max(mx, m.pk[i]);
+  const float target = mx > ceil ? ceil / mx : 1.0f;
+  if (target < m.g) m.g += (target - m.g) * 0.25f;  // down within ~16 samples, before the peak leaves the line
+  else m.g += (target - m.g) * 0.0004f;             // back up over ~50 ms
+  if (m.g < g_usb_gr.load(std::memory_order_relaxed)) g_usb_gr.store(m.g, std::memory_order_relaxed);
+  *ol = std::max(-0.999f, std::min(0.999f, m.dl[2 * m.pos] * m.g));
+  *orr = std::max(-0.999f, std::min(0.999f, m.dl[2 * m.pos + 1] * m.g));
+}
+
 // Per-second meters for offline analysis (FMSTEP_METER).
 struct SecMeter { float dly, rvin, tape, out, hf; };
 static SecMeter g_sec[120];
@@ -1367,6 +1397,10 @@ static void RenderBlock(float* out) {
     rr *= g_kill_g;
     TapeWrite(l, rr);  // the rolling tape: what you hear, before MAIN VOLUME
     InMeterMix(l, rr);  // 0.9.31: SAMPLE IN from MIX: its meter
+    // 0.9.33: sampling from USB-C, the USB copy is the mix without that input
+    // (else what the phone plays comes straight back to it: an echo loop)
+    const bool usb_echo = g_in_have && g_in_src.load(std::memory_order_relaxed) == 3;
+    const float ul = l, ur = rr;
     if (g_in_have) {
       PadRecWrite(g_in_l[n], g_in_r[n]);  // 0.9.31: SAMPLE IN from an input onto a pad
       l += g_in_l[n] * in_mon;  // MONITOR: hear it (MIXTAPE records it too)
@@ -1379,8 +1413,10 @@ static void RenderBlock(float* out) {
     MixtapePlay(&l, &rr);  // LISTEN: a take from the card (not recorded)
     if (g_usb_dst) {  // USB copy: before MAIN VOLUME, at its own level
       g_usb_smooth += (usb_gain - g_usb_smooth) * 0.002f;
-      g_usb_dst[2 * n] = SafeClip(l * g_usb_smooth);
-      g_usb_dst[2 * n + 1] = SafeClip(rr * g_usb_smooth);
+      float ol, orr;
+      UsbLimit((usb_echo ? ul : l) * g_usb_smooth, (usb_echo ? ur : rr) * g_usb_smooth, &ol, &orr);
+      g_usb_dst[2 * n] = ol;
+      g_usb_dst[2 * n + 1] = orr;
       float up = std::max(fabsf(g_usb_dst[2 * n]), fabsf(g_usb_dst[2 * n + 1]));
       if (up > g_usb_peak.load(std::memory_order_relaxed)) g_usb_peak.store(up, std::memory_order_relaxed);
       if (up > g_usb_peak_10s.load(std::memory_order_relaxed)) g_usb_peak_10s.store(up, std::memory_order_relaxed);
@@ -1713,6 +1749,9 @@ static std::atomic<bool> g_quit{false};
 #include "audioin_dev.h"  // 0.9.31: capture threads (needs PcmOpen's helpers, NowUs, g_quit)
 
 static void* UsbThread(void*) {
+  // 0.9.33: real-time like the audio thread (one step below it). At normal
+  // priority the UI's drawing made it miss the gadget's 8 ms buffer: clicks.
+  { sched_param sp; sp.sched_priority = 55; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
   int card = FindUac2Card();
   if (card < 0) { snprintf(g_usb_info, sizeof(g_usb_info), "off(no-uac2-card)"); return nullptr; }
   char dev[64];
@@ -1917,10 +1956,11 @@ static void* OutThread(void*) {
     if (NowUs() - last_stats > 10000000L) {
       last_stats = NowUs();
       float up = g_usb_peak_10s.exchange(0);
-      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d\n",
+      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d usb_limit_db=%.1f in_xruns=%ld\n",
              g_render_max_us.exchange(0), g_pcm.period * 1000000u / 48000u, g_pcm.xruns, g_active.load(),
              g_usb_info, g_usb_frames.load(), g_usb_skips.load(), g_usb_xruns.load(),
-             up > 1e-6f ? 20.0f * log10f(up) : -120.0f, g_usb_streaming.load() ? 1 : 0);
+             up > 1e-6f ? 20.0f * log10f(up) : -120.0f, g_usb_streaming.load() ? 1 : 0,
+             20.0f * log10f(std::max(1e-6f, g_usb_gr.exchange(1.0f))), g_in_xruns.load());
     }
     fflush(stdout);
   }

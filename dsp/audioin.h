@@ -32,6 +32,7 @@ static std::atomic<int> g_in_act{0};
 static std::atomic<float> g_in_gain{1.0f};
 static std::atomic<float> g_in_mon{0.0f};
 static std::atomic<float> g_in_pk[2];
+static std::atomic<long> g_in_xruns{0};  // 0.9.33: input data lost (the thread was late)
 static float g_in_l[kBlock], g_in_r[kBlock];  // the audio thread's current input block
 static bool g_in_have = false;
 static char g_in_info[4][192];

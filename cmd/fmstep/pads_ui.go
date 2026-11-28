@@ -51,19 +51,20 @@ type padUI struct {
 	clearArm time.Time
 	clearPad int
 	// SAMPLE SELECT
-	bdir    string
-	bents   []browseEnt
-	bidx    int
-	bscan   time.Time
-	bstart  float64 // seconds into the file
-	bwin    float64 // seconds taken
-	bfor    string
-	bwait   bool   // 0.9.30: the folder is still being read
-	bwant   string // 0.9.30: select this name once the folder is read
-	bpend   string // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
-	bpath   string // the file bpend is for
-	acc     [3]float64
-	recPath string
+	bdir     string
+	bents    []browseEnt
+	bidx     int
+	bscan    time.Time
+	bstart   float64 // seconds into the file
+	bwin     float64 // seconds taken
+	bfor     string
+	bwait    bool      // 0.9.30: the folder is still being read
+	lastWave []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
+	bwant    string    // 0.9.30: select this name once the folder is read
+	bpend    string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
+	bpath    string    // the file bpend is for
+	acc      [3]float64
+	recPath  string
 }
 
 type browseEnt struct {
@@ -1029,7 +1030,17 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	cols := int(w - 16)
 	var wave []float64
 	if !s.empty() && taken > 0 {
-		wave = cio.Peaks(s.Path, s.Start+v0*taken, z*taken, cols) // 0.9.30: from the cache
+		// 0.9.33: from the pad's audio in memory: every zoom step draws at
+		// once (0.9.32 read the card per step: blank frames, jumping height)
+		if pa := cio.Audio(s.Path, s.Start, taken); pa != nil && len(pa.abs) > 0 {
+			wave = pa.peaks(v0, z, cols)
+			a.pui.lastWave = wave
+		} else {
+			wave = a.pui.lastWave // until it is in memory: the last picture
+			if len(wave) != cols {
+				wave = nil
+			}
+		}
 	}
 	mid, amp := y0+h/2, (h/2-14)*math.Min(1, 0.6*a.trimHeight())
 	ex := func(v float64) float64 { return x0 + 8 + (v-v0)/z*(w-16) }
@@ -1074,7 +1085,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	}
 	mockKnobs(c, [3]string{"IN", k2l, "OUT"}, [3]string{clockFine(s.In * taken), k2v, clockFine(s.Out * taken)},
 		[3]float64{s.In, k2n, s.Out}, a.smpHot())
-	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]+")  ·  SHIFT + DATA: FINE  ·  PUSH: ALL")
+	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]+")  ·  PUSH: ALL")
 }
 
 func b2f(b bool) float64 {

@@ -16,6 +16,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,6 +52,7 @@ type cardIO struct {
 	secs    map[string]cachedSecs
 	peaks   map[string][]float64
 	dirs    map[string]cachedDir
+	audio   map[string]*padAudio // 0.9.33: TRIM's audio in memory
 	queued  map[string]bool
 	jobs    chan cardJob
 	changed atomic.Bool
@@ -300,4 +302,104 @@ func writeAtomic(path string, data []byte, sync bool) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// ---------------------------------------------------------------- 0.9.33: a pad's audio in memory
+
+// padAudio: a stretch of a WAV as one level per frame (|L+R|, like wavPeaks),
+// for drawing TRIM at any zoom without reading the card.
+type padAudio struct {
+	rate float64
+	abs  []uint16
+	peak uint16
+}
+
+// Audio: the stretch [start, start+length) s of a WAV (at most 30 s), read in
+// the background; nil until it is in memory.
+func (c *cardIO) Audio(path string, start, length float64) *padAudio {
+	if path == "" || length <= 0 {
+		return nil
+	}
+	length = math.Min(length, 30)
+	key := fmt.Sprintf("%s|%.4f|%.4f", path, start, length)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.audio == nil {
+		c.audio = map[string]*padAudio{}
+	}
+	if p, ok := c.audio[key]; ok {
+		return p
+	}
+	c.queue("a|"+key, func() {
+		p := readPadAudio(path, start, length)
+		c.mu.Lock()
+		if len(c.audio) > 6 { // a few pads' worth (~2 MB each)
+			c.audio = map[string]*padAudio{}
+		}
+		c.audio[key] = p
+		c.mu.Unlock()
+	})
+	return nil
+}
+
+func readPadAudio(path string, start, length float64) *padAudio {
+	f, err := os.Open(path)
+	if err != nil {
+		return &padAudio{}
+	}
+	defer f.Close()
+	h, ok := readWavHdr(f)
+	if !ok || h.frames <= 0 || h.rate <= 0 {
+		return &padAudio{}
+	}
+	a0 := int64(math.Max(0, start) * h.rate)
+	n := min(h.frames-a0, int64(length*h.rate))
+	if n <= 0 {
+		return &padAudio{rate: h.rate}
+	}
+	fb := int64(h.ch * h.bits / 8)
+	p := &padAudio{rate: h.rate, abs: make([]uint16, n)}
+	buf := make([]byte, 8192*fb)
+	for at := int64(0); at < n; {
+		want := min(int64(8192), n-at)
+		got, _ := f.ReadAt(buf[:want*fb], h.dataAt+(a0+at)*fb)
+		fr := int64(got) / fb
+		if fr <= 0 {
+			break
+		}
+		for i := int64(0); i < fr; i++ {
+			m := math.Abs(h.sample(buf, int(i))) // L+R, like wavPeaks (up to 2)
+			v := uint16(math.Min(65535, m*32767))
+			p.abs[at+i] = v
+			p.peak = max(p.peak, v)
+		}
+		at += fr
+	}
+	return p
+}
+
+// peaks: one level per column for the view [v0, v0+z) of the stretch (0..1),
+// scaled by the whole stretch's peak so zooming never changes the height.
+func (p *padAudio) peaks(v0, z float64, cols int) []float64 {
+	n := len(p.abs)
+	if n == 0 || cols <= 0 {
+		return nil
+	}
+	out := make([]float64, cols)
+	pk := math.Max(1, float64(p.peak))
+	for c := 0; c < cols; c++ {
+		a := int((v0 + z*float64(c)/float64(cols)) * float64(n))
+		b := int((v0 + z*float64(c+1)/float64(cols)) * float64(n))
+		a, b = max(0, min(n-1, a)), max(0, min(n, b))
+		if b <= a {
+			b = a + 1
+		}
+		m := uint16(0)
+		step := max(1, (b-a)/512) // at most 512 looks per column: steady time at any zoom
+		for i := a; i < b; i += step {
+			m = max(m, p.abs[i])
+		}
+		out[c] = float64(m) / pk
+	}
+	return out
 }

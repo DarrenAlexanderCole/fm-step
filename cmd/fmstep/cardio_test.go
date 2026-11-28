@@ -75,3 +75,31 @@ func cardQuiet() {
 		time.Sleep(2 * time.Millisecond)
 	}
 }
+
+// 0.9.33: TRIM's audio in memory: the same height at every zoom.
+func TestPadAudioPeaks(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.wav")
+	writeTestWav(t, p, 48000)
+	b, _ := os.ReadFile(p)
+	for i := 44; i+1 < len(b); i += 2 { // a ramp, loudest at the end
+		v := int16((i - 44) * 32000 / (len(b) - 44))
+		b[i], b[i+1] = byte(v), byte(v>>8)
+	}
+	os.WriteFile(p, b, 0644)
+	var pa *padAudio
+	for i := 0; i < 500 && pa == nil; i++ {
+		pa = cio.Audio(p, 0, 1)
+		time.Sleep(2 * time.Millisecond)
+	}
+	if pa == nil || len(pa.abs) != 48000 {
+		t.Fatalf("audio not read")
+	}
+	all := pa.peaks(0, 1, 100)
+	zoom := pa.peaks(0.98, 0.02, 100)
+	if all[99] < 0.95 || zoom[99] < 0.95 || zoom[0] > all[99] {
+		t.Fatalf("heights: all end %.2f, zoom end %.2f start %.2f", all[99], zoom[99], zoom[0])
+	}
+	if mid := pa.peaks(0.4, 0.2, 10); mid[5] > 0.6 { // zoomed into the middle: stays at its real height
+		t.Fatalf("zoom rescaled the middle to %.2f", mid[5])
+	}
+}

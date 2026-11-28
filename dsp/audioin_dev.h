@@ -78,6 +78,7 @@ static float InSample(const unsigned char* p, int fmt) {
 static void* InThread(void* arg) {
   const int idx = (int)(intptr_t)arg;
   InDev* d = g_in_dev[idx];
+  { sched_param sp; sp.sched_priority = 55; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }  // 0.9.33
   int fd = -1, fmt = 0, bps = 4;
   unsigned rate = 0, ch = 2, period = 240;
   unsigned char* buf = nullptr;
@@ -119,7 +120,7 @@ static void* InThread(void* arg) {
     x.buf = buf;
     x.frames = period;
     if (ioctl(fd, SNDRV_PCM_IOCTL_READI_FRAMES, &x) < 0) {
-      if (errno == EPIPE) { ioctl(fd, SNDRV_PCM_IOCTL_PREPARE); ioctl(fd, SNDRV_PCM_IOCTL_START); continue; }
+      if (errno == EPIPE) { g_in_xruns++; ioctl(fd, SNDRV_PCM_IOCTL_PREPARE); ioctl(fd, SNDRV_PCM_IOCTL_START); continue; }
       if (errno == EAGAIN || errno == EINTR) continue;
       snprintf(g_in_info[idx], sizeof(g_in_info[idx]), "read: %s", strerror(errno));
       close(fd); fd = -1; set_state(-1, g_in_info[idx]); retry_at = NowUs() + 1000000;
