@@ -216,16 +216,15 @@ var pages = []page{
 	{name: "INSTRUMENT", p: [3]param{pInstr, pISound, pVoices}},
 	{name: "VOICE", p: [3]param{cont("v1", "V1"), cont("v2", "V2"), cont("v3", "V3")}},
 	{name: "OSCILLATOR", p: [3]param{cont("o1", "O1"), cont("o2", "O2"), cont("o3", "O3")}},
+	// 0.9.41: gain and a compressor at the start of the chain (a bass can get loud)
+	{name: "GAIN + COMP", p: [3]param{pGain, pComp, pCompAtk}, alt: [3]*param{nil, nil, &pCompRel}},
 	{name: "LFO", p: [3]param{pLfoShape, pWobDiv, cont("wobble_depth", "DEPTH")}, alt: [3]*param{&pLfoTarget, nil, nil}},
 	{name: "AMP", p: [3]param{pAttack, pDecay2, cont("sustain", "SUSTAIN")}, alt: [3]*param{nil, nil, &pRelease}},
 	{name: "SUB + FILTER", p: [3]param{cont("sub_level", "SUB"), cont("cutoff", "CUTOFF"), cont("resonance", "RESONANCE")}, alt: [3]*param{&pSubOct, nil, ptr(cont("drive", "DRIVE"))}},
 	{name: "EQ", p: [3]param{pEqLow, pEqMid, pEqHigh}, alt: [3]*param{&pEqLowFreq, &pEqFreq, &pEqHighFreq}},
-	// Character page: global "signature" settings, kept across sounds.
-	{name: "WARMTH", p: [3]param{cont("drift", "DRIFT"), cont("chorus", "CHORUS"), cont("softness", "SOFTNESS")}},
-	{name: "DUB DELAY", p: [3]param{pDlyDiv, pFeedback, cont("delay_send", "SEND")}, alt: [3]*param{nil, nil, ptr(cont("delay_tone", "TONE"))}},
-	{name: "REVERB", p: [3]param{cont("reverb_send", "SEND"), cont("reverb_size", "SIZE"), cont("reverb_tone", "TONE")}},
-	{name: "TAPE", p: [3]param{cont("tape_drive", "DRIVE"), cont("tape_age", "AGE"), cont("hiss", "HISS")},
-		alt: [3]*param{ptr(cont("glue", "GLUE")), nil, ptr(cont("crackle", "CRACKLE"))}},
+	// 0.9.41: WARMTH, DUB DELAY, REVERB and TAPE set the whole project: they
+	// moved to the RACK's GLOBAL side (KNOB FX twice, middle button). The
+	// track's own sends stay on the mixer.
 }
 
 // tapParams (0.9.40): K1-K3 while TAP TEMPO is held: the project's own settings.
@@ -246,6 +245,7 @@ var charDefaults = map[string]float64{
 	"drift": 0.35, "chorus": 0.3, "softness": 0.35, "tape_drive": 0.4,
 	"tape_age": 0.25, "hiss": 0.15, "crackle": 0, "glue": 0.5,
 	"usb_level": 0.775, // USB audio copy level: -9 dB (0.9.30: 0 = -40 dB, 1 = 0 dB)
+	"bus_level": 0.6,   // 0.9.41 MASTER LEVEL: -6 dB (-24..+6), so sampling the MIX is not so hot
 }
 
 // ------------------------------------------------------------------ dsp process
@@ -431,46 +431,47 @@ type tourStep struct {
 }
 
 type app struct {
-	wd         freezeWatch // 0.9.30 freeze recorder (freeze.go)
-	ioc        ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
-	in         inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
-	usbHold    float64     // 0.9.30 USB meter peak hold (GLOBAL page)
-	usbHoldAt  time.Time
-	saveFailed atomic.Bool      // 0.9.30 a background project save failed: save again
-	smp        smpState         // FLUX part 2: LIBRARY / CHOP / SLICE (sampler.go)
-	util       utilState        // 0.9.26 SHIFT + PAD (util.go)
-	pads       padsState        // 0.9.27 every pad its own sound (pads.go)
-	pui        padUI            // 0.9.27 the sampler screens (pads_ui.go)
-	vis        visState         // 0.9.27 MELT / COLLAGE (vis.go)
-	kp         [3]knobPickState // 0.9.28 K1-K3 pick-up
-	lights     map[byte]bool    // 0.9.27 button lights sent
-	mt         mtState          // MIXTAPE (mixtape.go)
-	keep       map[int]bool     // the models marked KEEP (keep.go)
-	user       string
-	char       map[string]float64
-	scr        *panel.Screen
-	cs         *panel.ControlSurface
-	dsp        *dsp
-	preset     *sound.Preset // the selected track's sound (points into proj)
-	isound     [16]int       // 0.9.40: which factory sound of its instrument each track last loaded
-	proj       *seq.Project
-	slot       int
-	modified   bool
-	pageIdx    int
-	octave     int
-	shift      bool
-	recHeld    bool
-	tapHeld    bool // TAP TEMPO held: DATA sets an exact BPM
-	tapTurned  bool
-	mode       mode
-	lastCC     [128]int
-	ccKnown    [128]bool
-	accum      [3]float64
-	held       map[int]int
-	taps       []time.Time
-	status     string
-	statusAt   time.Time
-	dirty      bool
+	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
+	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
+	in          inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
+	usbHold     float64     // 0.9.30 USB meter peak hold (GLOBAL page)
+	usbHoldAt   time.Time
+	saveFailed  atomic.Bool      // 0.9.30 a background project save failed: save again
+	smp         smpState         // FLUX part 2: LIBRARY / CHOP / SLICE (sampler.go)
+	util        utilState        // 0.9.26 SHIFT + PAD (util.go)
+	pads        padsState        // 0.9.27 every pad its own sound (pads.go)
+	pui         padUI            // 0.9.27 the sampler screens (pads_ui.go)
+	vis         visState         // 0.9.27 MELT / COLLAGE (vis.go)
+	kp          [3]knobPickState // 0.9.28 K1-K3 pick-up
+	lights      map[byte]bool    // 0.9.27 button lights sent
+	mt          mtState          // MIXTAPE (mixtape.go)
+	keep        map[int]bool     // the models marked KEEP (keep.go)
+	user        string
+	char        map[string]float64
+	scr         *panel.Screen
+	cs          *panel.ControlSurface
+	dsp         *dsp
+	preset      *sound.Preset // the selected track's sound (points into proj)
+	isound      [16]int       // 0.9.40: which factory sound of its instrument each track last loaded
+	proj        *seq.Project
+	slot        int
+	modified    bool
+	pageIdx     int
+	octave      int
+	shift       bool
+	recHeld     bool
+	tapHeld     bool    // TAP TEMPO held: DATA sets an exact BPM
+	oscLayerSel [16]int // 0.9.41: the OSCILLATOR layer showing, per track
+	tapTurned   bool
+	mode        mode
+	lastCC      [128]int
+	ccKnown     [128]bool
+	accum       [3]float64
+	held        map[int]int
+	taps        []time.Time
+	status      string
+	statusAt    time.Time
+	dirty       bool
 
 	tour         []tourStep
 	tourIdx      int
@@ -529,7 +530,11 @@ func (a *app) padColour(i int, r, g, b byte) {
 
 func (a *app) idleColour(i int) {
 	c := trackColours[a.proj.Track]
-	if i%12 == 0 {
+	root := i%12 == 0
+	if a.scale().iv != nil { // 0.9.41: in a scale, the root pads
+		root = a.padIsRoot(i)
+	}
+	if root {
 		a.padColour(i, c[0]/2, c[1]/2, c[2]/2)
 	} else {
 		a.padColour(i, c[0]/7, c[1]/7, c[2]/7)
@@ -639,7 +644,7 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 		a.paintPads()
 		return
 	}
-	note := a.baseNote() + idx
+	note := a.padNote(idx)
 	if seq.IsSample(a.proj.Track) { // a sample track: the pads play its bank
 		note = 36 + idx
 	}
@@ -711,7 +716,9 @@ func (a *app) setVal(key string, v float64) {
 	// 0.9.40: the INSTRUMENT page: K1 swaps the synth (with its first sound),
 	// K2 steps through the synth's sounds
 	if key == "_isound" {
-		if k := a.instKind(); k >= 0 {
+		// 0.9.41: only when the sound really changes (the 0.9.40 log loaded
+		// the same sound dozens of times while the knob was turning)
+		if k := a.instKind(); k >= 0 && int(math.Round(v)) != a.isound[a.proj.Track] {
 			a.instLoad(k, int(math.Round(v)))
 		}
 		return
@@ -730,6 +737,10 @@ func (a *app) setVal(key string, v float64) {
 		a.proj.G[key] = v
 		a.sq.projDirty = true
 		a.dsp.set(key, v)
+		if key == "key_root" || key == "key_scale" { // 0.9.41: the root pads move
+			a.allNotesOff()
+			a.paintPads()
+		}
 	case a.sq.recArm && a.sq.playing && a.mode == modePlay:
 		if a.sq.recVal == nil {
 			a.sq.recVal = map[string]float64{}
@@ -1570,6 +1581,7 @@ func main() {
 	a.mtSendRec() // 0.9.27: the take's TAPE FX chain
 	a.loadSession()
 	a.migrateInstruments() // 0.9.40, once
+	a.migrate0941()        // 0.9.41, once
 
 	_, err = os.Stat(filepath.Join(a.user, "tour_v8_done"))
 	a.tourDone = err == nil

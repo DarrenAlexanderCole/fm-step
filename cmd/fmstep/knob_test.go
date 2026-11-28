@@ -370,7 +370,7 @@ func TestSixtyFourStepsAndFollow(t *testing.T) {
 }
 
 func TestPageOrderAndEQ(t *testing.T) {
-	want := []string{"INSTRUMENT", "VOICE", "OSCILLATOR", "LFO", "AMP", "SUB + FILTER", "EQ", "WARMTH", "DUB DELAY", "REVERB", "TAPE"}
+	want := []string{"INSTRUMENT", "VOICE", "OSCILLATOR", "GAIN + COMP", "LFO", "AMP", "SUB + FILTER", "EQ"}
 	for i, n := range want {
 		if pages[i].name != n {
 			t.Fatalf("page %d = %s, want %s", i+1, pages[i].name, n)

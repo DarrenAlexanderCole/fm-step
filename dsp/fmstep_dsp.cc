@@ -65,6 +65,8 @@ enum TParam {  // per track, lockable per step
   T_EQ_LOW, T_EQ_MID, T_EQ_HIGH, T_EQ_MID_FREQ,
   T_EQ_LOW_FREQ, T_EQ_HIGH_FREQ,  // 0.9.13: SHIFT+K1 / SHIFT+K3 on the EQ page
   T_V1, T_V2, T_V3, T_V4, T_O1, T_O2, T_O3, T_O4, T_LFO_SHAPE, T_LFO_TARGET,  // 0.9.40 instruments, LFO
+  T_X10, T_X11, T_X12, T_X13, T_X20, T_X21, T_X22, T_X23, T_X30, T_X31, T_X32, T_X33,  // 0.9.41 osc layers 2-4
+  T_GAIN, T_COMP, T_COMP_ATK, T_COMP_REL,  // 0.9.41 GAIN + COMP (the start of the track's chain)
   T_COUNT
 };
 static const char* kTNames[T_COUNT] = {
@@ -76,6 +78,8 @@ static const char* kTNames[T_COUNT] = {
   "eq_low", "eq_mid", "eq_high", "eq_mid_freq",
   "eq_low_freq", "eq_high_freq",
   "v1", "v2", "v3", "v4", "o1", "o2", "o3", "o4", "lfo_shape", "lfo_target",
+  "x10", "x11", "x12", "x13", "x20", "x21", "x22", "x23", "x30", "x31", "x32", "x33",
+  "gain", "comp", "comp_attack", "comp_release",
 };
 static const float kTDefault[T_COUNT] = {
   8, 0.3f, 0.5f, 0.4f, 0.5f, 0.5f,
@@ -86,6 +90,8 @@ static const float kTDefault[T_COUNT] = {
   0.5f, 0.5f, 0.5f, 0.5f,
   0.5740f, 0.5283f,  // 150 Hz and 6 kHz, as before
   0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 0.3f, 0.3f, 0.0f, 0, 0,
+  0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f,
+  0, 0, 0.3f, 0.3f,
 };
 
 enum GParam {  // global
@@ -97,6 +103,7 @@ enum GParam {  // global
   G_SEND_A_FX, G_SEND_B_FX, G_SPACE_AMT,  // RACK: what send A / B feed (0.9.26: index/5: dub delay, reverb, space echo, chorus, phaser, crush)
   G_RCH_RATE, G_RCH_DEPTH, G_RPH_RATE, G_RPH_FB, G_RCR_BITS, G_RCR_RATE,  // 0.9.26 rack chorus / phaser / crush
   G_MC_ON, G_MC_THRESH, G_MC_RATIO, G_MC_ATTACK, G_MC_RELEASE, G_MC_MAKEUP, G_LIM_ON, G_LIM_CEIL, G_LIM_RELEASE,  // 0.9.27 master
+  G_BUS_LEVEL,  // 0.9.41 MASTER LEVEL: the whole bus, before the comp / limiter (and what SAMPLE IN from MIX takes)
   G_COUNT
 };
 static const char* kGNames[G_COUNT] = {
@@ -108,6 +115,7 @@ static const char* kGNames[G_COUNT] = {
   "rack_a", "rack_b", "space_amt",
   "rack_chorus_rate", "rack_chorus_depth", "rack_phaser_rate", "rack_phaser_fb", "rack_crush_bits", "rack_crush_rate",
   "mc_on", "mc_thresh", "mc_ratio", "mc_attack", "mc_release", "mc_makeup", "lim_on", "lim_ceiling", "lim_release",
+  "bus_level",
 };
 static const float kGDefault[G_COUNT] = {
   5, 0.45f, 0.5f, 0.5f, 0.5f,
@@ -118,6 +126,7 @@ static const float kGDefault[G_COUNT] = {
   0, 0.2f, 0.55f,  // A = dub delay, B = reverb (as before 0.9.25)
   0.35f, 0.6f, 0.3f, 0.5f, 0.4f, 0.4f,
   0, 0.6f, 0.12f, 0.3f, 0.2f, 0.2f, 0, 0.95f, 0.15f,
+  0.8f,  // 0 dB (-24..+6)
 };
 
 static std::atomic<float> g_gp[G_COUNT];
@@ -459,6 +468,7 @@ struct Track {
   bool lock_on[T_COUNT];
   float buf[kBlock];
   long skip_k = -1;  // absolute step whose note was already played live while recording
+  float comp_env = 0, comp_g = 1;  // 0.9.41 GAIN + COMP
 };
 static Track g_trk[kTracks];
 
@@ -1077,6 +1087,7 @@ static DubDelay* g_delay;
 static clouds::ReverbF32 g_reverb;
 static float g_reverb_buf[16384];
 static float g_master_smooth = 0;
+static float g_bus_s = 1.0f;  // 0.9.41 MASTER LEVEL (smoothed)
 static float g_throw_smooth = 0;
 static float g_pan_s[kTracks];
 
@@ -1138,6 +1149,35 @@ static void MasterReport(int tick) {
   printf("MGR %.3f %.3f\n", g_mc_gr.exchange(1.0f), g_lim_gr.exchange(1.0f));
 }
 
+// 0.9.41 GAIN + COMP: the start of a track's chain (before the filter): up
+// to +24 dB of gain, a compressor that brings its own make-up, and a soft
+// ceiling, so a bass can be made loud and stay even. Both at 0: nothing runs.
+static void TrackGainComp(int t, Track& tr) {
+  const float gain = TP(t, T_GAIN), comp = TP(t, T_COMP);
+  if (gain < 0.001f && comp < 0.001f) { tr.comp_env = 0; tr.comp_g = 1; return; }
+  const float g_in = powf(10.0f, 24.0f * gain / 20.0f);
+  float* b = tr.buf;
+  float pk = 0;
+  for (size_t n = 0; n < kBlock; ++n) { b[n] *= g_in; pk = std::max(pk, fabsf(b[n])); }
+  float target = 1;
+  if (comp >= 0.001f) {
+    const float atk = 0.0005f * powf(60.0f, TP(t, T_COMP_ATK)), rel = 0.03f * powf(20.0f, TP(t, T_COMP_REL));
+    const float bt = (float)kBlock / kSR;
+    tr.comp_env += (pk - tr.comp_env) * (1 - expf(-bt / (pk > tr.comp_env ? atk : rel)));
+    const float thr_db = -6.0f - 24.0f * comp, ratio = 1.5f + 8.5f * comp;
+    const float env_db = 20.0f * log10f(std::max(1e-6f, tr.comp_env));
+    const float over = std::max(0.0f, env_db - thr_db);
+    const float makeup = -thr_db * (1 - 1 / ratio);  // a peak at 0 dB stays there; everything under it comes up
+    target = powf(10.0f, (makeup - over * (1 - 1 / ratio)) / 20.0f);
+  }
+  const float g0 = tr.comp_g, dg = (target - g0) / kBlock;
+  for (size_t n = 0; n < kBlock; ++n) {
+    float x = b[n] * (g0 + dg * (n + 1));
+    b[n] = fabsf(x) < 0.7f ? x : (x > 0 ? 1 : -1) * (0.7f + 0.3f * tanhf((fabsf(x) - 0.7f) / 0.3f));  // soft ceiling at 1
+  }
+  tr.comp_g = target;
+}
+
 struct TrackBlock { plaits::Patch patch; float a, d, s, r; bool perc; bool inst; InstParams ip; float pitch_c; };
 
 // Render one Plaits block (12 frames) of the full chain into out (stereo).
@@ -1158,16 +1198,26 @@ static void RenderBlock(float* out) {
     {
       float lfo_hz = 1.0f / DivSeconds(TP(t, T_WOBBLE_DIV));
       tr.lfo_phase += lfo_hz * kBlock / kSR;
-      int shape = (int)lrintf(TP(t, T_LFO_SHAPE));
+      // 0.9.41: SHAPE is smooth: 0 sine, .25 triangle, .5 saw, .75 square, 1 S&H, crossfaded
+      const float shp = std::max(0.0f, std::min(4.0f, TP(t, T_LFO_SHAPE) * 4.0f));
+      const int s0 = std::min(3, (int)shp);
+      const float sx = shp - s0;
       if (tr.lfo_phase >= 1) {
         tr.lfo_phase -= 1;
-        if (shape == 4) tr.lfo_sh = Rand01() * 2 - 1;  // (only S&H draws: the old sounds' random stream stays the same)
+        if (shp > 3.0f) tr.lfo_sh = Rand01() * 2 - 1;  // (only S&H draws: the old sounds' random stream stays the same)
       }
-      float ph = tr.lfo_phase, bi = sinf(6.2831853f * ph);
-      if (shape == 1) { float q = ph + 0.25f; q -= floorf(q); bi = 1 - 4 * fabsf(q - 0.5f); }  // triangle, top at the same place as the sine
-      else if (shape == 2) { float q = ph + 0.75f; q -= floorf(q); bi = 1 - 2 * q; }        // saw down, starts at the top
-      else if (shape == 3) bi = ph < 0.5f ? 1.0f : -1.0f;                                     // square
-      else if (shape == 4) bi = tr.lfo_sh;                                                     // sample & hold
+      const float ph = tr.lfo_phase;
+      auto lshape = [&](int k) -> float {
+        switch (k) {
+          case 1: { float q = ph + 0.25f; q -= floorf(q); return 1 - 4 * fabsf(q - 0.5f); }  // triangle, top at the same place as the sine
+          case 2: { float q = ph + 0.75f; q -= floorf(q); return 1 - 2 * q; }                // saw down, starts at the top
+          case 3: return ph < 0.5f ? 1.0f : -1.0f;                                           // square
+          case 4: return tr.lfo_sh;                                                          // sample & hold
+        }
+        return sinf(6.2831853f * ph);
+      };
+      float bi = lshape(s0);
+      if (sx > 1e-4f) bi += (lshape(s0 + 1) - bi) * sx;
       tr.lfo01 = 0.5f + 0.5f * bi;
       tr.lfo_bi = bi;
     }
@@ -1178,7 +1228,8 @@ static void RenderBlock(float* out) {
       InstParams& ip = tb[t].ip;
       ip.kind = engine - kInstBase;
       ip.v[0] = TP(t, T_V1); ip.v[1] = TP(t, T_V2); ip.v[2] = TP(t, T_V3); ip.v[3] = TP(t, T_V4);
-      ip.o[0] = TP(t, T_O1); ip.o[1] = TP(t, T_O2); ip.o[2] = TP(t, T_O3); ip.o[3] = TP(t, T_O4);
+      ip.x[0][0] = TP(t, T_O1); ip.x[0][1] = TP(t, T_O2); ip.x[0][2] = TP(t, T_O3); ip.x[0][3] = TP(t, T_O4);
+      for (int l = 1; l < 4; ++l) for (int k = 0; k < 4; ++k) ip.x[l][k] = TP(t, T_X10 + (l - 1) * 4 + k);
       ip.pitch_c = tb[t].pitch_c;
       ip.v1_mod = ltarget == 2 ? ldepth * 0.5f * tr.lfo_bi : 0.0f;
     }
@@ -1322,6 +1373,7 @@ static void RenderBlock(float* out) {
     float* bl = tb[t].perc ? pl : chl;
     float* br = tb[t].perc ? pr : chr;
     float lpk = 0;  // this track's peak this block (mixer dots)
+    TrackGainComp(t, tr);
     for (size_t n = 0; n < kBlock; ++n) {
       m_lad[t] = std::max(m_lad[t], fabsf(tr.buf[n] * level * (1 + drive * 4)));
       float y = tr.ladder.Process(tr.buf[n] * level, res, drive);
@@ -1428,6 +1480,8 @@ static void RenderBlock(float* out) {
   float g_lp = Svf::G(40.0f * powf(500.0f, g_fx_lp));
   float g_hp = Svf::G(12.0f * powf(250.0f, g_fx_hp));
   MasterParams mcp = MasterPrep();
+  const float bus_db = -24.0f + 30.0f * G(G_BUS_LEVEL);
+  const float bus_t = fabsf(bus_db) < 0.01f ? 1.0f : powf(10.0f, bus_db / 20.0f);  // 0.9.41 MASTER LEVEL
   float smp_l[kBlock] = {0}, smp_r[kBlock] = {0};
   SamplerRender(smp_l, smp_r);
   InBlock();  // 0.9.31: SAMPLE IN's input (rear, mic, USB-C), when one is picked
@@ -1464,6 +1518,9 @@ static void RenderBlock(float* out) {
     // performance PAN (fader): balance of the whole mix, effects included
     l *= pan_l;
     rr *= pan_r;
+    g_bus_s += (bus_t - g_bus_s) * 0.002f;
+    l *= g_bus_s;
+    rr *= g_bus_s;
     MasterDyn(&l, &rr, mcp);  // 0.9.27 RACK MASTER: comp, then limiter
     // hard stop (KILL): fade everything out in 30 ms, clear, fade back in
     if (g_kill == 1) { g_kill_g -= 1.0f / 1440.0f; if (g_kill_g <= 0) { g_kill_g = 0; g_kill = 2; } }

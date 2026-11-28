@@ -11,7 +11,8 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | K1 · K2 · K3 | the three settings shown (colours: K1 cyan, K2 orange, K3 magenta); SHIFT for the alternates shown in orange |
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
-| TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL (the project's own settings, 0.9.40) |
+| TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
+| RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE) · DATA picks the row |
 | − / + | octave |
 | NOTE REPEAT (hold) | dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
@@ -32,7 +33,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 
 | Button | View | Pads |
 |---|---|---|
-| (start) | **Play**: 11 sound pages (INSTRUMENT, VOICE, OSCILLATOR, LFO, AMP, SUB + FILTER, EQ, WARMTH, DUB DELAY, REVERB, TAPE) | play notes on the selected track |
+| (start) | **Play**: 8 sound pages (INSTRUMENT, VOICE, OSCILLATOR, GAIN + COMP, LFO, AMP, SUB + FILTER, EQ) | play notes on the selected track |
 | SEQ | **Steps**: 4 bars × 16 dots | tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
 | SAMPLE | **Tracks**: all tracks' notes, or the mixer (middle button / DATA) | 1–8 select a track, 9–16 mute · K1 level, K2 pan, K3 delay send (SHIFT: reverb send) |
 | SHIFT + LOOP | **Patterns** | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
@@ -90,9 +91,10 @@ Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MON
 
 | Page | K1 · K2 · K3 (SHIFT: the orange one) |
 |---|---|
-| INSTRUMENT | the synth (loads its first sound) · its 3 factory sounds · voices |
+| INSTRUMENT | the synth (loads its first sound) · its factory sounds · voices |
 | VOICE | the synth's own controls, its picture on screen (e.g. ADDITIVE: BRIGHT, ODD/EVEN, PARTIAL DECAY, SHIFT+K1 STRETCH; FM: ALGORITHM, RATIO, INDEX, SHIFT+K3 FEEDBACK) |
-| OSCILLATOR | the synth's oscillators (waves, detune, mixes) |
-| LFO | SHAPE (sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K1 TARGET (cutoff, pitch, VOICE K1, level, pan) |
+| OSCILLATOR | one layer per oscillator / operator: the **middle screen button** steps through them (MONO OSC 1-3, SUBTRACTIVE OSC 1-2, FM OP 1-4, BASS OSC + FILTER / SUB, NOISE BAND / TEXTURE, ADDITIVE PARTIALS / COLOUR, GRANULAR SOURCE / MOTION). SHAPE is smooth: sine → tri → saw → square → narrow pulse. TUNE rests on the semitones; SHIFT+K2 FINE |
+| GAIN + COMP | GAIN (+24 dB) · COMP (with its own make-up; 0 = off) · ATTACK · SHIFT+K3 RELEASE: the start of the track's chain |
+| LFO | SHAPE (smooth: sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K1 TARGET (cutoff, pitch, VOICE K1, level, pan) |
 
 A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.

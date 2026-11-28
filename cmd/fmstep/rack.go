@@ -1,6 +1,6 @@
 package main
 
-// The RACK (0.9.25, PAD FX): what the two sends feed and the master chain.
+// The RACK (0.9.25, PAD FX). 0.9.41: MASTER (the bus) and GLOBAL (the project).
 //
 //   DATA turn        pick a slot: A, B, MASTER
 //   K1               A / B: which effect (DUB DELAY, REVERB, SPACE ECHO) · MASTER: TAPE DRIVE
@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"fmstep/internal/gfx"
@@ -75,46 +76,91 @@ var (
 	pLimRel  = param{key: "lim_release", label: "RELEASE", max: 1, show: func(v float64) string { return fmt.Sprintf("%.0f MS", 10+490*v) }}
 )
 
-const rackSlots = 5 // A, B, TAPE, MASTER COMP, LIMITER
+// 0.9.41: the RACK has two sides (the middle screen button flips them):
+//
+//	MASTER  the master bus: LEVEL, COMP, LIMITER (comp and limiter off until switched on)
+//	GLOBAL  the project's settings: GROOVE, KEY, USB, DUB DELAY, REVERB, WARMTH, TAPE
+//
+// The sends' effects are fixed again (A: dub delay, B: reverb); their own
+// settings are on GLOBAL, the tracks' sends on the mixer.
+var (
+	pBusLevel = param{key: "bus_level", label: "LEVEL", max: 1, show: func(v float64) string { return fmt.Sprintf("%+.1f DB", busDb(v)) }}
+	pDlyTone  = cont("delay_tone", "TONE")
+	pDrift    = cont("drift", "DRIFT")
+	pChorus   = cont("chorus", "CHORUS")
+	pSoftness = cont("softness", "SOFTNESS")
+	pHiss     = cont("hiss", "HISS")
+	pCrackle  = cont("crackle", "CRACKLE")
+)
 
-// rackParams: what K1-K3 do on the picked slot.
+func busDb(v float64) float64 { return -24 + 30*v }
+
+type rackRow struct {
+	tag, name string
+	col       uint32
+	p         [3]*param
+	alt       [3]*param
+}
+
+var masterRows = []rackRow{
+	{"V", "MASTER LEVEL", uLime, [3]*param{&pBusLevel, &pNone, &pNone}, [3]*param{}},
+	{"C", "MASTER COMP", 0x5FE8FF, [3]*param{&pMcThr, &pMcRatio, &pMcAtk}, [3]*param{&pMcRel, nil, &pMcMk}},
+	{"L", "LIMITER", uRed, [3]*param{&pLimCeil, &pLimRel, &pNone}, [3]*param{}},
+}
+
+var globalRows = []rackRow{
+	{"G", "GROOVE", uLime, [3]*param{&pTempo, &pSwing, &pQuant}, [3]*param{}},
+	{"K", "KEY", pLilac, [3]*param{&pKeyRoot, &pKeyScale, &pNone}, [3]*param{}},
+	{"U", "USB LEVEL", pBlue, [3]*param{&pUsbLevel, &pNone, &pNone}, [3]*param{}},
+	{"D", "DUB DELAY", knobCols[1], [3]*param{&pDlyDiv, &pFeedback, &pDlyTone}, [3]*param{}},
+	{"R", "REVERB", knobCols[2], [3]*param{&pRvSize, &pRvTone, &pNone}, [3]*param{}},
+	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pSoftness}, [3]*param{}},
+	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pHiss}, [3]*param{&pGlue, nil, &pCrackle}},
+}
+
+func (a *app) rackRows() []rackRow {
+	if a.ui.rackFace == 1 {
+		return globalRows
+	}
+	return masterRows
+}
+
+func (a *app) rackSel() *int {
+	if a.ui.rackFace == 1 {
+		return &a.ui.globSlot
+	}
+	return &a.ui.rackSlot
+}
+
+// rackParams: what K1-K3 do on the picked row.
 func (a *app) rackParams() [3]*param {
-	fxParams := func(fx int) (*param, *param) {
-		switch fx {
-		case 0:
-			return &pDlyDiv, &pFeedback
-		case 1:
-			return &pRvSize, &pRvTone
-		case 3:
-			return &pChRate, &pChDepth
-		case 4:
-			return &pPhRate, &pPhFb
-		case 5:
-			return &pCrBits, &pCrRate
+	rows := a.rackRows()
+	sel := a.rackSel()
+	*sel = max(0, min(len(rows)-1, *sel))
+	r := rows[*sel]
+	ps := r.p
+	if a.shift {
+		for k := 0; k < 3; k++ {
+			if r.alt[k] != nil {
+				ps[k] = r.alt[k]
+			}
 		}
-		return &pSpace, &pNone
 	}
-	switch a.ui.rackSlot {
-	case 0:
-		p2, p3 := fxParams(fxIdx(a.val("rack_a")))
-		return [3]*param{&pSendAFx, p2, p3}
-	case 1:
-		p2, p3 := fxParams(fxIdx(a.val("rack_b")))
-		return [3]*param{&pSendBFx, p2, p3}
-	case 3:
-		if a.shift {
-			return [3]*param{&pMcRel, &pNone, &pMcMk}
-		}
-		return [3]*param{&pMcThr, &pMcRatio, &pMcAtk}
-	case 4:
-		return [3]*param{&pLimCeil, &pLimRel, &pNone}
-	}
-	return [3]*param{&pTDrive, &pGlue, &pTAge}
+	return ps
 }
 
 func (a *app) rackData(d int) {
-	a.ui.rackSlot = max(0, min(rackSlots-1, a.ui.rackSlot+d))
+	sel := a.rackSel()
+	*sel = max(0, min(len(a.rackRows())-1, *sel+d))
 	a.accum = [3]float64{}
+	a.dirty = true
+}
+
+// rackFlip: the middle button: MASTER <-> GLOBAL
+func (a *app) rackFlip() {
+	a.ui.rackFace = 1 - a.ui.rackFace
+	a.accum = [3]float64{}
+	a.say(map[int]string{0: "MASTER  ·  LEVEL, COMP, LIMITER", 1: "GLOBAL  ·  GROOVE, KEY, EFFECTS"}[a.ui.rackFace])
 	a.dirty = true
 }
 
@@ -126,75 +172,99 @@ func (a *app) sendFx(s int) string {
 	return rackFx[fxIdx(a.val("rack_b"))]
 }
 
+func (a *app) rowInfo(r rackRow) string {
+	var parts []string
+	for k := 0; k < 3; k++ {
+		if r.p[k].key == "" {
+			continue
+		}
+		v := a.val(r.p[k].key)
+		parts = append(parts, r.p[k].show(v))
+	}
+	return strings.Join(parts, "  ·  ")
+}
+
 func (a *app) drawRack(c *gfx.Canvas) {
-	c.Text(10, 33, "RACK", gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(72, 34, "SENDS  ·  MASTER", gfx.Small, uDim, gfx.Left|gfx.Mid)
-	slot := func(i int, y float64, tag, name, info string, col uint32, keys string) {
-		glass(c, 8, y, 304, 27, 6, col)
-		if i == a.ui.rackSlot {
-			c.RoundRectLine(6, y-1.5, 308, 30, 7, 1.2, uText, 0.85)
-		}
-		c.RoundRect(14, y+5, 18, 17, 5, col, 0.9)
-		c.Text(23, y+13.5, tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
-		c.Text(40, y+8.5, name, gfx.Small, uText, gfx.Left|gfx.Mid)
-		c.Text(40, y+19.5, info, gfx.Small, uDim, gfx.Left|gfx.Mid)
-		if keys == "" {
-			return
-		}
-		// who sends here: a dot per track, sized by its send
-		for t := 0; t < len(a.proj.Tracks); t++ {
-			v := a.proj.Tracks[t].Sound.P[keys]
-			x := 200 + float64(t)*6.8
-			c.Circle(x, y+13.5, 1+2.2*v, tcol(t), 0.25+0.75*math.Min(1, v*2))
-		}
-	}
-	info := func(fx int) string {
-		switch fx {
-		case 0:
-			return fmt.Sprintf("%s  ·  FEEDBACK %d", pDlyDiv.show(a.val("delay_div")), int(a.val("delay_feedback")*99+0.5))
-		case 1:
-			return fmt.Sprintf("SIZE %d  ·  TONE %d", int(a.val("reverb_size")*99+0.5), int(a.val("reverb_tone")*99+0.5))
-		case 3:
-			return fmt.Sprintf("RATE %s  ·  DEPTH %s", pct(a.val("rack_chorus_rate")), pct(a.val("rack_chorus_depth")))
-		case 4:
-			return fmt.Sprintf("RATE %s  ·  RESONANCE %s", pct(a.val("rack_phaser_rate")), pct(a.val("rack_phaser_fb")))
-		case 5:
-			return fmt.Sprintf("CRUSH %s  ·  DOWNSAMPLE %s", pct(a.val("rack_crush_bits")), pct(a.val("rack_crush_rate")))
-		}
-		return fmt.Sprintf("AMOUNT %d  ·  DOTTED 1/16", int(a.val("space_amt")*99+0.5))
-	}
-	fa, fb := fxIdx(a.val("rack_a")), fxIdx(a.val("rack_b"))
-	slot(0, 42, "A", rackFx[fa], info(fa), knobCols[1], "delay_send")
-	slot(1, 72, "B", rackFx[fb], info(fb), knobCols[2], "reverb_send")
-	slot(2, 102, "T", "TAPE + GLUE", fmt.Sprintf("DRIVE %d  ·  GLUE %d  ·  AGE %d", pct2(a.val("tape_drive")), pct2(a.val("glue")), pct2(a.val("tape_age"))), pYellow, "")
-	slot(3, 132, "C", "MASTER COMP", fmt.Sprintf("%s  ·  %s  ·  %s", pMcThr.show(a.val("mc_thresh")), pMcRatio.show(a.val("mc_ratio")), pMcAtk.show(a.val("mc_attack"))), 0x5FE8FF, "")
-	slot(4, 162, "L", "LIMITER", fmt.Sprintf("CEILING %s  ·  RELEASE %s", pLimCeil.show(a.val("lim_ceiling")), pLimRel.show(a.val("lim_release"))), uRed, "")
-	// switches and gain reduction for the master blocks
-	a.dsp.pads.mu.Lock()
-	gr, grAt := a.dsp.pads.mgr, a.dsp.pads.mgrAt
-	a.dsp.pads.mu.Unlock()
-	for k, key := range []string{"mc_on", "lim_on"} {
-		y := 132 + float64(k)*30
-		on := a.val(key) > 0.5
-		col := []uint32{0x5FE8FF, uRed}[k]
-		c.RoundRect(204, y+7.5, 22, 12, 6, uPanel2, 1)
-		if on {
-			c.RoundRect(204, y+7.5, 22, 12, 6, col, 0.9)
-			c.Circle(220, y+13.5, 4.5, uBG, 1)
-		} else {
-			c.Circle(210, y+13.5, 4.5, uDim, 1)
-		}
-		db := 0.0
-		if on && time.Since(grAt) < 400*time.Millisecond && gr[k] > 0 {
-			db = -20 * math.Log10(gr[k])
-		}
-		for j := 0; j < 10; j++ {
-			lit := float64(j) < db*1.5
-			cc, al := uint32(uFaint), 0.6
-			if lit {
-				cc, al = col, 1
+	face := a.ui.rackFace
+	title := map[int]string{0: "MASTER", 1: "GLOBAL"}[face]
+	c.Text(10, 33, title, gfx.Big, uText, gfx.Left|gfx.Mid)
+	segTabs(c, 310, 33, []string{"MASTER", "GLOBAL"}, face, uLime)
+	rows := a.rackRows()
+	sel := *a.rackSel()
+	if face == 0 {
+		a.dsp.pads.mu.Lock()
+		gr, grAt := a.dsp.pads.mgr, a.dsp.pads.mgrAt
+		a.dsp.pads.mu.Unlock()
+		a.dsp.specMu.Lock()
+		pk := math.Max(a.dsp.peakL, a.dsp.peakR)
+		a.dsp.specMu.Unlock()
+		for i, r := range rows {
+			y := 46 + float64(i)*40
+			glass(c, 8, y, 304, 34, 6, r.col)
+			if i == sel {
+				c.RoundRectLine(6, y-1.5, 308, 37, 7, 1.2, uText, 0.85)
 			}
-			c.RoundRect(236+float64(j)*7, y+8.5, 5, 10, 1, cc, al)
+			c.RoundRect(14, y+8, 18, 18, 5, r.col, 0.9)
+			c.Text(23, y+17, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
+			c.Text(40, y+11, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
+			c.Text(40, y+24, a.rowInfo(r), gfx.Small, uDim, gfx.Left|gfx.Mid)
+			switch i {
+			case 0: // what leaves the bus (SAMPLE IN from MIX takes this)
+				db := 20 * math.Log10(math.Max(1e-5, pk))
+				for j := 0; j < 16; j++ {
+					th := -42 + float64(j)*3
+					lit := db >= th
+					cc, al := uint32(uFaint), 0.6
+					if lit {
+						cc, al = uLime, 1
+						if th > -6 {
+							cc = pYellow
+						}
+						if th > -3 {
+							cc = uRed
+						}
+					}
+					c.RoundRect(196+float64(j)*7, y+12, 5, 10, 1, cc, al)
+				}
+			default:
+				k := i - 1
+				key := []string{"mc_on", "lim_on"}[k]
+				on := a.val(key) > 0.5
+				c.RoundRect(204, y+11, 22, 12, 6, uPanel2, 1)
+				if on {
+					c.RoundRect(204, y+11, 22, 12, 6, r.col, 0.9)
+					c.Circle(220, y+17, 4.5, uBG, 1)
+				} else {
+					c.Circle(210, y+17, 4.5, uDim, 1)
+					c.Text(258, y+17, "OFF", gfx.Small, uFaint, gfx.Center|gfx.Mid)
+				}
+				db := 0.0
+				if on && time.Since(grAt) < 400*time.Millisecond && gr[k] > 0 {
+					db = -20 * math.Log10(gr[k])
+				}
+				for j := 0; j < 10 && on; j++ {
+					lit := float64(j) < db*1.5
+					cc, al := uint32(uFaint), 0.6
+					if lit {
+						cc, al = r.col, 1
+					}
+					c.RoundRect(236+float64(j)*7, y+12, 5, 10, 1, cc, al)
+				}
+			}
+		}
+	} else {
+		for i, r := range rows {
+			y := 42 + float64(i)*20.5
+			if i == sel {
+				glass(c, 8, y, 304, 18, 5, r.col)
+				c.RoundRectLine(7, y-0.5, 306, 19, 5.5, 1.1, uText, 0.85)
+			} else {
+				c.RoundRect(8, y, 304, 18, 5, uPanel, 0.8)
+			}
+			c.RoundRect(13, y+3, 14, 12, 4, r.col, 0.9)
+			c.Text(20, y+9, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
+			c.Text(33, y+9, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
+			c.Text(306, y+9, a.rowInfo(r), gfx.Small, uDim, gfx.Right|gfx.Mid)
 		}
 	}
 	a.animate(time.Now().Add(150 * time.Millisecond))
@@ -210,12 +280,17 @@ func (a *app) drawRack(c *gfx.Canvas) {
 	}
 	kk, _ := a.turning()
 	mockKnobs(c, labels, vals, norms, kk)
-	hint := "DATA: SLOT  ·  K1: WHICH EFFECT  ·  KNOB FX: MIXER SENDS"
-	switch a.ui.rackSlot {
-	case 3:
-		hint = "PUSH: ON / OFF  ·  SHIFT: RELEASE · MAKEUP"
-	case 4:
-		hint = "PUSH: ON / OFF  ·  THE LAST WORD BEFORE THE OUTPUT"
+	hint := "DATA: ROW  ·  MIDDLE: GLOBAL  ·  SAMPLING THE MIX TAKES THIS LEVEL"
+	if face == 1 {
+		hint = "DATA: ROW  ·  MIDDLE: MASTER  ·  FOR THE WHOLE PROJECT"
+		if sel == 6 {
+			hint = "SHIFT + K1  GLUE  ·  SHIFT + K3  CRACKLE"
+		}
+	} else if sel > 0 {
+		hint = "PUSH: ON / OFF  ·  OFF UNTIL YOU SWITCH IT ON"
+		if sel == 1 {
+			hint += "  ·  SHIFT: RELEASE · MAKEUP"
+		}
 	}
 	a.uiBottom(c, hint)
 }
@@ -231,9 +306,12 @@ func glass(c *gfx.Canvas, x, y, w, h, r float64, tint uint32) {
 
 func pct2(v float64) int { return int(v*99 + 0.5) }
 
-// rackPush: DATA push on the RACK switches the master comp / limiter
+// rackPush: DATA push on MASTER switches the comp / limiter
 func (a *app) rackPush() {
-	key := map[int]string{3: "mc_on", 4: "lim_on"}[a.ui.rackSlot]
+	if a.ui.rackFace != 0 {
+		return
+	}
+	key := map[int]string{1: "mc_on", 2: "lim_on"}[a.ui.rackSlot]
 	if key == "" {
 		return
 	}

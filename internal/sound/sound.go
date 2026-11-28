@@ -34,6 +34,12 @@ var Defaults = map[string]float64{
 	// 0.9.40: the instruments' VOICE (v) and OSCILLATOR (o) knobs, the LFO's shape and target
 	"v1": 0.5, "v2": 0.5, "v3": 0.5, "v4": 0, "o1": 0.5, "o2": 0.3, "o3": 0.3, "o4": 0,
 	"lfo_shape": 0, "lfo_target": 0,
+	// 0.9.41: OSCILLATOR layers 2-4 (osc / operator / layer: x<layer><knob>),
+	// GAIN + COMP, and the version of the instrument knobs (Migrate041)
+	"x10": 0.5, "x11": 0.5, "x12": 0, "x13": 0.5, "x20": 0.5, "x21": 0.5, "x22": 0, "x23": 0.5,
+	"x30": 0.5, "x31": 0.5, "x32": 0, "x33": 0.5,
+	"gain": 0, "comp": 0, "comp_attack": 0.3, "comp_release": 0.3,
+	"inst_ver": 0,
 }
 
 // Factory returns the built-in presets with every parameter filled in.
@@ -58,6 +64,9 @@ func Complete(p Preset) Preset {
 		if _, ok := Defaults[k]; ok {
 			out.P[k] = v
 		}
+	}
+	if out.P["inst_ver"] < 2 {
+		migrate041(out.P)
 	}
 	if len(out.Name) > 16 {
 		out.Name = out.Name[:16]

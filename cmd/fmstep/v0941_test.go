@@ -1,0 +1,204 @@
+package main
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"fmstep/internal/controls"
+	"fmstep/internal/sound"
+)
+
+// 0.9.41: oscillator layers on the middle button, smooth shapes, GAIN + COMP,
+// the RACK's MASTER / GLOBAL sides, KEY + SCALE, no SHIFT sheet.
+func TestOscLayersMiddleButton(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.setMode(modePlay)
+	a.ui.scope = 0
+	a.selectTrack(5)
+	a.instLoad(5, 0) // MONO SYNTH
+	a.pageIdx = pageIndex("OSCILLATOR")
+	if a.cur(0).key != "o1" || pages[a.pageIdx].title != "OSC 1" {
+		t.Fatalf("osc 1: %q %q", a.cur(0).key, pages[a.pageIdx].title)
+	}
+	a.onButton(controls.BtnScreenMiddle, true)
+	if a.cur(0).key != "x10" || a.cur(2).label != "LEVEL" || pages[a.pageIdx].title != "OSC 2" {
+		t.Fatalf("osc 2: %q", a.cur(0).key)
+	}
+	before := a.preset.P["x10"]
+	a.onKnob(0, 10)
+	a.onKnob(0, 120)
+	if a.preset.P["x10"] == before {
+		t.Fatal("K1 did not shape OSC 2")
+	}
+	a.onButton(controls.BtnScreenMiddle, true)
+	a.onButton(controls.BtnScreenMiddle, true)
+	if a.cur(0).key != "o1" {
+		t.Fatal("did not wrap to OSC 1")
+	}
+	if a.ui.scope != 0 {
+		t.Fatal("the middle button turned the scope on")
+	}
+	// SHIFT + K2 on an osc: FINE
+	a.shift = true
+	if a.cur(1).label != "FINE" {
+		t.Fatalf("SHIFT+K2 %q", a.cur(1).label)
+	}
+	a.shift = false
+	// shapes are smooth (no steps) and named in between
+	if a.cur(0).steps != 0 || shapeName(0.5) != "SAW" || shapeName(0.6) != "SAW>SQUARE" || shapeName(1) != "PULSE 8%" {
+		t.Fatal(shapeName(0.6), shapeName(1))
+	}
+	// FM: four operators
+	a.instLoad(6, 0)
+	a.oscLayerSel[a.proj.Track] = 0
+	for i := 1; i < 4; i++ {
+		a.onButton(controls.BtnScreenMiddle, true)
+	}
+	if pages[a.pageIdx].title != "OP 4" || a.cur(0).label != "RATIO" {
+		t.Fatalf("FM %q", pages[a.pageIdx].title)
+	}
+	// WAVETABLE: one layer; the middle button does its old job
+	a.instLoad(7, 0)
+	a.onButton(controls.BtnScreenMiddle, true)
+	if a.ui.scope == 0 {
+		t.Fatal("WAVETABLE: middle should still flip the scope")
+	}
+	a.ui.scope = 0
+	// INSTRUMENT K2 steps through as many sounds as the synth has
+	a.instLoad(3, 0)
+	a.pageIdx = pageIndex("INSTRUMENT")
+	a.syncPages()
+	if n := a.cur(1).count(); n != len(sound.InstSounds[3]) || n < 9 {
+		t.Fatalf("NOISE sounds %d", n)
+	}
+}
+
+func TestISoundDebounce(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.selectTrack(2)
+	a.instLoad(2, 0)
+	a.preset.P["v1"] = 0.123 // a tweak a reload would throw away
+	for i := 0; i < 20; i++ {
+		a.setVal("_isound", 0)
+	}
+	if a.preset.P["v1"] != 0.123 {
+		t.Fatal("the same sound was loaded again")
+	}
+	a.setVal("_isound", 1)
+	if a.isound[2] != 1 || a.preset.Name != sound.InstSounds[2][1].Name {
+		t.Fatalf("sound 2 not loaded: %q", a.preset.Name)
+	}
+}
+
+func TestRackMasterGlobal(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.setMode(modePlay)
+	a.shift = true
+	a.onButton(controls.BtnPadFX, true)
+	a.shift = false
+	if a.mode != modeRack || a.ui.rackFace != 0 {
+		t.Fatalf("mode %d face %d", a.mode, a.ui.rackFace)
+	}
+	if a.knobParam(0).key != "bus_level" {
+		t.Fatalf("MASTER K1 %q", a.knobParam(0).key)
+	}
+	if a.char["mc_on"] != 0 || a.char["lim_on"] != 0 {
+		t.Fatal("comp / limiter should start off")
+	}
+	shotPNG(t, a, "v0941-rack-master")
+	a.onButton(controls.BtnScreenMiddle, true)
+	if a.mode != modeRack || a.ui.rackFace != 1 || a.knobParam(0).key != "tempo" {
+		t.Fatalf("GLOBAL: mode %d face %d k1 %q", a.mode, a.ui.rackFace, a.knobParam(0).key)
+	}
+	tempo := a.proj.G["tempo"]
+	a.onKnob(0, 10)
+	a.onKnob(0, 120)
+	if a.proj.G["tempo"] == tempo {
+		t.Fatal("GLOBAL K1 did not set the tempo")
+	}
+	shotPNG(t, a, "v0941-rack-global")
+	a.rackData(1) // KEY
+	a.onKnob(1, 0)
+	a.onKnob(1, 1)
+	a.onKnob(1, 60)
+	if a.proj.G["key_scale"] == 0 {
+		t.Fatal("K2 did not pick a scale")
+	}
+	shotPNG(t, a, "v0941-rack-key")
+	for i := 0; i < 6; i++ {
+		a.rackData(1)
+	}
+	if a.knobParam(0).key != "tape_drive" {
+		t.Fatalf("last row %q", a.knobParam(0).key)
+	}
+	shotPNG(t, a, "v0941-rack-tape")
+	a.onButton(controls.BtnScreenMiddle, true)
+	a.rackData(1)
+	a.onButton(controls.BtnDataPush, true)
+	if a.char["mc_on"] != 1 {
+		t.Fatal("DATA push did not switch the comp on")
+	}
+}
+
+func TestKeyScalePads(t *testing.T) {
+	a := newTestApp(t)
+	a.octave = 0
+	if a.padNote(0) != 36 || a.padNote(15) != 51 {
+		t.Fatal("chromatic changed")
+	}
+	a.proj.G["key_root"], a.proj.G["key_scale"] = 9, 2 // A MINOR
+	want := []int{45, 47, 48, 50, 52, 53, 55, 57}
+	for i, w := range want {
+		if n := a.padNote(i); n != w {
+			t.Fatalf("pad %d: %d, want %d", i+1, n, w)
+		}
+	}
+	if a.keyName() != "A MINOR" || !a.padIsRoot(7) {
+		t.Fatal(a.keyName())
+	}
+}
+
+func TestNoShiftSheet(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.onButton(controls.BtnShift, true)
+	a.util.shiftAt = time.Now().Add(-2 * time.Second)
+	if a.utilShown() {
+		t.Fatal("holding SHIFT shows the sheet")
+	}
+	a.onButton(controls.BtnShift, false)
+}
+
+func TestShots0941(t *testing.T) {
+	a := newTestApp(t)
+	a.tourDone = true
+	a.setMode(modePlay)
+	a.ui.scope = 0
+	for k := 0; k < 8; k++ {
+		a.selectTrack(k)
+		a.instLoad(k, 0)
+		a.pageIdx = pageIndex("OSCILLATOR")
+		for l := range instDefs[k].osc {
+			a.oscLayerSel[k] = l
+			shotPNG(t, a, fmt.Sprintf("v0941-%d-osc%d", k+1, l+1))
+		}
+		a.pageIdx = pageIndex("VOICE")
+		shotPNG(t, a, fmt.Sprintf("v0941-%d-voice", k+1))
+	}
+	a.selectTrack(2)
+	a.instLoad(2, 3) // BIG SUB
+	a.pageIdx = pageIndex("GAIN + COMP")
+	shotPNG(t, a, "v0941-gaincomp")
+	a.preset.P["lfo_shape"] = 0.62
+	a.pageIdx = pageIndex("LFO")
+	shotPNG(t, a, "v0941-lfo")
+	a.selectTrack(3)
+	a.instLoad(3, 5) // RADIO STATIC
+	a.oscLayerSel[3] = 1
+	a.pageIdx = pageIndex("OSCILLATOR")
+	shotPNG(t, a, "v0941-noise-static")
+}

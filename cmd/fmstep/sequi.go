@@ -617,7 +617,7 @@ func (a *app) seqHeldButton(note byte, down bool) bool {
 			a.mt.view = false
 			a.toggleMode(modeRack)
 			if a.mode == modeRack {
-				a.say("RACK  ·  DATA: SLOT  ·  K1: WHICH EFFECT")
+				a.say("RACK  ·  DATA: ROW  ·  MIDDLE: MASTER / GLOBAL")
 			}
 			a.sq.fxUsed, a.sq.fxHeld = true, false
 			return true
@@ -651,7 +651,7 @@ func (a *app) seqHeldButton(note byte, down bool) bool {
 		a.mt.view = false
 		if a.mode == modeTracks && a.ui.mixer { // 0.9.28: MIXER -> RACK -> MIXER
 			a.setMode(modeRack)
-			a.say("RACK  ·  DATA: SLOT  ·  KNOB FX: MIXER")
+			a.say("RACK  ·  MIDDLE: MASTER / GLOBAL  ·  KNOB FX: MIXER")
 		} else {
 			a.setMode(modeTracks)
 			a.ui.mixer = true
@@ -1587,7 +1587,13 @@ func (a *app) loopShown() bool {
 // held bar in the step view; elsewhere it goes back to the play view.
 func (a *app) flipFace() {
 	switch a.mode {
+	case modeRack: // 0.9.41: MASTER <-> GLOBAL
+		a.rackFlip()
+		return
 	case modePlay:
+		if pages[a.pageIdx].name == "OSCILLATOR" && a.ui.scope == 0 && a.oscNext() { // 0.9.41: the next osc / operator
+			return
+		}
 		if a.ui.scope == 0 {
 			a.ui.scope = a.ui.lastScope
 			if a.ui.scope == 0 {

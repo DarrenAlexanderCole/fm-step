@@ -2,6 +2,20 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.41 — 28 Nov (shape the oscillators; MASTER and GLOBAL)
+- OSCILLATOR pages have a layer per oscillator / operator; the middle screen button steps through them and K1-K3 shape the one showing: MONO SYNTH OSC 1-3 and SUBTRACTIVE OSC 1-2 (SHAPE, TUNE, LEVEL, SHIFT+K2 FINE), FM SYNTH OP 1-4 (RATIO, LEVEL, DECAY, SHIFT+K1 DETUNE), BASS OSC + FILTER and SUB (level, square→sine, -1→-2 oct), NOISE BAND and TEXTURE, ADDITIVE PARTIALS and COLOUR, GRANULAR SOURCE and MOTION. Each layer draws itself from its knobs.
+- SHAPE is one smooth knob (sine → triangle → saw → square → narrowing pulse) instead of steps; tunings glide but rest on the semitones, FM ratios rest on the halves; ADDITIVE's partial count, GRANULAR's source (all 8 waves) and WAVETABLE's unison (1-7 voices, fading in) are smooth too, and WAVETABLE has STACK (SHIFT+K1 on OSCILLATOR): the extra voices slide up through the intervals. The LFO SHAPE is smooth as well.
+- NOISE TEXTURE: FIELD (gusts and rain), STATIC (crackle, dropouts), DIST (fuzz, folding). New sounds RAIN FIELD, OCEAN WIND, RADIO STATIC, VINYL DUST, FUZZ SNARE, DIST NOISE.
+- ADDITIVE COLOUR: GRIT, BREATH, SHIMMER. New sounds GRIT ORGAN, FUZZ BELL, TINE KEYS, AIR CHOIR, WARM FLUTE (gritty to soft).
+- GAIN + COMP page on every instrument, at the start of the chain: up to +24 dB, a compressor with its own make-up, a soft ceiling. New BASS sounds BIG SUB, PUNCH BASS.
+- WARMTH, DUB DELAY, REVERB and TAPE left the track pages. The RACK is MASTER (bus LEVEL, MASTER COMP, LIMITER; comp and limiter off until switched on) and, on the middle button, GLOBAL (GROOVE, KEY + SCALE, USB LEVEL, DUB DELAY, REVERB, WARMTH, TAPE). The sends are fixed to dub delay (A) and reverb (B) again.
+- MASTER LEVEL (-24..+6 dB) sits before the comp and limiter, so SAMPLE IN from MIX takes it; it starts at -6 dB.
+- KEY + SCALE: the pads play the scale from the root (CHROMATIC = as before); root pads light brighter.
+- Holding SHIFT no longer brings up the pad sheet (SHIFT + pad still works).
+- INSTRUMENT K2 loads a sound only when it changes (0.9.40 loaded the same one dozens of times while turning).
+- Fixed: the 0.9.40 migration flag was not saved, so tracks 1-8 were reset to the instruments at every start. Sounds saved in 0.9.40 are converted to the new knobs on load; the session before is kept in FMSTEP/user/before_0.9.41/.
+- Classic sounds still render bit-identically.
+
 ## 0.9.40 — 28 Nov (the eight instruments)
 - Tracks 1-8 are eight synths written from scratch (dsp/instruments.h, engines 24-31), each with its own sound and its own pages: ADDITIVE (16 sine partials, brightness, odd/even, partial decay, stretch), SUBTRACTIVE (2 band-limited oscillators into a resonant ladder with its own envelope and key tracking), BASS (saw/square + sub, accent on hard hits, slide on held notes, snap, drive), NOISE (white to brown, a tuned resonant band, body, snap, crush, highpass), GRANULAR (clouds of grains of its own sine/tri/saw/vowel wave: size, density, spray, pitch scatter, octaves), MONO SYNTH (3 oscillators, glide, osc 3 bends 1+2, drive, legato), FM SYNTH (4 operators, 8 algorithms, 8 ratio sets, index, feedback, modulator decay, velocity brightness) and WAVETABLE (8 band-limited waves morphed, warp, unison 1-4, sweep, sub, tone). 3 factory sounds each.
 - Pages: INSTRUMENT (K1 the synth, K2 its sounds, K3 voices), VOICE and OSCILLATOR (the synth's own knobs and picture), LFO (was WOBBLE: shape sine / tri / saw / square / S&H, rate, depth, SHIFT+K1 target cutoff / pitch / VOICE K1 / level / pan), then AMP, SUB + FILTER (DRIVE on SHIFT+K3), EQ, WARMTH, DUB DELAY, REVERB, TAPE.

@@ -33,7 +33,9 @@ const (
 // uiState: animation and timing for the new screens.
 type uiState struct {
 	juice     float64 // 0.9.25: the curve's breath (follows the output level)
-	rackSlot  int     // 0.9.25 RACK: A, B, MASTER
+	rackSlot  int     // 0.9.25 RACK; 0.9.41: the row on MASTER
+	rackFace  int     // 0.9.41: 0 MASTER, 1 GLOBAL
+	globSlot  int     // 0.9.41: the row on GLOBAL
 	sendB     bool    // 0.9.25 mixer: K3 sets send B (else A)
 	titleDir  int     // page change: the title slides in from this side
 	titleAt   time.Time
@@ -840,7 +842,7 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 	c.RoundRect(8, 40, 304, 98, 10, uPanel, 1)
 	if pg.name != "EQ" { // the EQ draws its bands in the knob colours itself
 		a.ambientDots(c)
-		if pg.name != "INSTRUMENT" && pg.name != "VOICE" && pg.name != "OSCILLATOR" && pg.name != "LFO" { // 0.9.25 / 0.9.40: pages with their own picture stay plain
+		if pg.name != "INSTRUMENT" && pg.name != "VOICE" && pg.name != "OSCILLATOR" && pg.name != "LFO" && pg.name != "GAIN + COMP" { // 0.9.25 / 0.9.40: pages with their own picture stay plain
 			a.touchLayer(c, col)
 		}
 	}
@@ -859,6 +861,8 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 		a.graphOsc(c)
 	case "LFO":
 		a.graphLFO(c, col)
+	case "GAIN + COMP":
+		a.graphGainComp(c, col)
 	case "DUB DELAY":
 		a.graphDelay(c, col)
 	case "REVERB":

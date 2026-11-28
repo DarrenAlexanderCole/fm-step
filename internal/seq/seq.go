@@ -28,11 +28,12 @@ const (
 
 // GlobalKeys are engine parameters shared by all tracks (stored in the
 // project, not in sounds).
-var GlobalKeys = []string{"tempo", "swing", "rec_quant", "delay_div", "delay_feedback", "delay_tone", "reverb_size", "reverb_tone"}
+var GlobalKeys = []string{"tempo", "swing", "rec_quant", "delay_div", "delay_feedback", "delay_tone", "reverb_size", "reverb_tone", "key_root", "key_scale"}
 
 var GlobalDefaults = map[string]float64{
 	"tempo": 94, "swing": 0.45, "rec_quant": 1, "delay_div": 5, "delay_feedback": 0.55,
 	"delay_tone": 0.4, "reverb_size": 0.55, "reverb_tone": 0.45,
+	"key_root": 0, "key_scale": 0, // 0.9.41: the key the pads play in (0 = C, CHROMATIC: as before)
 }
 
 func IsGlobal(k string) bool { _, ok := GlobalDefaults[k]; return ok }

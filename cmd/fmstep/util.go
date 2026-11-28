@@ -54,8 +54,12 @@ func (a *app) utilShift(down bool) {
 	a.dirty = true
 }
 
+// 0.9.41: the sheet no longer comes up by holding SHIFT (it got in the way
+// while making sounds); SHIFT + pad still does each pad's job.
+const utilSheetOnHold = false
+
 func (a *app) utilShown() bool {
-	return a.shift && !a.util.shiftUsed && !a.util.shiftAt.IsZero() && time.Since(a.util.shiftAt) >= utilShowAfter &&
+	return utilSheetOnHold && a.shift && !a.util.shiftUsed && !a.util.shiftAt.IsZero() && time.Since(a.util.shiftAt) >= utilShowAfter &&
 		a.mode != modeConfirmExit && !a.mt.view
 }
 
