@@ -60,6 +60,7 @@ stock_stable = 1s
 device_free_timeout = 200ms
 recovery_ui = none
 reboot_prompt_timeout = 1s
+exit_mode = restore
 """)
 
     def sysctl(self, *a):
@@ -453,6 +454,33 @@ def t_app_reboot(e):
     e.stub("reboot", "3s")
     e.launch(); e.wait_done()
     check(os.path.exists(os.path.join(e.mock, "rebooted")), "no reboot")
+
+@test("Exit to Stock by restart (0.9.37)")
+def t_exit_restart(e):
+    open(os.path.join(e.fm, "fmstep.conf"), "a").write("exit_mode = restart\n")
+    try:
+        e.stub("ok", "3s")
+        e.launch(); e.wait_done()
+        lg = e.log()
+        check("EXIT_BY_RESTART" in lg, "no EXIT_BY_RESTART")
+        check(os.path.exists(os.path.join(e.mock, "rebooted")), "restart not asked for")
+        check(e.stat("consecutive_failures") == "0", "failures not reset")
+        # the stand-in restart never comes: the supervisor hands back in place
+        check("EXIT_BY_RESTART_TIMEOUT" in lg and e.stock_ok(), "no fallback to restore")
+        # the boot after a real restart: the launcher leaves it to stock, once
+        e.boot()
+        open(os.path.join(e.fm, "state", "stay_stock_once"), "w").write("x\n")
+        e.launch()
+        check("STAY_STOCK reason=EXIT_BY_RESTART" in e.log("launcher.log"), "launcher did not stay stock")
+        check(not e.supervisor_started(), "supervisor started anyway")
+        check(e.stat("stay_stock_once") is None, "flag left behind")
+        check(e.stat("launch_pending") is None, "counted as a launch")
+        e.boot()
+        e.launch()
+        check(e.supervisor_started(), "FM-STEP did not come back on the next boot")
+        e.wait_done()
+    finally:
+        e.package()
 
 @test("invalid config -> stock")
 def t_bad_conf(e):

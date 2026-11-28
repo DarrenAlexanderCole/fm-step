@@ -52,7 +52,15 @@ mkdir -p "$STATE" 2>/dev/null || stay_stock STATE_DIR_UNWRITABLE
 readint() { v=$(cat "$1" 2>/dev/null | tr -cd 0-9); echo "${v:-0}"; }
 writeint() { echo "$2" > "$1.tmp" && sync && mv -f "$1.tmp" "$1"; }
 
+# 0.9.37: Exit to Stock restarted the MPC; this boot belongs to the stock software.
+if [ -f "$STATE/stay_stock_once" ]; then
+    rm -f "$STATE/stay_stock_once"
+    sync
+    stay_stock EXIT_BY_RESTART
+fi
+
 [ -f "$FM/ENABLE" ] || stay_stock NOT_ENABLED
+
 
 if [ -f "$FM/DISABLED_BY_BREAKER.txt" ]; then
     # The user re-created ENABLE after a breaker trip: explicit re-enable.

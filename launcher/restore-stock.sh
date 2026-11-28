@@ -21,7 +21,7 @@ state=$(systemctl is-system-running 2>/dev/null)
 if [ "$state" = stopping ]; then
     log "SYSTEM_STOPPING skip"
     # 0.9.36: who is shutting the MPC down? (the black screen after Exit to Stock)
-    if [ -n "$SD" ] && [ -d "$SD/FMSTEP/logs" ]; then
+    if [ -n "$SD" ] && [ -d "$SD/FMSTEP/logs" ] && [ ! -f "$SD/FMSTEP/state/stay_stock_once" ]; then
         J="$SD/FMSTEP/logs/stop-journal-$(date -u +%Y%m%d-%H%M%S 2>/dev/null).txt"
         { systemctl list-jobs --no-pager; journalctl -b --no-pager -o short-monotonic -n 300; } > "$J" 2>&1
         sync

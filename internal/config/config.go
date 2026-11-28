@@ -19,6 +19,7 @@ type Config struct {
 	StockExe  string
 	Systemctl string
 	RebootCmd []string
+	ExitMode  string // 0.9.37: "restart" (Exit to Stock restarts the MPC into stock) or "restore" (hands back in place)
 
 	ReadyTimeout           time.Duration // app must send 'R' within this time
 	HeartbeatTimeout       time.Duration // max gap between heartbeats once ready
@@ -44,6 +45,7 @@ func Defaults() Config {
 		StockExe:  "/usr/bin/MPC Sample",
 		Systemctl: "/usr/bin/systemctl",
 		RebootCmd: []string{"/usr/bin/systemctl", "reboot"},
+		ExitMode:  "restore",
 
 		ReadyTimeout:           20 * time.Second,
 		HeartbeatTimeout:       3 * time.Second,
@@ -131,6 +133,11 @@ func (c *Config) set(k, v string) error {
 		c.Systemctl = v
 	case "reboot_cmd":
 		c.RebootCmd = strings.Fields(v)
+	case "exit_mode":
+		if v != "restart" && v != "restore" {
+			return fmt.Errorf("exit_mode must be restart or restore, not %q", v)
+		}
+		c.ExitMode = v
 	case "ready_timeout":
 		return dur(&c.ReadyTimeout)
 	case "heartbeat_timeout":

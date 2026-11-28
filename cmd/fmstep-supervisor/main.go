@@ -86,6 +86,7 @@ func main() {
 	go s.watchdog()
 
 	log.Event("SUPERVISOR_START", "pid", os.Getpid(), "sd", cfg.SDRoot, "app", cfg.AppPath)
+	log.Event("POWER", "at", "start", "state", powerState())
 	if cfgErr != nil {
 		log.Event("CONFIG_ERROR", "err", cfgErr)
 		s.restoreAndExit("config_error")
@@ -140,6 +141,9 @@ func main() {
 			if s.sdPresent() {
 				s.st.ClearPending()
 				s.st.SetConsecutiveFailures(0)
+			}
+			if s.cfg.ExitMode == "restart" {
+				s.exitByRestart()
 			}
 			s.restoreAndExit("exit_to_stock")
 		case kReboot:
@@ -302,7 +306,8 @@ func (s *sup) runApp(attempt int) result {
 			case link.ExitStock:
 				if !exitReq {
 					exitReq, exitAt = true, time.Now()
-					s.log.Event("EXIT_TO_STOCK_REQUESTED")
+					s.log.Event("EXIT_TO_STOCK_REQUESTED", "mode", s.cfg.ExitMode)
+					s.log.Event("POWER", "at", "exit", "state", powerState())
 				}
 			case link.Reboot:
 				if !rebootReq {
@@ -423,6 +428,72 @@ func (s *sup) restoreAndExit(why string) {
 	}
 }
 
+// exitByRestart (0.9.37): Exit to Stock by restarting the MPC, with a
+// one-time flag (FMSTEP/state/stay_stock_once) that makes the launcher leave
+// the next boot to the stock software. Handing back in place ("restore") is
+// faster, but sometimes the stock program powers the MPC off ~6 s after it
+// starts ("*** delay for 2 s", then poweroff.target): the black screen.
+// Returns only if the restart could not be asked for.
+func (s *sup) exitByRestart() {
+	if !s.sdPresent() || len(s.cfg.RebootCmd) == 0 {
+		s.log.Event("EXIT_BY_RESTART_SKIPPED", "sd", s.sdPresent())
+		return
+	}
+	flag := filepath.Join(s.cfg.SDRoot, "FMSTEP", "state", "stay_stock_once")
+	if err := os.WriteFile(flag, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0644); err != nil {
+		s.log.Event("EXIT_BY_RESTART_SKIPPED", "err", err)
+		return
+	}
+	s.st.SetLastResult("exit_to_stock")
+	s.log.Event("EXIT_BY_RESTART", "power", powerState())
+	if scr, err := panel.OpenScreen("/dev/dri/card0"); err == nil {
+		scr.Fill(0x00000000)
+		scr.Text(8, 90, 2, 0x00FFFFFF, "BACK TO THE MPC")
+		scr.Text(8, 130, 1, 0x00C0C0C0, "RESTARTING - ABOUT 20 SECONDS")
+		scr.Flush()
+		scr.Close()
+	}
+	syscall.Sync()
+	out, err := exec.Command(s.cfg.RebootCmd[0], s.cfg.RebootCmd[1:]...).CombinedOutput()
+	if err != nil {
+		os.Remove(flag)
+		s.log.Event("EXIT_BY_RESTART_FAILED", "err", err, "out", string(out))
+		return
+	}
+	// systemd is stopping everything (this process included); wait for it.
+	// If the restart never comes, hand back in place instead.
+	wait := 60 * time.Second
+	if s.cfg.Systemctl != "/usr/bin/systemctl" {
+		wait = time.Second // tests: the reboot is a stand-in
+	}
+	time.Sleep(wait)
+	os.Remove(flag)
+	s.log.Event("EXIT_BY_RESTART_TIMEOUT")
+}
+
+// powerState (0.9.37): battery and supply, one line, for the black-screen hunt.
+func powerState() string {
+	var parts []string
+	ps, _ := filepath.Glob("/sys/class/power_supply/*")
+	for _, p := range ps {
+		r := func(n string) string {
+			b, _ := os.ReadFile(filepath.Join(p, n))
+			return strings.TrimSpace(string(b))
+		}
+		kv := []string{}
+		for _, n := range []string{"type", "online", "status", "capacity", "voltage_now", "current_now", "health"} {
+			if v := r(n); v != "" {
+				kv = append(kv, n+"="+v)
+			}
+		}
+		parts = append(parts, filepath.Base(p)+"{"+strings.Join(kv, ",")+"}")
+	}
+	if len(parts) == 0 {
+		return "none"
+	}
+	return strings.Join(parts, " ")
+}
+
 // watchAfterRestore (0.9.35): since 0.9.30 the MPC often goes black right
 // after Exit to Stock: the stock program starts, then quits or the whole
 // system starts shutting down within seconds (STOCK_PID_CHANGED now=0,
@@ -466,6 +537,7 @@ func (s *sup) dumpJournal() {
 			fmt.Fprintf(f, "(%v)\n", err)
 		}
 	}
+	fmt.Fprintf(f, "==== power\n%s\n", powerState())
 	run("stock unit", s.cfg.Systemctl, "show", s.cfg.StockUnit, "-p", "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts")
 	run("jobs", s.cfg.Systemctl, "list-jobs", "--no-pager")
 	run("journal", "journalctl", "-b", "--no-pager", "-o", "short-monotonic", "-n", "400")

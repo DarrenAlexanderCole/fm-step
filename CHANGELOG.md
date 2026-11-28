@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.37 — 28 Nov (Exit to Stock by restart)
+- 0.9.36 test: USB-C clean both ways (sampling from the iPhone, and the iPhone recording the MPC). Raw takes have no holes and no splices. The cause was FM-STEP's real-time threads above the USB controller's interrupt thread on the MPC's real-time kernel; they stay under it from now on.
+- The black screen after Exit to Stock, from the 0.9.36 journal: the stock MPC program starts, prints "*** delay for 2 s" and powers the MPC off about 6 s later. It is the stock program's own doing (it happened on 11 Nov too), with no reason given.
+- Exit to Stock now restarts the MPC straight into the stock software (exit_mode = restart in fmstep.conf, the default): the screen says BACK TO THE MPC · RESTARTING, and a one-time flag (FMSTEP/state/stay_stock_once) makes that boot skip FM-STEP; the next one starts it as usual. About 20 s, but no black screen. exit_mode = restore keeps the old hand-back. If the restart cannot be asked for, it hands back in place.
+- recovery.log gets POWER lines (battery and supply) at start and at Exit to Stock, and the journal dumps include them, to find what makes the stock program power off.
+
 ## 0.9.36 — 28 Nov (USB-C: the interrupt threads, exit evidence)
 - B07 002 (0.9.35, no holes from the phone) still has splices: the wave jumps by thousands mid-cycle (e.g. 5387 -> -68 at 2.432 s), data missing, not silence, in runs about 4.95 ms apart: one audio period (240 frames at 48 kHz). The camera-app recordings on the phone were distorted too, so both directions of the USB link were hurt, while the rear input stays clean. Suspect: FM-STEP's real-time threads sat above the kernel's interrupt threads (FIFO 50): the audio thread (60) renders 1-2.4 ms every 5 ms and could keep the USB controller from re-queueing its 1 ms packets in time. Now audio 45, USB / inputs 47, all under 50. Untested on the MPC.
 - app.log gets IO_KERNEL, IO_UDC (USB link speed), IO_IRQ and IO_RT_THREADS (every real-time thread and its priority) 6 s after start, to confirm.
