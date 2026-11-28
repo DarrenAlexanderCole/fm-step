@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.38 — 28 Nov (restart exit: no more UPDATE MODE)
+- 0.9.37 test: the first Exit to Stock restarted, but FM-STEP came back up; the second restart landed in UPDATE MODE. Two bugs: (1) "systemctl reboot" gets killed while the restart stops the supervisor ("signal: terminated"), and the supervisor took that as a failure and removed the stay-stock flag; (2) the MPC's bootloader counts boots and only clears the count when the stock oneshot az07-reset-bootcount runs, minutes after boot. Restarting 62 s and then 129 s after boot left the count high, and the third boot went into update mode.
+- Now: before restarting, the supervisor runs that oneshot itself and checks it succeeded (BOOT_MARKED_GOOD). If it cannot, there is no restart and it hands back in place. A killed reboot command while the system is stopping counts as success (EXIT_BY_RESTART_UNDERWAY), so the flag stays.
+- recovery.log logs the boot-counter timer at start (BOOT_GOOD_TIMER).
+
 ## 0.9.37 — 28 Nov (Exit to Stock by restart)
 - 0.9.36 test: USB-C clean both ways (sampling from the iPhone, and the iPhone recording the MPC). Raw takes have no holes and no splices. The cause was FM-STEP's real-time threads above the USB controller's interrupt thread on the MPC's real-time kernel; they stay under it from now on.
 - The black screen after Exit to Stock, from the 0.9.36 journal: the stock MPC program starts, prints "*** delay for 2 s" and powers the MPC off about 6 s later. It is the stock program's own doing (it happened on 11 Nov too), with no reason given.

@@ -87,6 +87,10 @@ func main() {
 
 	log.Event("SUPERVISOR_START", "pid", os.Getpid(), "sd", cfg.SDRoot, "app", cfg.AppPath)
 	log.Event("POWER", "at", "start", "state", powerState())
+	if cfg.Systemctl == "/usr/bin/systemctl" { // 0.9.38: when does the boot counter get reset?
+		out, _ := exec.Command(cfg.Systemctl, "show", "-p", "Unit,TimersMonotonic,NextElapseUSecMonotonic,LastTriggerUSecMonotonic", strings.TrimSuffix(cfg.BootGoodUnit, ".service")+".timer").Output()
+		log.Event("BOOT_GOOD_TIMER", "unit", cfg.BootGoodUnit, "show", strings.ReplaceAll(strings.TrimSpace(string(out)), "\n", " | "))
+	}
 	if cfgErr != nil {
 		log.Event("CONFIG_ERROR", "err", cfgErr)
 		s.restoreAndExit("config_error")
@@ -428,15 +432,25 @@ func (s *sup) restoreAndExit(why string) {
 	}
 }
 
-// exitByRestart (0.9.37): Exit to Stock by restarting the MPC, with a
+// exitByRestart (0.9.37, 0.9.38): Exit to Stock by restarting the MPC, with a
 // one-time flag (FMSTEP/state/stay_stock_once) that makes the launcher leave
 // the next boot to the stock software. Handing back in place ("restore") is
 // faster, but sometimes the stock program powers the MPC off ~6 s after it
 // starts ("*** delay for 2 s", then poweroff.target): the black screen.
+//
+// 0.9.38: the MPC's bootloader counts boots and only forgets them when the
+// stock oneshot az07-reset-bootcount runs (a timer, some minutes after boot).
+// Two quick restarts in a row (0.9.37 test, 62 s and 129 s after boot) left
+// the count high and the third boot went into UPDATE MODE. So first run that
+// oneshot and check it succeeded; if it cannot, do not restart.
 // Returns only if the restart could not be asked for.
 func (s *sup) exitByRestart() {
 	if !s.sdPresent() || len(s.cfg.RebootCmd) == 0 {
 		s.log.Event("EXIT_BY_RESTART_SKIPPED", "sd", s.sdPresent())
+		return
+	}
+	if ok, why := s.markBootGood(); !ok {
+		s.log.Event("EXIT_BY_RESTART_SKIPPED", "why", why)
 		return
 	}
 	flag := filepath.Join(s.cfg.SDRoot, "FMSTEP", "state", "stay_stock_once")
@@ -456,6 +470,15 @@ func (s *sup) exitByRestart() {
 	syscall.Sync()
 	out, err := exec.Command(s.cfg.RebootCmd[0], s.cfg.RebootCmd[1:]...).CombinedOutput()
 	if err != nil {
+		// 0.9.37 bug: "systemctl reboot" is killed as the restart stops this
+		// unit ("signal: terminated"), and the flag was removed: the next boot
+		// started FM-STEP again. If the system is stopping, it worked.
+		if s.shuttingDown() {
+			s.log.Event("EXIT_BY_RESTART_UNDERWAY", "err", err)
+			syscall.Sync()
+			time.Sleep(60 * time.Second)
+			return
+		}
 		os.Remove(flag)
 		s.log.Event("EXIT_BY_RESTART_FAILED", "err", err, "out", string(out))
 		return
@@ -469,6 +492,51 @@ func (s *sup) exitByRestart() {
 	time.Sleep(wait)
 	os.Remove(flag)
 	s.log.Event("EXIT_BY_RESTART_TIMEOUT")
+}
+
+// markBootGood (0.9.38) runs the stock "boot is good" oneshot so the
+// bootloader's boot counter is reset before a restart.
+func (s *sup) markBootGood() (bool, string) {
+	u := s.cfg.BootGoodUnit
+	if u == "" {
+		return false, "no boot_good_unit"
+	}
+	show := func() map[string]string {
+		out, _ := exec.Command(s.cfg.Systemctl, "show", "-p", "LoadState,Result,ExecMainStatus,ExecMainExitTimestampMonotonic", u).Output()
+		m := map[string]string{}
+		for _, l := range strings.Split(string(out), "\n") {
+			if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok {
+				m[k] = v
+			}
+		}
+		return m
+	}
+	before := show()
+	if before["LoadState"] != "loaded" {
+		// the timer names its service; try that
+		out, _ := exec.Command(s.cfg.Systemctl, "show", "-p", "Unit", "--value", strings.TrimSuffix(u, ".service")+".timer").Output()
+		if alt := strings.TrimSpace(string(out)); alt != "" && alt != u && !strings.Contains(alt, "\n") && strings.HasSuffix(alt, ".service") {
+			u = alt
+			before = show()
+		}
+	}
+	if before["LoadState"] != "loaded" {
+		return false, u + " " + before["LoadState"]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, s.cfg.Systemctl, "start", u).CombinedOutput(); err != nil {
+		return false, fmt.Sprintf("start %s: %v %s", u, err, strings.TrimSpace(string(out)))
+	}
+	after := show()
+	ok := after["Result"] == "success" && after["ExecMainStatus"] == "0" &&
+		after["ExecMainExitTimestampMonotonic"] != "" && after["ExecMainExitTimestampMonotonic"] != "0"
+	s.log.Event("BOOT_MARKED_GOOD", "ok", ok, "unit", u, "ran_before", before["ExecMainExitTimestampMonotonic"] != "0",
+		"result", after["Result"], "status", after["ExecMainStatus"])
+	if !ok {
+		return false, "oneshot did not succeed"
+	}
+	return true, ""
 }
 
 // powerState (0.9.37): battery and supply, one line, for the black-screen hunt.

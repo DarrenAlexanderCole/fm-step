@@ -463,6 +463,8 @@ def t_exit_restart(e):
         e.launch(); e.wait_done()
         lg = e.log()
         check("EXIT_BY_RESTART" in lg, "no EXIT_BY_RESTART")
+        check('BOOT_MARKED_GOOD ok="true"' in lg and os.path.exists(os.path.join(e.mock, "bootcount_reset")),
+              "boot counter not reset before the restart (0.9.37 went into UPDATE MODE)")
         check(os.path.exists(os.path.join(e.mock, "rebooted")), "restart not asked for")
         check(e.stat("consecutive_failures") == "0", "failures not reset")
         # the stand-in restart never comes: the supervisor hands back in place
@@ -480,6 +482,22 @@ def t_exit_restart(e):
         check(e.supervisor_started(), "FM-STEP did not come back on the next boot")
         e.wait_done()
     finally:
+        e.package()
+
+@test("Exit to Stock: no boot-good oneshot -> no restart, hand back (0.9.38)")
+def t_exit_restart_guard(e):
+    open(os.path.join(e.fm, "fmstep.conf"), "a").write("exit_mode = restart\n")
+    open(os.path.join(e.mock, "no_bootcount_unit"), "w").close()
+    try:
+        e.stub("ok", "3s")
+        e.launch(); e.wait_done()
+        lg = e.log()
+        check("EXIT_BY_RESTART_SKIPPED" in lg, "restart not skipped")
+        check(not os.path.exists(os.path.join(e.mock, "rebooted")), "restarted without resetting the boot counter")
+        check("STOCK_RESTORED" in lg and e.stock_ok(), "not handed back")
+        check(e.stat("stay_stock_once") is None, "flag left behind")
+    finally:
+        os.remove(os.path.join(e.mock, "no_bootcount_unit"))
         e.package()
 
 @test("invalid config -> stock")

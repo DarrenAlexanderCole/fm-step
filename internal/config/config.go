@@ -11,15 +11,16 @@ import (
 )
 
 type Config struct {
-	SDRoot    string // e.g. "/media/MPC SAMPLE"
-	RunDir    string // e.g. /run/fmstep
-	AppPath   string // application binary (copied to RAM by the launcher)
-	AppArgs   []string
-	StockUnit string
-	StockExe  string
-	Systemctl string
-	RebootCmd []string
-	ExitMode  string // 0.9.37: "restart" (Exit to Stock restarts the MPC into stock) or "restore" (hands back in place)
+	SDRoot       string // e.g. "/media/MPC SAMPLE"
+	RunDir       string // e.g. /run/fmstep
+	AppPath      string // application binary (copied to RAM by the launcher)
+	AppArgs      []string
+	StockUnit    string
+	StockExe     string
+	Systemctl    string
+	RebootCmd    []string
+	BootGoodUnit string // 0.9.38: the stock oneshot that tells the bootloader this boot is good
+	ExitMode     string // 0.9.37: "restart" (Exit to Stock restarts the MPC into stock) or "restore" (hands back in place)
 
 	ReadyTimeout           time.Duration // app must send 'R' within this time
 	HeartbeatTimeout       time.Duration // max gap between heartbeats once ready
@@ -40,12 +41,13 @@ type Config struct {
 
 func Defaults() Config {
 	return Config{
-		RunDir:    "/run/fmstep",
-		StockUnit: "ac50.service",
-		StockExe:  "/usr/bin/MPC Sample",
-		Systemctl: "/usr/bin/systemctl",
-		RebootCmd: []string{"/usr/bin/systemctl", "reboot"},
-		ExitMode:  "restore",
+		RunDir:       "/run/fmstep",
+		StockUnit:    "ac50.service",
+		StockExe:     "/usr/bin/MPC Sample",
+		Systemctl:    "/usr/bin/systemctl",
+		RebootCmd:    []string{"/usr/bin/systemctl", "reboot"},
+		ExitMode:     "restore",
+		BootGoodUnit: "az07-reset-bootcount.service",
 
 		ReadyTimeout:           20 * time.Second,
 		HeartbeatTimeout:       3 * time.Second,
@@ -133,6 +135,8 @@ func (c *Config) set(k, v string) error {
 		c.Systemctl = v
 	case "reboot_cmd":
 		c.RebootCmd = strings.Fields(v)
+	case "boot_good_unit":
+		c.BootGoodUnit = v
 	case "exit_mode":
 		if v != "restart" && v != "restore" {
 			return fmt.Errorf("exit_mode must be restart or restore, not %q", v)

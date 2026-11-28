@@ -43,7 +43,13 @@ if cmd == "is-active":
     if not quiet: print("active" if a else "inactive")
     sys.exit(0 if a else 3)
 if cmd == "show":
-    u = args[-1]; print(st.get(u, 0) if active(st, u) else 0); sys.exit(0)
+    u = args[-1]
+    if u == "az07-reset-bootcount.service":  # 0.9.38: the "boot is good" oneshot
+        if os.path.exists(os.path.join(S, "no_bootcount_unit")):
+            print("LoadState=not-found\nResult=success\nExecMainStatus=0"); sys.exit(0)
+        ran = os.path.exists(os.path.join(S, "bootcount_reset"))
+        print("LoadState=loaded\nResult=success\nExecMainStatus=0\nExecMainExitTimestampMonotonic=%d" % (5 if ran else 0)); sys.exit(0)
+    print(st.get(u, 0) if active(st, u) else 0); sys.exit(0)
 if cmd == "reset-failed":
     sys.exit(0)
 if cmd == "stop":
@@ -59,6 +65,8 @@ if cmd == "stop":
     save(st); sys.exit(0)
 if cmd == "start":
     u = args[1]
+    if u == "az07-reset-bootcount.service":
+        open(os.path.join(S, "bootcount_reset"), "a").write("x\n"); sys.exit(0)
     if active(st, u): sys.exit(0)
     if u == "ac50.service":
         fp = os.path.join(S, "fail_start")
