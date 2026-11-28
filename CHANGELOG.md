@@ -2,6 +2,10 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.39 — 28 Nov (restart exit: back to the question)
+- 0.9.38 test: Exit to Stock restarted cleanly (BOOT_MARKED_GOOD, no update mode). But at the "Start FM-STEP?" question after the restart, Start FM-STEP went to stock: the one-time stay-stock flag overrode the answer. The question already gives the choice, so the flag is gone (an old one is cleared at the next start, OLD_STAY_STOCK_FLAG_CLEARED).
+- Found in the test: with the MPC connected to a computer by USB-C at power-on, the stock software does not ask "Start FM-STEP?" at all. Noted in FMSTEP/README.txt.
+
 ## 0.9.38 — 28 Nov (restart exit: no more UPDATE MODE)
 - 0.9.37 test: the first Exit to Stock restarted, but FM-STEP came back up; the second restart landed in UPDATE MODE. Two bugs: (1) "systemctl reboot" gets killed while the restart stops the supervisor ("signal: terminated"), and the supervisor took that as a failure and removed the stay-stock flag; (2) the MPC's bootloader counts boots and only clears the count when the stock oneshot az07-reset-bootcount runs, minutes after boot. Restarting 62 s and then 129 s after boot left the count high, and the third boot went into update mode.
 - Now: before restarting, the supervisor runs that oneshot itself and checks it succeeded (BOOT_MARKED_GOOD). If it cannot, there is no restart and it hands back in place. A killed reboot command while the system is stopping counts as success (EXIT_BY_RESTART_UNDERWAY), so the flag stays.

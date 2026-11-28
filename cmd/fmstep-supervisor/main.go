@@ -432,9 +432,9 @@ func (s *sup) restoreAndExit(why string) {
 	}
 }
 
-// exitByRestart (0.9.37, 0.9.38): Exit to Stock by restarting the MPC, with a
-// one-time flag (FMSTEP/state/stay_stock_once) that makes the launcher leave
-// the next boot to the stock software. Handing back in place ("restore") is
+// exitByRestart (0.9.37-0.9.39): Exit to Stock by restarting the MPC. At boot
+// the stock "Start FM-STEP?" question lets you pick (0.9.39: no more
+// stay-stock flag, which overrode a "Start FM-STEP" answer). Handing back in place ("restore") is
 // faster, but sometimes the stock program powers the MPC off ~6 s after it
 // starts ("*** delay for 2 s", then poweroff.target): the black screen.
 //
@@ -453,11 +453,6 @@ func (s *sup) exitByRestart() {
 		s.log.Event("EXIT_BY_RESTART_SKIPPED", "why", why)
 		return
 	}
-	flag := filepath.Join(s.cfg.SDRoot, "FMSTEP", "state", "stay_stock_once")
-	if err := os.WriteFile(flag, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0644); err != nil {
-		s.log.Event("EXIT_BY_RESTART_SKIPPED", "err", err)
-		return
-	}
 	s.st.SetLastResult("exit_to_stock")
 	s.log.Event("EXIT_BY_RESTART", "power", powerState())
 	if scr, err := panel.OpenScreen("/dev/dri/card0"); err == nil {
@@ -470,16 +465,14 @@ func (s *sup) exitByRestart() {
 	syscall.Sync()
 	out, err := exec.Command(s.cfg.RebootCmd[0], s.cfg.RebootCmd[1:]...).CombinedOutput()
 	if err != nil {
-		// 0.9.37 bug: "systemctl reboot" is killed as the restart stops this
-		// unit ("signal: terminated"), and the flag was removed: the next boot
-		// started FM-STEP again. If the system is stopping, it worked.
+		// "systemctl reboot" is killed as the restart stops this unit
+		// ("signal: terminated"). If the system is stopping, it worked.
 		if s.shuttingDown() {
 			s.log.Event("EXIT_BY_RESTART_UNDERWAY", "err", err)
 			syscall.Sync()
 			time.Sleep(60 * time.Second)
 			return
 		}
-		os.Remove(flag)
 		s.log.Event("EXIT_BY_RESTART_FAILED", "err", err, "out", string(out))
 		return
 	}
@@ -490,7 +483,6 @@ func (s *sup) exitByRestart() {
 		wait = time.Second // tests: the reboot is a stand-in
 	}
 	time.Sleep(wait)
-	os.Remove(flag)
 	s.log.Event("EXIT_BY_RESTART_TIMEOUT")
 }
 

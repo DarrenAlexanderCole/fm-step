@@ -469,17 +469,15 @@ def t_exit_restart(e):
         check(e.stat("consecutive_failures") == "0", "failures not reset")
         # the stand-in restart never comes: the supervisor hands back in place
         check("EXIT_BY_RESTART_TIMEOUT" in lg and e.stock_ok(), "no fallback to restore")
-        # the boot after a real restart: the launcher leaves it to stock, once
+        # the boot after a restart: "Start FM-STEP" at the stock question starts
+        # it, even if an old 0.9.37/0.9.38 stay-stock flag is on the card
+        check(e.stat("stay_stock_once") is None, "0.9.39 writes no stay-stock flag")
         e.boot()
         open(os.path.join(e.fm, "state", "stay_stock_once"), "w").write("x\n")
         e.launch()
-        check("STAY_STOCK reason=EXIT_BY_RESTART" in e.log("launcher.log"), "launcher did not stay stock")
-        check(not e.supervisor_started(), "supervisor started anyway")
+        check("OLD_STAY_STOCK_FLAG_CLEARED" in e.log("launcher.log"), "old flag not cleared")
+        check(e.supervisor_started(), "Start FM-STEP after a restart went to stock")
         check(e.stat("stay_stock_once") is None, "flag left behind")
-        check(e.stat("launch_pending") is None, "counted as a launch")
-        e.boot()
-        e.launch()
-        check(e.supervisor_started(), "FM-STEP did not come back on the next boot")
         e.wait_done()
     finally:
         e.package()
@@ -495,7 +493,6 @@ def t_exit_restart_guard(e):
         check("EXIT_BY_RESTART_SKIPPED" in lg, "restart not skipped")
         check(not os.path.exists(os.path.join(e.mock, "rebooted")), "restarted without resetting the boot counter")
         check("STOCK_RESTORED" in lg and e.stock_ok(), "not handed back")
-        check(e.stat("stay_stock_once") is None, "flag left behind")
     finally:
         os.remove(os.path.join(e.mock, "no_bootcount_unit"))
         e.package()

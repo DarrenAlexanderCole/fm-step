@@ -14,11 +14,18 @@ INSTALL
 START
   Power on with the card inserted. The MPC asks "Start FM-STEP?".
   Choose Stock (or do nothing) to use the normal MPC software.
+  If the MPC is connected to a computer by USB-C when it powers on, it
+  does not ask (and FM-STEP does not start): unplug the computer first.
 
-EXIT TO STOCK (no power cycle)
-  Press SHIFT + STOP, then STOP. FM-STEP stops playback, saves, and the
-  normal MPC software comes back in about 10 seconds. If FM-STEP crashes or freezes, the normal
-  software is started automatically.
+EXIT TO STOCK
+  Press SHIFT + STOP, then STOP. FM-STEP stops playback, saves, and
+  restarts the MPC (about 20 seconds). The "Start FM-STEP?" question
+  comes back: Stock for the normal software, Start FM-STEP to return.
+  For a faster hand-back without a restart (about 6 seconds, but the
+  stock software sometimes switches the MPC off afterwards), set
+  exit_mode = restore in FMSTEP/fmstep.conf.
+  If FM-STEP crashes or freezes, the normal software is started
+  automatically.
 
 IF THE STOCK SOFTWARE CANNOT BE RESTARTED
   A red screen appears: press any PAD to reboot now, or push the DATA
