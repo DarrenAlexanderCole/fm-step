@@ -42,6 +42,20 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SAMPLE SELECT | **Sounds** (banks A–D) | load · hold SAMPLE RECORD + pad = save · PAD BANK = next bank |
 | SHIFT + SAMPLE SELECT | **Projects** (16 slots) | load · hold SAMPLE RECORD + pad = save · ERASE + pad = new project with these sounds |
 
+## SEQ: STEPS | GRID | SONG (0.9.49)
+
+The screen buttons pick the face: left **STEPS**, middle **GRID**, right **SONG** (coming later). SHIFT + PAD BANK holds the bar (no following).
+
+| GRID | Synth track (piano roll) | Sample track (drum grid) |
+|---|---|---|
+| Rows | pitch, the KEY's notes shaded | pads (names), 1-8 or 9-16 |
+| DATA · SHIFT + DATA | row up / down · an octave | row · pads 1-8 / 9-16 |
+| Pads | the 16 steps of the bar (PAD BANK: next bar): put the row's note there; a tap on it takes it off | the same, for the row's pad |
+| K1 · K2 · K3 | NOTE · VELOCITY · LENGTH of the picked note | VELOCITY · TIMING · LENGTH |
+| ERASE + pad | clear the step | clear the step |
+
+A step holds up to 7 notes (a chord, or several pads); they share its length and timing.
+
 ## EQ page
 
 K1 LOW, K2 MID, K3 HIGH: centre is flat, right boosts to +18 dB, left cuts to a full kill (−36 dB). SHIFT + K1 / K2 / K3 move each band's frequency: low shelf 40–400 Hz, mid 200 Hz–5 kHz, high shelf 2–16 kHz. The low band also acts on the track's sub oscillator.

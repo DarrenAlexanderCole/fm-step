@@ -921,11 +921,8 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 	p := a.pat()
 	t := a.proj.Track
 	col := tcol(t)
-	c.Text(10, 32, fmt.Sprintf("STEPS  %s  ·  %d", patName(a.sq.viewPat), p.Len), gfx.Label, uDim, gfx.Left|gfx.Mid)
-	if a.sq.noFollow {
-		c.Text(310, 32, "HOLD BAR", gfx.Label, uOrange, gfx.Right|gfx.Mid)
-	} else {
-		c.Text(310, 32, "FOLLOW", gfx.Label, uLime, gfx.Right|gfx.Mid)
+	if a.sq.noFollow { // 0.9.49: the tabs sit on this line now
+		c.Text(310, 44, "HOLD BAR", gfx.Small, uOrange, gfx.Right|gfx.Mid)
 	}
 	const x0, y0, dx, dy = 31.0, 50.0, 17.6, 20.0
 	bars := bars(p.Len)
@@ -962,6 +959,9 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 				r *= 0.8
 			}
 			c.Circle(x, y, r, col, 0.45+0.55*st.Vel)
+			for k := range st.Ext { // 0.9.49: more notes on the step (a chord, more pads)
+				c.Circle(x-2.5*float64(len(st.Ext)-1)+5*float64(k), y-7.5, 1.1, col, 0.9)
+			}
 		} else if cc%4 == 0 {
 			c.Circle(x, y, 1.6, 0x5A5A52, 1)
 		} else {
@@ -990,7 +990,10 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 		st := &p.S[t][s]
 		c.RoundRect(8, cy, 304, 44, 10, uPanel, 1)
 		c.Dots(16, cy+7, fmt.Sprintf("%d", s+1), dotGlyph, 2.2, uText, 0x2A2A25)
-		c.Text(56, cy+15, noteName(st.Note), gfx.Big, uText, gfx.Left|gfx.Mid)
+		nw := c.Text(56, cy+15, noteName(st.Note), gfx.Big, uText, gfx.Left|gfx.Mid)
+		if len(st.Ext) > 0 {
+			c.Text(60+nw, cy+16, fmt.Sprintf("+%d", len(st.Ext)), gfx.Label, col, gfx.Left|gfx.Mid)
+		}
 		c.Text(56, cy+32, fmt.Sprintf("STEP %d · BAR %d", s+1, s/16+1), gfx.Small, uDim, gfx.Left|gfx.Mid)
 		bar := func(y float64, lab string, v float64, txt string) {
 			c.Text(132, y, lab, gfx.Label, uFaint, gfx.Left|gfx.Mid)
@@ -1104,7 +1107,7 @@ func (a *app) drawV2Page() bool {
 	}
 	switch a.mode {
 	case modeStep:
-		a.drawStepsV2(c)
+		a.drawSeqFaces(c) // 0.9.49: STEPS | GRID | SONG
 	case modePlay:
 		if a.ui.scope == 1 {
 			a.drawScopeV2(c)

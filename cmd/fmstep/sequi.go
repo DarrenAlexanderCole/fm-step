@@ -42,6 +42,7 @@ type seqUI struct {
 	pressWasOn bool
 	heldEdited bool
 	stepPage   int
+	face       int  // 0.9.49: SEQ shows STEPS, GRID or SONG (grid.go)
 	viewPat    int  // pattern the step/tracks views show: the playing one while following, else the selected one
 	noFollow   bool // step view pads stay on a page you picked (PAD BANK) instead of following the playhead
 	knobAcc    [3]float64
@@ -339,6 +340,10 @@ func (a *app) paintSeqPads() {
 	}
 	switch a.mode {
 	case modeStep:
+		if a.sq.face == faceGrid { // 0.9.49
+			a.paintGridPads()
+			return
+		}
 		p := a.pat()
 		tails := noteTails(p, t)
 		for i := 0; i < 16; i++ {
@@ -418,7 +423,16 @@ func (a *app) paintSeqPads() {
 func (a *app) onSeqPad(idx int, vel byte, on bool) {
 	switch a.mode {
 	case modeStep:
-		a.onStepPad(idx, vel, on)
+		switch a.sq.face {
+		case faceGrid:
+			a.gridPad(idx, vel, on)
+		case faceSong:
+			if on {
+				a.say("SONG IS COMING LATER  ·  LEFT: STEPS  ·  MIDDLE: GRID")
+			}
+		default:
+			a.onStepPad(idx, vel, on)
+		}
 	case modeTracks:
 		if !on {
 			return
@@ -485,7 +499,7 @@ func (a *app) onStepPad(idx int, vel byte, on bool) {
 		a.sq.held, a.sq.pressWasOn, a.sq.heldEdited = s+1, st.On, false
 		a.sq.knobAcc = [3]float64{}
 		if !st.On {
-			st.On = true
+			st.On, st.Ext = true, nil // 0.9.49: a step put back on starts with one note
 			if len(st.Locks) == 0 {
 				st.Note = a.proj.Tracks[t].Note
 			}
@@ -943,6 +957,12 @@ func (a *app) seqData(d2 byte) bool {
 		dir = 1
 	} else if d2 == 127 {
 		dir = -1
+	}
+	if a.sq.face == faceGrid { // 0.9.49: DATA moves the row
+		if dir != 0 {
+			a.gridData(dir)
+		}
+		return true
 	}
 	p := a.pat()
 	if a.sq.held > 0 {
@@ -1699,14 +1719,8 @@ func (a *app) flipFace() {
 		}
 	case modeTracks:
 		a.ui.mixer = !a.ui.mixer
-	case modeStep:
-		a.sq.noFollow = !a.sq.noFollow
-		if a.sq.noFollow {
-			a.say("HOLDING THIS BAR  ·  MIDDLE BUTTON: FOLLOW")
-		} else {
-			a.say("FOLLOWING THE PLAYHEAD")
-			a.followPage()
-		}
+	case modeStep: // 0.9.49: the middle button is GRID (SHIFT + PAD BANK holds the bar)
+		a.setFace(faceGrid)
 	default:
 		a.setMode(modePlay)
 	}

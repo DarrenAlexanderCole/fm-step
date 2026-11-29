@@ -448,6 +448,7 @@ type app struct {
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	in          inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
 	nr          nrState     // 0.9.48 NOTE REPEAT (noterepeat.go)
+	grid        gridState   // 0.9.49 GRID (grid.go)
 	pcopy       padCopy     // 0.9.48 SHIFT + ERASE: copy a pad (padcopy.go)
 	usbHold     float64     // 0.9.30 USB meter peak hold (GLOBAL page)
 	usbHoldAt   time.Time
@@ -962,6 +963,10 @@ func (a *app) onKnob(k, value int) {
 		a.smpKnob(k, delta)
 		return
 	}
+	if a.mode == modeStep && a.sq.face == faceGrid { // 0.9.49
+		a.gridKnob(k, delta)
+		return
+	}
 	if a.mode == modeStep && a.sq.held > 0 {
 		a.stepKnob(k, delta, prev)
 		return
@@ -1315,6 +1320,10 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 }
 
 func (a *app) turnPage(d int) {
+	if a.mode == modeStep { // 0.9.49: left STEPS, right SONG (middle: GRID)
+		a.setFace(map[bool]int{true: faceSteps, false: faceSong}[d < 0])
+		return
+	}
 	if a.mode == modePatterns { // 0.9.48: the screen buttons change the bank
 		a.patBankStep(d)
 		return

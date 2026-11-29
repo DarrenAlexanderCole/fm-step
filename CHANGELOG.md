@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.49 — 29 Nov (GRID: piano roll and drum grid)
+- SEQ has three faces on the screen buttons: **STEPS | GRID | SONG** (left / middle / right). SONG is a placeholder for now (the arranger comes later). Holding the bar moved off the middle button: SHIFT + PAD BANK, as before.
+- **GRID** on a synth track: a piano roll. Pitch up the side (the KEY's notes shaded), two bars across, each note as long as it plays and as bright as its velocity, the pattern in a strip below with the window boxed. On a sample track: a **drum grid**, one row per pad with its name; a hit's height is its velocity and late / early hits sit off the line.
+- Pads are the 16 steps of the bar (PAD BANK: next bar). DATA moves the row (pitch, or pad); SHIFT + DATA an octave, or pads 1-8 / 9-16. A pad puts the row's note on its step; a tap on one that's there takes it off. K1 K2 K3 change the picked note: NOTE / VELOCITY / LENGTH on a synth, VELOCITY / TIMING / LENGTH on a sample track.
+- **A step holds up to 7 notes** (it was one): chords on synth tracks, several pads at once on a sample track. The notes of a step share its length and timing; each has its own velocity. STEPS shows the extra notes as small dots over the step, and the held step's card says +N.
+- Recording: playing a second note (or pad) onto a step that already has one now adds it, instead of replacing what was there. Live-recorded drums layer.
+- Projects from 0.9.48 load as they were; older versions read the first note of each step.
+- Engine with no extra notes: identical to 0.9.48.
+
 ## 0.9.48 — 29 Nov (pattern banks, note repeat, ONESHOT LOOP, SAMPLE IN up to 5 min)
 - 0.9.47 test: clean (render max 2.6 ms of 5, no xruns).
 - SAMPLE IN, coming back after recording from USB-C: it opened with a loud stutter. The input ring still held the last visit's sound and the monitor was still up, so it played that straight away. Now the engine drops what is left, waits 0.3 s for the device to settle, and **MONITOR starts off** on every visit and every input change. **PUSH turns it on** (it fades in over ~0.25 s); K2 sets how much.

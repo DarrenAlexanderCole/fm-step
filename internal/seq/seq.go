@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -62,6 +63,100 @@ type Step struct {
 	Gate  float64 // in steps
 	Micro float64 // in steps, -0.45..0.45
 	Locks []Lock
+	Ext   []Note // 0.9.49: more notes on the step (a chord, or more pads on a sample track); same gate and timing
+}
+
+// Note is one extra note of a step (0.9.49)
+type Note struct {
+	N int     `json:"n"`
+	V float64 `json:"v"`
+}
+
+// MaxExt: extra notes a step can hold (7 in all)
+const MaxExt = 6
+
+// Notes: every note the step plays (none when it is off)
+func (s *Step) Notes() []Note {
+	if !s.On {
+		return nil
+	}
+	return append([]Note{{s.Note, s.Vel}}, s.Ext...)
+}
+
+// HasNote: index of note n among Notes() (-1: not there)
+func (s *Step) HasNote(n int) int {
+	for i, x := range s.Notes() {
+		if x.N == n {
+			return i
+		}
+	}
+	return -1
+}
+
+// AddNote puts note n on the step (velocity v): the first one turns the step
+// on, more become extra notes. False when the step is full.
+func (s *Step) AddNote(n int, v float64) bool {
+	if i := s.HasNote(n); i >= 0 {
+		s.SetNoteVel(n, v)
+		return true
+	}
+	if !s.On {
+		s.On, s.Note, s.Vel, s.Ext = true, n, v, nil
+		if s.Gate <= 0 {
+			s.Gate = 0.5
+		}
+		return true
+	}
+	if len(s.Ext) >= MaxExt {
+		return false
+	}
+	s.Ext = append(s.Ext, Note{n, v})
+	return true
+}
+
+// RemoveNote takes note n off; the step turns off with its last note.
+func (s *Step) RemoveNote(n int) {
+	switch i := s.HasNote(n); {
+	case i < 0:
+	case i == 0 && len(s.Ext) == 0:
+		s.On = false
+	case i == 0:
+		s.Note, s.Vel, s.Ext = s.Ext[0].N, s.Ext[0].V, append([]Note(nil), s.Ext[1:]...)
+	default:
+		s.Ext = append(append([]Note(nil), s.Ext[:i-1]...), s.Ext[i:]...)
+	}
+}
+
+func (s *Step) SetNoteVel(n int, v float64) {
+	switch i := s.HasNote(n); {
+	case i == 0:
+		s.Vel = v
+	case i > 0:
+		s.Ext[i-1].V = v
+	}
+}
+
+// MoveNote: note n becomes m (false: m is already on the step)
+func (s *Step) MoveNote(n, m int) bool {
+	if s.HasNote(m) >= 0 {
+		return false
+	}
+	switch i := s.HasNote(n); {
+	case i == 0:
+		s.Note = m
+	case i > 0:
+		s.Ext[i-1].N = m
+	}
+	return true
+}
+
+func (s *Step) NoteVel(n int) float64 {
+	for _, x := range s.Notes() {
+		if x.N == n {
+			return x.V
+		}
+	}
+	return 0
 }
 
 func NewStep(note int) Step { return Step{Note: note, Vel: 0.8, Gate: 0.5} }
@@ -151,6 +246,7 @@ type stepJSON struct {
 	Gate  float64 `json:"g"`
 	Micro float64 `json:"m,omitempty"`
 	Locks []Lock  `json:"l,omitempty"`
+	Ext   []Note  `json:"x,omitempty"` // 0.9.49
 }
 
 type patJSON struct {
@@ -182,7 +278,7 @@ func (p *Project) MarshalJSON() ([]byte, error) {
 				if st.Empty() {
 					continue
 				}
-				pj.Steps = append(pj.Steps, stepJSON{t, s, st.On, st.Note, round3(st.Vel), round3(st.Gate), round3(st.Micro), st.Locks})
+				pj.Steps = append(pj.Steps, stepJSON{t, s, st.On, st.Note, round3(st.Vel), round3(st.Gate), round3(st.Micro), st.Locks, st.Ext})
 			}
 		}
 		j.Patterns = append(j.Patterns, pj)
@@ -232,6 +328,11 @@ func (p *Project) UnmarshalJSON(b []byte) error {
 				continue
 			}
 			st := Step{On: s.On, Note: clampInt(s.Note, 0, 127), Vel: clamp(s.Vel, 0, 1), Gate: clamp(s.Gate, 0.05, 16), Micro: clamp(s.Micro, -0.45, 0.45)}
+			for _, x := range s.Ext {
+				if len(st.Ext) < MaxExt && st.HasNote(clampInt(x.N, 0, 127)) < 0 {
+					st.Ext = append(st.Ext, Note{clampInt(x.N, 0, 127), clamp(x.V, 0, 1)})
+				}
+			}
 			for _, l := range s.Locks {
 				if len(st.Locks) < MaxLocks && !IsGlobal(l.Key) {
 					if _, ok := sound.Defaults[l.Key]; ok {
@@ -368,9 +469,19 @@ func StepCmd(pat, t, s int, st Step) string {
 	return fmt.Sprintf("S %d %d %d %d %d %s %s %s", pat, t, s, on, st.Note, f(st.Vel), f(st.Gate), f(st.Micro))
 }
 
+// ExtCmd (0.9.49): the step's extra notes, SX pat t s <note*1000+vel*999>...
+// (none: cleared)
+func ExtCmd(pat, t, s int, st Step) string {
+	out := fmt.Sprintf("SX %d %d %d", pat, t, s)
+	for _, x := range st.Ext {
+		out += fmt.Sprintf(" %d", x.N*1000+int(math.Round(clamp(x.V, 0, 1)*999)))
+	}
+	return out
+}
+
 // StepCmds rewrites one step in the engine (step data, then its locks).
 func StepCmds(pat, t, s int, st Step) []string {
-	out := []string{StepCmd(pat, t, s, st), fmt.Sprintf("LX %d %d %d", pat, t, s)}
+	out := []string{StepCmd(pat, t, s, st), ExtCmd(pat, t, s, st), fmt.Sprintf("LX %d %d %d", pat, t, s)}
 	for _, l := range st.Locks {
 		out = append(out, fmt.Sprintf("L %d %d %d %s %s", pat, t, s, l.Key, f(l.V)))
 	}
@@ -403,6 +514,9 @@ func (p *Project) PatternCmds(i int) []string {
 				continue
 			}
 			out = append(out, StepCmd(i, t, s, st))
+			if len(st.Ext) > 0 {
+				out = append(out, ExtCmd(i, t, s, st))
+			}
 			for _, l := range st.Locks {
 				out = append(out, fmt.Sprintf("L %d %d %d %s %s", i, t, s, l.Key, f(l.V)))
 			}
@@ -418,6 +532,9 @@ func (p *Project) CopyPattern(src, dst int) {
 		for s := range p.Pat[dst].S[t] {
 			if l := p.Pat[dst].S[t][s].Locks; l != nil {
 				p.Pat[dst].S[t][s].Locks = append([]Lock(nil), l...)
+			}
+			if x := p.Pat[dst].S[t][s].Ext; x != nil {
+				p.Pat[dst].S[t][s].Ext = append([]Note(nil), x...)
 			}
 		}
 	}
@@ -481,11 +598,25 @@ func (p *Project) ApplyReply(line string) (pat, t, s int, ok bool) {
 			return
 		}
 		st := &p.Pat[pat].S[t][s]
+		n := clampInt(int(num(4)), 0, 127)
+		if st.On && st.Note == n { // the same note again (the engine keeps the rest)
+			st.Vel = clamp(num(5), 0, 1)
+			ok = true
+			return
+		}
 		st.On = true
-		st.Note = clampInt(int(num(4)), 0, 127)
+		st.Note = n
 		st.Vel = clamp(num(5), 0, 1)
 		st.Gate = 0.5
 		st.Micro = clamp(num(6), -0.45, 0.45)
+		st.Ext = nil
+		ok = true
+	case "RECX": // 0.9.49: one more note recorded onto a step that has one
+		if !ints(6) {
+			return
+		}
+		st := &p.Pat[pat].S[t][s]
+		st.AddNote(clampInt(int(num(4)), 0, 127), clamp(num(5), 0, 1))
 		ok = true
 	case "RECG":
 		if !ints(5) {

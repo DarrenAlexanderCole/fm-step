@@ -169,6 +169,7 @@ enum Op {
   OP_LEN, OP_CLR, OP_PAT, OP_CHAIN, OP_PLAY, OP_STOP, OP_MUTE,
   OP_REC_ON, OP_REC_OFF, OP_REC_LOCK, OP_KILL,
   OP_NR_ON, OP_NR_OFF, OP_NR_STOP,  // 0.9.48 NOTE REPEAT
+  OP_STEP_EXT,                      // 0.9.49 SX
 };
 struct Cmd { int op; int i[10]; float f[4]; };
 
@@ -479,6 +480,7 @@ struct Track {
   bool lock_on[T_COUNT];
   float buf[kBlock];
   long skip_k = -1;  // absolute step whose note was already played live while recording
+  int skip_note = -1;  // 0.9.49: that note only (the step's other notes still play)
   float comp_env = 0, comp_g = 1;  // 0.9.41 GAIN + COMP
 };
 static Track g_trk[kTracks];
@@ -606,8 +608,10 @@ static void AllOff() {
 
 // ------------------------------------------------------------------ sequencer
 
+static const int kExt = 6;  // 0.9.49: more notes on a step (chords, more pads on a sample track)
 struct Step {
   bool on = false;
+  uint8_t xc = 0, xn[kExt] = {}, xv[kExt] = {};  // extra notes: count, note, velocity (0..255)
   int note = 60;
   float vel = 0.8f, gate = 0.5f, micro = 0;  // gate in steps, micro in steps (-0.45..0.45)
   int lp[kLocks] = {-1, -1, -1, -1};
@@ -663,26 +667,43 @@ static void ClearLocks(int t) { memset(g_trk[t].lock_on, 0, sizeof(g_trk[t].lock
 
 static bool g_trace = false;  // offline: print every trigger (timing tests)
 
+static void FireNote(const Ev& e, int note, float vel) {
+  const Step& st = g_pat[e.pat].s[e.track][e.step];
+  int v = NoteOn(e.track, note, vel);
+  if (g_trace) printf("TRIG t=%.4fs track=%d pat=%d step=%d note=%d\n", g_seq.pos * 15.0 / Bpm(), e.track, e.pat, e.step, note);
+  if (v <= -100) {  // a slice (chop track) or a pad: its off is a release
+    PushEv({true, e.t + std::max(0.05f, st.gate), EV_OFF, e.track, 0, 0, v, 0, 0});
+    return;
+  }
+  PushEv({true, e.t + std::max(0.05f, st.gate), EV_OFF, e.track, 0, 0, v, 0, g_voices[v].age});
+}
+
 static void FireStep(const Ev& e) {
   Track& tr = g_trk[e.track];
   const Step& st = g_pat[e.pat].s[e.track][e.step];
   ClearLocks(e.track);
   for (int i = 0; i < kLocks; ++i)
     if (st.lp[i] >= 0 && st.lp[i] < T_COUNT) { tr.lock[st.lp[i]] = st.lv[i]; tr.lock_on[st.lp[i]] = true; }
-  if (tr.skip_k == e.k) { tr.skip_k = -1; return; }
+  int skip = -1;
+  if (tr.skip_k == e.k) { tr.skip_k = -1; skip = tr.skip_note; }
   if (!st.on || tr.muted) return;
-  if (e.track >= kSynthTracks && g_pmute[(e.track - kSynthTracks) * 16 + std::max(0, std::min(15, st.note - 36))].load(std::memory_order_relaxed)) return;
+  bool first = true;
   if (e.track >= kSynthTracks) {
+    const int pad = std::max(0, std::min(15, st.note - 36));
     uint16_t solo = g_psolo[e.track - kSynthTracks].load(std::memory_order_relaxed);
-    if (solo && !((solo >> std::max(0, std::min(15, st.note - 36))) & 1)) return;
+    if (g_pmute[(e.track - kSynthTracks) * 16 + pad].load(std::memory_order_relaxed) || (solo && !((solo >> pad) & 1))) first = false;
   }
-  int v = NoteOn(e.track, st.note, st.vel);
-  if (g_trace) printf("TRIG t=%.4fs track=%d pat=%d step=%d note=%d\n", g_seq.pos * 15.0 / Bpm(), e.track, e.pat, e.step, st.note);
-  if (v <= -100) {  // a slice (chop track): its off is a slice release
-    PushEv({true, e.t + std::max(0.05f, st.gate), EV_OFF, e.track, 0, 0, v, 0, 0});
-    return;
+  if (first && st.note != skip) FireNote(e, st.note, st.vel);
+  for (int x = 0; x < st.xc && x < kExt; ++x) {  // 0.9.49: the step's other notes
+    const int n = st.xn[x];
+    if (e.track >= kSynthTracks) {
+      const int pad = std::max(0, std::min(15, n - 36));
+      if (g_pmute[(e.track - kSynthTracks) * 16 + pad].load(std::memory_order_relaxed)) continue;
+      uint16_t solo = g_psolo[e.track - kSynthTracks].load(std::memory_order_relaxed);
+      if (solo && !((solo >> pad) & 1)) continue;
+    }
+    if (n != skip) FireNote(e, n, st.xv[x] / 255.0f);
   }
-  PushEv({true, e.t + std::max(0.05f, st.gate), EV_OFF, e.track, 0, 0, v, 0, g_voices[v].age});
 }
 
 static void SeqStop() {
@@ -753,14 +774,27 @@ static void RecNoteOn(int t, int note, float vel) {
   if (G(G_REC_QUANT) > 0.5f) micro = 0;
   micro = std::max(-0.45, std::min(0.45, micro));
   Step& st = g_pat[p].s[t][step];
+  if (next) { g_trk[t].skip_k = g_seq.cur_k + 1; g_trk[t].skip_note = note; }  // already scheduled: don't play it twice
+  g_seq.rec[note] = {true, p, step, g_seq.pos};
+  // 0.9.49: a step that already plays another note gets this one too (a
+  // chord, or another pad on a sample track) instead of losing what was there
+  if (st.on && st.note != note) {
+    int have = -1;
+    for (int x = 0; x < st.xc; ++x) if (st.xn[x] == note) have = x;
+    if (have < 0 && st.xc < kExt) have = st.xc++;
+    if (have >= 0) {
+      st.xn[have] = (uint8_t)note;
+      st.xv[have] = (uint8_t)lrintf(std::max(0.0f, std::min(1.0f, vel)) * 255.0f);
+      g_reps.Push({'X', p, t, step, note, vel, 0});
+    }
+    return;
+  }
+  const bool was = st.on;
   st.on = true;
   st.note = note;
   st.vel = vel;
-  st.gate = 0.5f;
-  st.micro = (float)micro;
-  if (next) g_trk[t].skip_k = g_seq.cur_k + 1;  // already scheduled: don't play it twice
-  g_seq.rec[note] = {true, p, step, g_seq.pos};
-  g_reps.Push({'R', p, t, step, note, vel, (float)micro});
+  if (!was) { st.gate = 0.5f; st.micro = (float)micro; st.xc = 0; }
+  g_reps.Push({'R', p, t, step, note, vel, was ? st.micro : (float)micro});
 }
 
 static void RecNoteOff(int t, int note) {
@@ -1729,6 +1763,18 @@ static void Handle(const Cmd& c) {
         st.micro = std::max(-0.45f, std::min(0.45f, c.f[2]));
       }
       break;
+    case OP_STEP_EXT:
+      if (ValidStep(c.i[0], c.i[1], c.i[2])) {
+        Step& st = g_pat[c.i[0]].s[c.i[1]][c.i[2]];
+        st.xc = 0;
+        for (int k = 0; k < c.i[9] && k < kExt; ++k) {
+          const int v = c.i[3 + k];
+          st.xn[st.xc] = (uint8_t)std::max(0, std::min(127, v / 1000));
+          st.xv[st.xc] = (uint8_t)lrintf(std::max(0, std::min(999, v % 1000)) * 255.0f / 999.0f);
+          ++st.xc;
+        }
+      }
+      break;
     case OP_LOCK:
       if (ValidStep(c.i[0], c.i[1], c.i[2]) && c.i[3] >= 0) SetLock(g_pat[c.i[0]].s[c.i[1]][c.i[2]], c.i[3], c.f[0], nullptr);
       break;
@@ -1848,6 +1894,15 @@ static int Parse(const char* line, Cmd* c) {
     c->i[3] = FindT(name);
     return c->i[3] >= 0;
   }
+  if (!strcmp(op, "SX")) {  // 0.9.49: SX pat trk step [note*1000+vel*999]...
+    c->op = OP_STEP_EXT;
+    int n = 0, used = 0, k = 0;
+    if (sscanf(a, "%d %d %d%n", &c->i[0], &c->i[1], &c->i[2], &n) != 3) return 0;
+    a += n;
+    while (k < kExt && sscanf(a, "%d%n", &c->i[3 + k], &used) == 1) { a += used; ++k; }
+    c->i[9] = k;
+    return 1;
+  }
   if (!strcmp(op, "LX")) { c->op = OP_LOCK_CLEAR; return sscanf(a, "%d %d %d", &c->i[0], &c->i[1], &c->i[2]) == 3; }
   if (!strcmp(op, "LEN")) { c->op = OP_LEN; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) == 2; }
   if (!strcmp(op, "CLR")) { c->op = OP_CLR; c->i[1] = -1; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) >= 1; }
@@ -1876,6 +1931,7 @@ static void PrintReps() {
   Rep r;
   while (g_reps.Pop(&r)) {
     if (r.kind == 'R') printf("REC %d %d %d %d %.3f %.3f\n", r.pat, r.trk, r.step, r.a, r.x, r.y);
+    else if (r.kind == 'X') printf("RECX %d %d %d %d %.3f\n", r.pat, r.trk, r.step, r.a, r.x);
     else if (r.kind == 'G') printf("RECG %d %d %d %.3f\n", r.pat, r.trk, r.step, r.x);
     else if (r.kind == 'L') printf("RECL %d %d %d %s %.4f\n", r.pat, r.trk, r.step, kTNames[r.a], r.x);
   }
