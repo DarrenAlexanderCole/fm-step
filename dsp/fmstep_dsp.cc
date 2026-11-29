@@ -70,6 +70,7 @@ enum TParam {  // per track, lockable per step
   // 0.9.46 sample tracks: the TRACK effects of CHOP (padfx.h): MOD, DELAY, REVERB
   T_TFX_MTYPE, T_TFX_MRATE, T_TFX_MDEPTH, T_TFX_MAMT, T_TFX_DDIV, T_TFX_DFB, T_TFX_DTONE, T_TFX_DAMT,
   T_TFX_RSIZE, T_TFX_RTONE, T_TFX_RAMT,
+  T_TFX_FHP, T_TFX_FLP, T_TFX_FRES,  // 0.9.49 FILTER: high pass, low pass, depth
   T_COUNT
 };
 static const char* kTNames[T_COUNT] = {
@@ -85,6 +86,7 @@ static const char* kTNames[T_COUNT] = {
   "gain", "comp", "comp_attack", "comp_release",
   "tfx_mtype", "tfx_mrate", "tfx_mdepth", "tfx_mamt", "tfx_ddiv", "tfx_dfb", "tfx_dtone", "tfx_damt",
   "tfx_rsize", "tfx_rtone", "tfx_ramt",
+  "tfx_fhp", "tfx_flp", "tfx_fres",
 };
 static const float kTDefault[T_COUNT] = {
   8, 0.3f, 0.5f, 0.4f, 0.5f, 0.5f,
@@ -99,6 +101,7 @@ static const float kTDefault[T_COUNT] = {
   0, 0, 0.3f, 0.3f,
   0, 0.3f, 0.5f, 0, 4, 0.35f, 0.6f, 0,
   0.5f, 0.6f, 0,
+  0, 1, 0,  // 0.9.49 FILTER off
 };
 
 enum GParam {  // global
@@ -1092,8 +1095,21 @@ struct SpaceEcho {
     }
     return x;
   }
+  bool idle = true;
+  float fade = 0;  // 0.9.49: comes back in over ~10 ms
   void Process(float in, float amount, float beat_s, float* l, float* r) {
-    if (amount < 0.002f && fb_state < 1e-5f) { buf[w] = 0; w = (w + 1) % kLen; *l = *r = 0; return; }
+    if (amount < 0.002f && fb_state < 1e-5f) {
+      buf[w] = 0; w = (w + 1) % kLen; *l = *r = 0;
+      if (!idle) { idle = true; fade = 0; }
+      return;
+    }
+    if (idle) {  // 0.9.49: it popped when first moved: the filters and the spring kept the last tail's state
+      idle = false;
+      hp.z = lp.z = 0;
+      memset(ap, 0, sizeof(ap));
+      fb_state = 0;
+    }
+    if (fade < 1) fade = std::min(1.0f, fade + 1.0f / 480.0f);
     wob += 0.7f / kSR; if (wob >= 1) wob -= 1;
     wander = wander * 0.9997f + (Rand01() - 0.5f) * 0.003f;
     float base = 0.375f * beat_s * kSR * (1 + 0.002f * sinf(6.2831853f * wob) + 0.01f * wander);  // dotted 1/16
@@ -1106,8 +1122,8 @@ struct SpaceEcho {
     buf[w] = tanhf(in * send * 1.4f + fb * loop);
     w = (w + 1) % kLen;
     float spring = Diffuse(h1 + h2 + h3) * 0.35f;
-    *l = 0.8f * h1 + 0.5f * h2 + 0.2f * h3 + spring;
-    *r = 0.2f * h1 + 0.5f * h2 + 0.8f * h3 + spring;
+    *l = (0.8f * h1 + 0.5f * h2 + 0.2f * h3 + spring) * fade;
+    *r = (0.2f * h1 + 0.5f * h2 + 0.8f * h3 + spring) * fade;
   }
 };
 
@@ -1573,7 +1589,7 @@ static void RenderBlock(float* out) {
     rv[n].r += dr * 0.25f;
     g_wash += (fx_wash - g_wash) * 0.0005f;  // reverb wash: the whole mix into a long reverb
     if (g_wash > 1e-4f) { rv[n].l += cl * g_wash * 0.6f; rv[n].r += cr * g_wash * 0.6f; }
-    g_fx_space += (fx_space_t - g_fx_space) * 0.003f;
+    g_fx_space += (fx_space_t - g_fx_space) * (fx_space_t > g_fx_space ? 0.0006f : 0.003f);  // 0.9.49: in over ~35 ms (it popped)
     float sl, sr;
     {  // the fader throws the whole mix in; a RACK send throws only what is sent
       float amt = space_sent ? std::max(g_fx_space, space_amt) : g_fx_space;
@@ -1662,9 +1678,10 @@ static void RenderBlock(float* out) {
     float mxl = l, mxr = rr;
     if (g_in_src.load(std::memory_order_relaxed) == 0) {
       const float g = g_in_gain.load(std::memory_order_relaxed);
+      if (g_in_act.load(std::memory_order_relaxed)) InEq(&mxl, &mxr);  // 0.9.49: SAMPLE IN's EQ
       if (g != 1.0f) {
-        mxl = std::max(-1.0f, std::min(1.0f, l * g));
-        mxr = std::max(-1.0f, std::min(1.0f, rr * g));
+        mxl = std::max(-1.0f, std::min(1.0f, mxl * g));
+        mxr = std::max(-1.0f, std::min(1.0f, mxr * g));
       }
     }
     InMeterMix(mxl, mxr);  // 0.9.31: SAMPLE IN from MIX: its meter

@@ -189,7 +189,7 @@ func TestMockGridSong(t *testing.T) {
 	btnLegend(c, [3]string{"STEPS", "GRID", "SONG"}, 2)
 	type sect struct {
 		pat, bars, reps int
-		name           string
+		name            string
 	}
 	song := []sect{{0, 2, 2, "INTRO"}, {1, 4, 2, "VERSE"}, {16, 4, 1, "HOOK"}, {1, 4, 1, "VERSE"}, {17, 2, 2, "BREAK"}, {16, 4, 2, "HOOK"}, {2, 2, 1, "OUTRO"}}
 	total := 0
@@ -271,4 +271,3 @@ func TestMockGridSong(t *testing.T) {
 	a.uiBottom(c, "PADS: DROP A PATTERN IN  ·  ERASE: REMOVE  ·  PLAY: FROM HERE")
 	mockShot(t, a, dir, "mock-song")
 }
-

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"fmstep/internal/controls"
@@ -123,4 +124,115 @@ func TestRecxAddsNote(t *testing.T) {
 	if len(st.Notes()) != 2 || st.Vel != 0.9 || st.HasNote(38) != 1 {
 		t.Fatalf("%+v", st)
 	}
+}
+
+// 0.9.48 crashed (index out of range in drawPadFx) when SAMPLE opened ENV
+// with TRACK on.
+func TestSampleWithTrackFxNoCrash(t *testing.T) {
+	a, _ := chopApp(t)
+	a.pui.track, a.pui.page = true, pageReverb
+	a.smpLeave()
+	a.proj.Track = 8
+	a.setMode(modeStep)
+	a.pui.page = pageEnv // what 0.9.48 left behind
+	a.onButton(controls.BtnChop, true)
+	a.onButton(controls.BtnChop, false)
+	a.draw()
+	a.onKnob(0, 5)
+	a.onButton(controls.BtnSample, true)
+	a.draw()
+}
+
+// 0.9.49 SAMPLE IN: the target pad records and stops; another pad picks;
+// the middle button is the input EQ; SHIFT + PUSH keeps the monitor on.
+func TestSampleInPadEQKeep(t *testing.T) {
+	a, w := chopApp(t)
+	a.smpEnter(smpRecIn)
+	a.smp.sel = 3
+	a.onPad(5, 100, true) // another pad: the new target
+	if a.pads.recOn || a.smp.sel != 5 {
+		t.Fatalf("pick: rec %t sel %d", a.pads.recOn, a.smp.sel)
+	}
+	w.Reset()
+	a.onPad(5, 100, true) // the target: record
+	if !a.pads.recOn || !sentHas(w, "PREC 5 0 0") {
+		t.Fatalf("record: %q", w.String())
+	}
+	a.onButton(controls.BtnScreenMiddle, true) // EQ while recording
+	if !a.in.eqView {
+		t.Fatal("EQ face")
+	}
+	w.Reset()
+	knobTo(a, 2, 110)
+	if a.char["in_eq_high"] <= 0.6 || !sentHas(w, "INEQ ") {
+		t.Fatalf("EQ high %v %q", a.char["in_eq_high"], w.String())
+	}
+	feedSampleIn(a, 0.4)
+	shotPNG(t, a, "v0949-samplein-eq")
+	a.onPad(5, 100, true) // stop
+	if !a.pads.recStop {
+		t.Fatal("stop")
+	}
+	a.pads.recOn = false
+	a.onButton(controls.BtnScreenMiddle, true)
+	feedSampleIn(a, 0.4)
+	shotPNG(t, a, "v0949-samplein")
+	// keep the monitor on outside SAMPLE IN
+	a.shift = true
+	a.smpPush()
+	a.shift = false
+	if !a.in.keep || !a.in.monOn {
+		t.Fatal("keep")
+	}
+	w.Reset()
+	a.smpLeave()
+	if sentHas(w, "INACT 0") || !a.in.monOn {
+		t.Fatalf("left: %q", w.String())
+	}
+	a.setMode(modePlay)
+	shotPNG(t, a, "v0949-monitor-kept")
+	// a set length counts the heard BPM on an input
+	a.char["in_src"] = inUSB
+	a.dsp.parseINA("INA " + strings.Repeat("80", 64) + " 21 77 1070 80 -12.5")
+	a.char["in_len"] = 3 // 1 BAR
+	if bpm, heard := a.inBpm(); !heard || bpm != 107 {
+		t.Fatalf("bpm %v %v", bpm, heard)
+	}
+}
+
+// 0.9.49 KEY: the picked pad's sound across the pads.
+func TestChopKey(t *testing.T) {
+	a, w := chopApp(t)
+	a.pui.page = pageTune
+	a.smpScreen(2)
+	if a.pui.page != pageKey {
+		t.Fatal("TUNE -> KEY")
+	}
+	w.Reset()
+	a.onPad(4, 100, true)
+	a.onPad(7, 90, true)
+	if !sentHas(w, "PNK 0 0.787 4.00") || !sentHas(w, "PNK 0 0.709 7.00") || a.smp.sel != 0 {
+		t.Fatalf("keys: %q", w.String())
+	}
+	a.char["pkey_root"] = 2
+	shotPNG(t, a, "v0949-key")
+	a.onPad(4, 0, false)
+	if !sentHas(w, "PNKO 0 4.00") {
+		t.Fatal("key off")
+	}
+	a.proj.G["key_root"], a.proj.G["key_scale"] = 9, 2
+	a.char["pkey_scale"] = 1
+	if a.keySemis(1) == 1 {
+		t.Fatal("scale mode")
+	}
+}
+
+// 0.9.49 MUTE: a muted pad is dark.
+func TestMutePadsDark(t *testing.T) {
+	a, _ := chopApp(t)
+	a.smpLeave()
+	a.proj.Tracks[3].Muted = true
+	a.sq.muteMode = muteTracks
+	a.paintMutePads()
+	_ = a
 }

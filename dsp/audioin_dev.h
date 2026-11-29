@@ -165,6 +165,8 @@ static void* InThread(void* arg) {
 }
 
 static void InInit() {
+  const float eq0[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};  // low mid high gains; low, mid, high freqs
+  for (int k = 0; k < 6; ++k) g_ineq[k].store(eq0[k]);
   for (int i : {1, 3}) {
     g_in_dev[i] = new InDev();
     g_in_dev[i]->rs.Init(1.0, kBlock);

@@ -2,8 +2,8 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -56,7 +56,7 @@ func TestChopFxPages(t *testing.T) {
 	if a.pui.page != pageEnv || a.pui.track {
 		t.Fatal("CHOP should open on ENV, the pad")
 	}
-	for _, want := range []int{pageTrim, pageTune, pageEQ, pageMod, pageDelay, pageReverb} { // CHOP turns the pages
+	for _, want := range []int{pageTrim, pageTune, pageKey, pageEQ, pageMod, pageDelay, pageReverb} { // CHOP turns the pages
 		a.onButton(controls.BtnChop, true)
 		a.onButton(controls.BtnChop, false)
 		if a.pui.page != want {
@@ -98,11 +98,11 @@ func TestChopFxPages(t *testing.T) {
 		t.Fatalf("track pages should wrap to EQ, got %d", a.pui.page)
 	}
 	a.pui.page = pageMod
-	// SHIFT + K3 on MOD: TYPE
+	// 0.9.49: SHIFT + K1 on FILTER: the MOD TYPE
 	a.shift = true
-	knobTo(a, 2, 127)
+	knobTo(a, 0, 127)
 	a.shift = false
-	if a.proj.Tracks[8].Sound.P["tfx_mtype"] != 7 {
+	if a.proj.Tracks[8].Sound.P["tfx_mtype"] != 4 {
 		t.Fatalf("mod type %v", a.proj.Tracks[8].Sound.P["tfx_mtype"])
 	}
 	// back to the pad, and a new sound on the pad keeps its effects
@@ -247,7 +247,7 @@ func TestChopEQFilters(t *testing.T) {
 	if s.Fx == nil || s.Fx.EqLow > 0.3 || !s.Fx.on() {
 		t.Fatalf("pad low EQ %+v", s.Fx)
 	}
-	if f := strings.Fields(lastLine(w.String(), "PFX ")); len(f) != 19 {
+	if f := strings.Fields(lastLine(w.String(), "PFX ")); len(f) != 22 { // 0.9.49: + FILTER
 		t.Fatalf("PFX should carry the EQ: %v", f)
 	}
 	a.fxToggle() // the track's EQ is its own eq_*
@@ -257,16 +257,20 @@ func TestChopEQFilters(t *testing.T) {
 		t.Fatal("track high EQ not set")
 	}
 	a.fxToggle()
-	a.pui.page = pageMod
+	a.pui.page = pageMod // 0.9.49: FILTER: K1 HIGH PASS, K2 LOW PASS, K3 DEPTH; SHIFT: MOD
+	if a.fxParam(0).label != "HIGH PASS" || a.fxParam(1).label != "LOW PASS" || a.fxParam(2).label != "DEPTH" {
+		t.Fatal("FILTER knobs")
+	}
+	knobTo(a, 0, 50)
+	if v := a.fxGet("fhp"); v < 0.3 || !a.pslot(a.padSel()).Fx.on() {
+		t.Fatalf("high pass %v", v)
+	}
 	a.shift = true
-	knobTo(a, 2, 92) // TYPE: LOW PASS (5 of 0-7)
+	if a.fxParam(0).label != "MOD" {
+		t.Fatal("SHIFT: MOD")
+	}
 	a.shift = false
-	if v := a.fxGet("mtype"); int(v) != modFilters {
-		t.Fatalf("type %v", v)
-	}
-	if a.fxParam(0).label != "CUTOFF" || a.fxParam(1).label != "RESONANCE" {
-		t.Fatal("a filter's knobs should be CUTOFF and RESONANCE")
-	}
+	shotPNG(t, a, "v0949-filter")
 	var old padSlot // a 0.9.46 kit: fx without EQ
 	json.Unmarshal([]byte(`{"path":"/x.wav","in":0,"out":1,"level":0.8,"pan":0.5,"env":{},"fx":{"ramt":0.4}}`), &old)
 	if old.Fx == nil || old.Fx.EqLow != 0.5 || old.Fx.EqHighF < 0.5 || old.Fx.RAmt != 0.4 {
@@ -336,4 +340,3 @@ func TestShots0947(t *testing.T) {
 	a.dsp.parseINA("INA " + hex + " 21 82 1240 74 -14.0")
 	shotPNG(t, a, "v0947-samplein")
 }
-

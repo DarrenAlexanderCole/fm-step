@@ -44,11 +44,15 @@ type padFx struct {
 	EqMidF  float64 `json:"eqmf"`
 	EqLowF  float64 `json:"eqlf"`
 	EqHighF float64 `json:"eqhf"`
+	// 0.9.49 FILTER: high pass, low pass (0..1: 20 Hz .. 20 kHz), depth
+	FHp  float64 `json:"fhp"`
+	FLp  float64 `json:"flp"`
+	FRes float64 `json:"fres"`
 }
 
 func defaultPadFx() padFx {
 	return padFx{MRate: 0.3, MDepth: 0.5, DDiv: 4, DFb: 0.35, DTone: 0.6, RSize: 0.5, RTone: 0.6,
-		EqLow: 0.5, EqMid: 0.5, EqHigh: 0.5, EqMidF: 0.5, EqLowF: 0.574, EqHighF: 0.5283}
+		EqLow: 0.5, EqMid: 0.5, EqHigh: 0.5, EqMidF: 0.5, EqLowF: 0.574, EqHighF: 0.5283, FLp: 1}
 }
 
 // UnmarshalJSON starts from the defaults, so a 0.9.46 kit (no EQ yet) comes in flat.
@@ -62,7 +66,9 @@ func (f *padFx) eqOn() bool {
 	return math.Abs(f.EqLow-0.5) > 0.004 || math.Abs(f.EqMid-0.5) > 0.004 || math.Abs(f.EqHigh-0.5) > 0.004
 }
 
-func (f *padFx) on() bool { return f.MAmt > 0 || f.DAmt > 0 || f.RAmt > 0 || f.eqOn() }
+func (f *padFx) filtOn() bool { return f.FHp > 0.004 || f.FLp < 0.996 }
+
+func (f *padFx) on() bool { return f.MAmt > 0 || f.DAmt > 0 || f.RAmt > 0 || f.eqOn() || f.filtOn() }
 
 func (f *padFx) ptr(key string) *float64 {
 	switch key {
@@ -100,6 +106,12 @@ func (f *padFx) ptr(key string) *float64 {
 		return &f.EqLowF
 	case "eq_high_freq":
 		return &f.EqHighF
+	case "fhp":
+		return &f.FHp
+	case "flp":
+		return &f.FLp
+	case "fres":
+		return &f.FRes
 	}
 	return nil
 }
@@ -111,6 +123,8 @@ var modTypes = []string{"CHORUS", "FLANGER", "PHASER", "TREMOLO", "VIBRATO", "LO
 const modFilters = 5 // 0.9.47: types from here on are filters: K1 CUTOFF, K2 RESONANCE
 
 func filterHz(v float64) float64 { return 40 * math.Pow(500, v) } // as the engine: 40 Hz .. 20 kHz
+
+func passHz(v float64) float64 { return 20 * math.Pow(1000, v) } // 0.9.49 FILTER: 20 Hz .. 20 kHz
 
 func fxAmtShow(v float64) string {
 	if v <= 0.004 {
@@ -135,6 +149,21 @@ var (
 	fxRvSize   = param{key: "rsize", label: "SIZE", max: 1, show: pct}
 	fxRvTone   = param{key: "rtone", label: "TONE", max: 1, show: pct}
 	fxRvAmt    = param{key: "ramt", label: "AMOUNT", max: 1, show: fxAmtShow}
+	// 0.9.49 FILTER (it was MOD's place; MOD is on SHIFT)
+	fxFHp = param{key: "fhp", label: "HIGH PASS", max: 1, show: func(v float64) string {
+		if v <= 0.004 {
+			return "OFF"
+		}
+		return hzShow(passHz(v))
+	}}
+	fxFLp = param{key: "flp", label: "LOW PASS", max: 1, show: func(v float64) string {
+		if v >= 0.996 {
+			return "OFF"
+		}
+		return hzShow(passHz(v))
+	}}
+	fxFRes     = param{key: "fres", label: "DEPTH", max: 1, show: pct}
+	fxModType5 = param{key: "mtype", label: "MOD", max: 4, steps: 5, show: func(v float64) string { return modTypes[max(0, min(4, int(math.Round(v))))] }}
 )
 
 func hzRate(hz float64) string {
@@ -154,7 +183,7 @@ type fxPage struct {
 // the effect pages, in CHOP's order (pageEQ, pageMod, pageDelay, pageReverb)
 var fxPages = [4]fxPage{
 	{"EQ", [3]param{pEqLow, pEqMid, pEqHigh}, [3]*param{&pEqLowFreq, &pEqFreq, &pEqHighFreq}, "SHIFT: FREQUENCIES"},
-	{"MOD", [3]param{fxModRate, fxModDepth, fxModAmt}, [3]*param{nil, nil, &fxModType}, "SHIFT + K3: TYPE"},
+	{"FILTER", [3]param{fxFHp, fxFLp, fxFRes}, [3]*param{&fxModType5, &fxModRate, &fxModAmt}, "SHIFT: MOD"},
 	{"DELAY", [3]param{fxDlyTime, fxDlyFb, fxDlyAmt}, [3]*param{nil, nil, &fxDlyTone}, "SHIFT + K3: TONE"},
 	{"REVERB", [3]param{fxRvSize, fxRvTone, fxRvAmt}, [3]*param{}, ""},
 }
@@ -225,9 +254,9 @@ func (a *app) padSendFx(i int) {
 	if s := a.pslot(i); s.Fx != nil {
 		f = *s.Fx
 	}
-	a.dsp.send("PFX %d %d %.4f %.4f %.4f %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", i, int(math.Round(f.MType)), f.MRate, f.MDepth, f.MAmt,
+	a.dsp.send("PFX %d %d %.4f %.4f %.4f %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", i, int(math.Round(f.MType)), f.MRate, f.MDepth, f.MAmt,
 		int(math.Round(f.DDiv)), f.DFb, f.DTone, f.DAmt, f.RSize, f.RTone, f.RAmt,
-		f.EqLow, f.EqMid, f.EqHigh, f.EqMidF, f.EqLowF, f.EqHighF)
+		f.EqLow, f.EqMid, f.EqHigh, f.EqMidF, f.EqLowF, f.EqHighF, f.FHp, f.FLp, f.FRes)
 }
 
 // fxParam: what knob k does on this page (SHIFT + K3: the page's other knob)
@@ -235,14 +264,6 @@ func (a *app) fxParam(k int) param {
 	pg := &fxPages[a.pui.page-pageEQ]
 	if a.shift && pg.alt[k] != nil {
 		return *pg.alt[k]
-	}
-	if a.pui.page == pageMod && int(math.Round(a.fxGet("mtype"))) >= modFilters { // 0.9.47: a filter
-		switch k {
-		case 0:
-			return fxCutoff
-		case 1:
-			return fxRes
-		}
 	}
 	return pg.p[k]
 }
@@ -330,18 +351,17 @@ func (a *app) drawPadFx(c *gfx.Canvas) {
 	case 0:
 		a.graphEQWith(c, col, a.fxGet, a.pui.fxKey)
 	case 1:
-		if int(math.Round(a.fxGet("mtype"))) >= modFilters {
-			a.graphFxFilter(c, col)
-		} else {
-			a.graphFxMod(c, col)
-		}
+		a.graphFxPass(c, col)
 	case 2:
 		a.graphFxDelay(c, col)
 	default:
 		a.graphFxReverb(c, col)
 	}
-	if pi > 0 && a.fxGet(pg.p[2].key) <= 0.004 {
+	if pi > 1 && a.fxGet(pg.p[2].key) <= 0.004 {
 		c.Text(160, 112, "OFF  ·  TURN K3 (AMOUNT) UP", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	}
+	if pi == 1 && a.fxGet("fhp") <= 0.004 && a.fxGet("flp") >= 0.996 {
+		c.Text(160, 112, "OFF  ·  K1 HIGH PASS  ·  K2 LOW PASS", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	}
 	for k := 0; k < 3; k++ {
 		pr := a.fxParam(k)
@@ -372,6 +392,66 @@ func (a *app) drawPadFx(c *gfx.Canvas) {
 		hint = pg.hint + "  ·  " + hint
 	}
 	a.uiBottom(c, hint)
+}
+
+// graphFxPass (0.9.49 FILTER): the high pass and low pass response over the
+// EQ page's grid, the live spectrum behind; a MOD on SHIFT shows its name
+func (a *app) graphFxPass(c *gfx.Canvas, col uint32) {
+	a.updateSpec()
+	Y := func(db float64) float64 { return gy0 + (18-math.Max(-36, math.Min(18, db)))/54*(gy1-gy0) }
+	for _, f := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} {
+		x := logX(f, gx0, gx1)
+		for _, db := range []float64{12, 0, -12, -24} {
+			y := Y(db)
+			c.Line(x-1.5, y, x+1.5, y, 0.6, 0xFFFFFF, 0.10)
+			c.Line(x, y-1.5, x, y+1.5, 0.6, 0xFFFFFF, 0.10)
+		}
+	}
+	c.Line(gx0, Y(0), gx1, Y(0), 0.6, 0xFFFFFF, 0.14)
+	sxs, sys := a.specCurve(&a.ui.spec.show, gx0, gy0+6, gx1, gy1, -72, 0)
+	c.FillBetween(sxs, sys, gy1, 0xFFFFFF, 0.07)
+	c.Polyline(sxs, sys, 0.8, 0xFFFFFF, 0.22)
+	hp, lp, dep := a.fxGet("fhp"), a.fxGet("flp"), a.fxGet("fres")
+	q := 0.707 + 7*dep*dep
+	hf, lf := passHz(hp), passHz(lp)
+	const n = 150
+	xs, ys := make([]float64, n), make([]float64, n)
+	for i := 0; i < n; i++ {
+		f := 20 * math.Pow(1000, float64(i)/(n-1))
+		h := 1.0
+		if hp > 0.004 {
+			w := f / hf
+			h *= w * w / math.Sqrt((1-w*w)*(1-w*w)+(w/q)*(w/q))
+		}
+		if lp < 0.996 {
+			w := f / lf
+			h *= 1 / math.Sqrt((1-w*w)*(1-w*w)+(w/q)*(w/q))
+		}
+		xs[i], ys[i] = logX(f, gx0, gx1), Y(20*math.Log10(math.Max(1e-6, h)))
+	}
+	c.FillBetween(xs, ys, Y(-36), col, 0.25)
+	c.Polyline(xs, ys, 1.6, col, 1)
+	dot := func(f float64, lab string, k int, on bool) {
+		if !on {
+			return
+		}
+		x := logX(f, gx0, gx1)
+		c.Line(x, gy0+10, x, gy1, 0.8, knobCols[k], 0.35)
+		c.Circle(x, Y(0), 6, knobCols[k], 1)
+		c.Text(x, Y(0), lab, gfx.Label, uBG, gfx.Center|gfx.Mid)
+	}
+	dot(hf, "H", 0, hp > 0.004)
+	dot(lf, "L", 1, lp < 0.996)
+	if m := a.fxGet("mamt"); m > 0.004 {
+		t := min(int(math.Round(a.fxGet("mtype"))), len(modTypes)-1)
+		c.Text(gx1-4, gy0+6, "+ "+modTypes[t]+" "+pct(m), gfx.Small, uDim, gfx.Right|gfx.Mid)
+	}
+	for _, l := range []struct {
+		f float64
+		t string
+	}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
+		c.Text(logX(l.f, gx0, gx1), gy1+5, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+	}
 }
 
 // FILTER (MOD, 0.9.47): the response, over the EQ page's frequency grid

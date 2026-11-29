@@ -82,11 +82,12 @@ type padsState struct {
 
 // padData: engine replies (written by the DSP reader goroutine)
 type padData struct {
-	mu     sync.Mutex
-	events []string
-	recLen int
-	mgr    [2]float64 // RACK MASTER gain: comp, limiter (1 = none)
-	mgrAt  time.Time
+	mu      sync.Mutex
+	events  []string
+	recLen  int
+	recWait bool       // 0.9.49: the take waits for its first hit
+	mgr     [2]float64 // RACK MASTER gain: comp, limiter (1 = none)
+	mgrAt   time.Time
 }
 
 func (d *padData) parse(line string) bool {
@@ -97,9 +98,10 @@ func (d *padData) parse(line string) bool {
 		d.mu.Unlock()
 		return true
 	case strings.HasPrefix(line, "PRECLEN "):
-		n, _ := strconv.Atoi(strings.TrimSpace(line[8:]))
+		var n, w int
+		fmt.Sscanf(line, "PRECLEN %d %d", &n, &w) // 0.9.49: and whether it still waits for the first hit
 		d.mu.Lock()
-		d.recLen = n
+		d.recLen, d.recWait = n, w != 0
 		d.mu.Unlock()
 		return true
 	case strings.HasPrefix(line, "MGR "):
@@ -296,6 +298,7 @@ func (a *app) padsTick() {
 		case "PRECDONE":
 			n, _ := strconv.Atoi(f[2])
 			a.pads.recOn = false
+			defer a.paintPads()
 			if n <= 0 || len(f) < 4 || f[3] == "-" {
 				a.say("NOTHING RECORDED")
 				break

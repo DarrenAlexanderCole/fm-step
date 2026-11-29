@@ -52,6 +52,31 @@ static const int kInRamp = 960;   // 20 ms
 // opens and settles (0.9.47 played what was left in the ring from the last
 // visit - a loud stutter from the phone that wasn't playing any more).
 static std::atomic<int> g_in_flush{1};
+// 0.9.49: SAMPLE IN's EQ (INEQ low mid high lowF midF highF, the instruments'
+// 0..1 values): on what is recorded, metered and monitored, from any source
+static std::atomic<float> g_ineq[6];
+static std::atomic<int> g_ineq_dirty{1};
+static Biquad g_ineq_l[3], g_ineq_r[3];
+static bool g_ineq_on = false;
+static void InEqUpdate() {  // audio thread
+  if (!g_ineq_dirty.exchange(0, std::memory_order_acq_rel)) return;
+  float v[6];
+  for (int k = 0; k < 6; ++k) v[k] = g_ineq[k].load(std::memory_order_relaxed);
+  const bool was = g_ineq_on;
+  g_ineq_on = fabsf(v[0] - 0.5f) > 0.004f || fabsf(v[1] - 0.5f) > 0.004f || fabsf(v[2] - 0.5f) > 0.004f;
+  const float lf = 40.0f * powf(10.0f, v[3]), mf = 200.0f * powf(25.0f, v[4]), hf = 2000.0f * powf(8.0f, v[5]);
+  for (Biquad* b : {g_ineq_l, g_ineq_r}) {
+    b[0].Set(0, lf, EqDb(v[0]), 0.707f);
+    b[1].Set(1, mf, EqDb(v[1]), 0.9f);
+    b[2].Set(2, hf, EqDb(v[2]), 0.707f);
+    if (!was) for (int k = 0; k < 3; ++k) b[k].z1 = b[k].z2 = 0;
+  }
+}
+static inline void InEq(float* l, float* r) {  // audio thread, per frame
+  if (!g_ineq_on) return;
+  *l = g_ineq_l[2].Run(g_ineq_l[1].Run(g_ineq_l[0].Run(*l)));
+  *r = g_ineq_r[2].Run(g_ineq_r[1].Run(g_ineq_r[0].Run(*r)));
+}
 static long g_in_settle = 0;
 static const long kInSettle = 48000 * 3 / 10;  // 0.3 s
 // 0.9.34: the raw input (before the rate change), recorded with a pad, saved to
@@ -71,6 +96,7 @@ static int InDevIndex(int src) { return src == 2 ? 1 : src; }
 // MIX (src 0) is filled from the mix itself in the sample loop.
 static void InBlock() {
   g_in_have = false;
+  InEqUpdate();
   if (g_in_flush.exchange(0, std::memory_order_acq_rel)) {
     for (InDev* d : g_in_dev) if (d) d->rs.started = false;
     g_in_ramp = 0;
@@ -122,6 +148,7 @@ static void InBlock() {
     if (g_in_ramp < kInRamp) { f = (float)g_in_ramp / kInRamp; f *= f; ++g_in_ramp; }
     g_in_l[n] = tmp[2 * n] * g * f;
     g_in_r[n] = tmp[2 * n + 1] * g * f;
+    InEq(&g_in_l[n], &g_in_r[n]);  // 0.9.49
     pl = std::max(pl, fabsf(g_in_l[n]));
     pr = std::max(pr, fabsf(g_in_r[n]));
   }
@@ -216,6 +243,13 @@ static int InParse(const char* op, const char* a) {
     return 0;
   }
   if (!strcmp(op, "INGAIN")) { float db = 0; sscanf(a, "%f", &db); db = std::max(-24.0f, std::min(36.0f, db)); g_in_gain.store(powf(10.0f, db / 20.0f)); return 0; }
+  if (!strcmp(op, "INEQ")) {  // 0.9.49: low mid high gains; low, mid, high freqs
+    float v[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};
+    sscanf(a, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
+    for (int k = 0; k < 6; ++k) g_ineq[k].store(std::max(0.0f, std::min(1.0f, v[k])));
+    g_ineq_dirty.store(1);
+    return 0;
+  }
   if (!strcmp(op, "INMON")) { float m = 0; sscanf(a, "%f", &m); g_in_mon.store(std::max(0.0f, std::min(1.0f, m))); return 0; }
   return -1;
 }

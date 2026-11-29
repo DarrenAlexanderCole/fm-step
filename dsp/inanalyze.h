@@ -9,7 +9,7 @@
 //     the Krumhansl-Kessler major and minor profiles (24 keys)
 //   - the tempo: spectral flux onsets over the last ~8 s, autocorrelated,
 //     70-180 BPM, leaning toward 85-160
-// Report: INA <64 hex: 32 bands 0..255 = -78..0 dB> <key 0-11 major, 12-23 minor, -1 none>
+// Report: INA <128 hex: 64 bands (0.9.49; 32 before) 0..255 = -78..0 dB> <key 0-11 major, 12-23 minor, -1 none>
 //         <key confidence 0-100> <bpm x10, 0 none> <bpm confidence 0-100> <level dB>
 // Command: INARESET (forget the key and tempo, e.g. a new song)
 
@@ -67,7 +67,7 @@ struct InAna {
   unsigned rd = 0;
   double chroma[12] = {0};
   double chroma_w = 0;
-  float bands[32] = {0};
+  float bands[64] = {0};  // 0.9.49: 64 (was 32)
   int key = -1, key_conf = 0;
   float bpm = 0;
   int bpm_conf = 0;
@@ -157,9 +157,9 @@ struct InAna {
     level_db = 10.0f * log10f((float)(pw / kBig) + 1e-12f);
     AnaFft(buf, kBig);
     const float binhz = (float)kAnaSR / kBig;
-    // 32 bands, log-spaced 40 Hz .. 12 kHz (each the max bin, in dB)
-    for (int b = 0; b < 32; ++b) {
-      const float f0 = 40.0f * powf(300.0f, b / 32.0f), f1 = 40.0f * powf(300.0f, (b + 1) / 32.0f);
+    // 64 bands, log-spaced 40 Hz .. 12 kHz (each the max bin, in dB)
+    for (int b = 0; b < 64; ++b) {
+      const float f0 = 40.0f * powf(300.0f, b / 64.0f), f1 = 40.0f * powf(300.0f, (b + 1) / 64.0f);
       int k0 = std::max(1, (int)(f0 / binhz)), k1 = std::max(k0 + 1, (int)(f1 / binhz));
       float m = 0;
       for (int k = k0; k < k1 && k < kBig / 2; ++k) m = std::max(m, std::abs(buf[k]));
@@ -225,12 +225,12 @@ static void InAnaThread() {
     if (!act) { was = false; continue; }
     if (!was || g_ana_reset.exchange(0)) { an.Reset(w); was = true; tick = 0; continue; }
     an.Onsets(w);
-    if (++tick % 4) continue;  // ~80 ms
+    if (++tick % 2) continue;  // ~40 ms (0.9.49: was 80)
     if (w < (unsigned)InAna::kBig) continue;
     an.Spectrum(w);
     if (tick % 12 == 0) an.Tempo();
-    char hex[65];
-    for (int b = 0; b < 32; ++b) {
+    char hex[129];
+    for (int b = 0; b < 64; ++b) {
       const int v = std::max(0, std::min(255, (int)lrintf((an.bands[b] + 78.0f) / 78.0f * 255.0f)));
       snprintf(hex + 2 * b, 3, "%02x", v);
     }

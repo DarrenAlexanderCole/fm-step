@@ -237,18 +237,15 @@ func (a *app) paintMutePads() {
 			on = (a.sq.padSolo[t]>>i)&1 == 1
 		}
 		act := a.muteActivity(i) // 0.9.32: bright while it sounds
+		// 0.9.49: muted (or not soloed) is dark: off is off, for quick calls
 		switch {
 		case on && act > 0.05:
-			a.padColour(i, c[0], c[1], c[2])
+			a.padColour(i, min(127, c[0]+40), min(127, c[1]+40), min(127, c[2]+40))
 		case on:
-			r, g, b := scale7(c, 0.35)
-			a.padColour(i, r, g, b)
-		case act > 0.05: // muted, its notes going by
-			r, g, b := scale7(c, 0.18)
+			r, g, b := scale7(c, 0.75)
 			a.padColour(i, r, g, b)
 		default:
-			r, g, b := scale7(c, 0.04)
-			a.padColour(i, r, g, b)
+			a.padColour(i, 0, 0, 0)
 		}
 	}
 }

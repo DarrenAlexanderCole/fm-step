@@ -25,8 +25,10 @@ struct FxSet {
   float ddiv = 4, dfb = 0.35f, dtone = 0.6f, damt = 0;
   float rsize = 0.5f, rtone = 0.6f, ramt = 0;
   float eq[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5740f, 0.5283f};  // low, mid, high gains; mid, low, high freqs
+  float fhp = 0, flp = 1, fres = 0;  // 0.9.49 FILTER: high pass / low pass cutoffs (0..1: 20 Hz .. 20 kHz), depth (resonance)
+  bool FiltOn() const { return fhp > 0.004f || flp < 0.996f; }
   bool EqOn() const { return fabsf(eq[0] - 0.5f) > 0.004f || fabsf(eq[1] - 0.5f) > 0.004f || fabsf(eq[2] - 0.5f) > 0.004f; }
-  bool On() const { return mamt > 1e-4f || damt > 1e-4f || ramt > 1e-4f || EqOn(); }
+  bool On() const { return mamt > 1e-4f || damt > 1e-4f || ramt > 1e-4f || EqOn() || FiltOn(); }
 };
 static FxSet g_pfx[128];  // per pad slot (command thread writes, audio reads; a torn float is harmless)
 
@@ -57,6 +59,9 @@ struct FxUnit {
   bool eq_was = false;
   Svf fl_l, fl_r;
   float fl_hz = 1000;
+  Svf hp_l, hp_r, lp_l, lp_r;  // 0.9.49 FILTER
+  float hp_hz = 20, lp_hz = 20000;
+  bool filt_was = false;
   int owner = -1;  // pad units: the slot using it
   bool need_reset = false;  // track units: STOP cleared the tails
   bool live = false;
@@ -75,6 +80,7 @@ struct FxUnit {
     mfbl = mfbr = 0;
     for (int k = 0; k < 3; ++k) { eql[k].z1 = eql[k].z2 = eqr[k].z1 = eqr[k].z2 = 0; }
     fl_l = Svf(); fl_r = Svf();
+    hp_l = Svf(); hp_r = Svf(); lp_l = Svf(); lp_r = Svf(); filt_was = false;
     if (dl && dly_used) { memset(dl, 0, kDlyLen * sizeof(float)); memset(dr, 0, kDlyLen * sizeof(float)); }
     if (rv_used) rv.Clear();
     dly_stale = rv_stale = dly_used = rv_used = false;
@@ -116,6 +122,26 @@ struct FxUnit {
       eq_was = true;
     } else {
       eq_was = false;
+    }
+    // ---- FILTER (0.9.49): a high pass and a low pass, DEPTH their resonance
+    if (f.FiltOn()) {
+      auto hz = [](float v) { return 20.0f * powf(1000.0f, std::max(0.0f, std::min(1.0f, v))); };
+      const float ht = hz(f.fhp), lt = hz(f.flp);
+      if (!filt_was) { hp_hz = ht; lp_hz = lt; hp_l = Svf(); hp_r = Svf(); lp_l = Svf(); lp_r = Svf(); }
+      hp_hz += (ht - hp_hz) * 0.2f;
+      lp_hz += (lt - lp_hz) * 0.2f;
+      const float dep = std::max(0.0f, std::min(1.0f, f.fres));
+      const float q = 0.707f + 7.0f * dep * dep;
+      const float gh = Svf::G(std::min(hp_hz, 20000.0f)), gl = Svf::G(std::min(lp_hz, 20000.0f));
+      const bool do_hp = f.fhp > 0.004f, do_lp = f.flp < 0.996f;
+      for (size_t n = 0; n < kBlock; ++n) {
+        float lo, hi;
+        if (do_hp) { hp_l.Run(l[n], gh, q, &lo, &hi); l[n] = hi; hp_r.Run(r[n], gh, q, &lo, &hi); r[n] = hi; }
+        if (do_lp) { lp_l.Run(l[n], gl, q, &lo, &hi); l[n] = lo; lp_r.Run(r[n], gl, q, &lo, &hi); r[n] = lo; }
+      }
+      filt_was = true;
+    } else {
+      filt_was = false;
     }
     // ---- MOD
     if (f.mamt > 1e-4f && f.mtype >= 5) {  // 0.9.47: the filters. RATE: cutoff 40 Hz-20 kHz, DEPTH: resonance
@@ -296,14 +322,15 @@ static FxSet TrackFx(int t) {
   f.rsize = TP(t, T_TFX_RSIZE); f.rtone = TP(t, T_TFX_RTONE); f.ramt = TP(t, T_TFX_RAMT);
   f.eq[0] = TP(t, T_EQ_LOW); f.eq[1] = TP(t, T_EQ_MID); f.eq[2] = TP(t, T_EQ_HIGH);  // 0.9.47: the track's own EQ
   f.eq[3] = TP(t, T_EQ_MID_FREQ); f.eq[4] = TP(t, T_EQ_LOW_FREQ); f.eq[5] = TP(t, T_EQ_HIGH_FREQ);
+  f.fhp = TP(t, T_TFX_FHP); f.flp = TP(t, T_TFX_FLP); f.fres = TP(t, T_TFX_FRES);
   return f;
 }
 
 static int PfxParse(const char* a) {
   int s, mt;
-  float v[16];
-  int n = sscanf(a, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &s, &mt, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9],
-                 &v[10], &v[11], &v[12], &v[13], &v[14], &v[15]);
+  float v[19];
+  int n = sscanf(a, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &s, &mt, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9],
+                 &v[10], &v[11], &v[12], &v[13], &v[14], &v[15], &v[16], &v[17], &v[18]);
   if (n >= 12 && s >= 0 && s < 128) {
     auto c = [](float x) { return std::max(0.0f, std::min(1.0f, x)); };
     FxSet& f = g_pfx[s];
@@ -312,6 +339,7 @@ static int PfxParse(const char* a) {
     f.ddiv = std::max(0.0f, std::min((float)(kNumDivs - 1), v[3])); f.dfb = c(v[4]); f.dtone = c(v[5]); f.damt = c(v[6]);
     f.rsize = c(v[7]); f.rtone = c(v[8]); f.ramt = c(v[9]);
     if (n >= 18) for (int k = 0; k < 6; ++k) f.eq[k] = c(v[10 + k]);
+    if (n >= 21) { f.fhp = c(v[16]); f.flp = c(v[17]); f.fres = c(v[18]); }
   }
   return 0;
 }

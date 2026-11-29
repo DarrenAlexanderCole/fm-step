@@ -32,17 +32,20 @@ const (
 	pageEnv = iota
 	pageTrim
 	pageTune
+	pageKey    // 0.9.49: the sound across the pads as keys (chopkey.go)
 	pageEQ     // 0.9.47: 3-band EQ (padfx.go)
 	pageMod    // 0.9.46 PAD DESIGN: the effects (padfx.go)
 	pageDelay  //
 	pageReverb //
 )
 
-var pageNames = []string{"ENV", "TRIM", "TUNE", "EQ", "MOD", "DELAY", "REVERB"}
-var pageTabs = []string{"ENV", "TRIM", "TUNE", "EQ", "MOD", "DLY", "VERB"} // the title row's tabs
+var pageNames = []string{"ENV", "TRIM", "TUNE", "KEY", "EQ", "FILTER", "DELAY", "REVERB"} // 0.9.49: FILTER (was MOD; MOD is SHIFT there)
+var pageTabs = []string{"ENV", "TRIM", "TUNE", "KEY", "EQ", "FILT", "DLY", "VERB"}        // the title row's tabs
 
 // sampler UI state (in smpState via these fields)
 type padUI struct {
+	keyDown  [16]bool // 0.9.49 KEY: pads held
+	keyHits  []keyHit
 	page     int
 	track    bool   // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
 	fxKey    string // 0.9.47: the effect knob turned last (the EQ lights its band)
@@ -209,6 +212,7 @@ func (a *app) smpButton(note byte, down bool) bool {
 
 // smpScreen: the three buttons above the screen
 func (a *app) smpScreen(b int) {
+	a.puiSane()
 	i := a.padSel()
 	switch a.smp.view {
 	case smpTape:
@@ -224,10 +228,18 @@ func (a *app) smpScreen(b int) {
 		switch b {
 		case 0:
 			if !a.pads.recOn {
+				a.in.eqView = false
 				a.samplerOpen(smpShaper)
+			} else {
+				a.say("RECORDING  ·  HIT " + slotName(i) + " TO STOP FIRST")
 			}
-		case 1:
-			a.recInToggle()
+		case 1: // 0.9.49: the input EQ (the pad being sampled onto records)
+			a.in.eqView = !a.in.eqView
+			if a.in.eqView {
+				a.say("INPUT EQ  ·  K1 LOW  ·  K2 MID  ·  K3 HIGH  ·  SHIFT: FREQUENCIES")
+			} else {
+				a.say("SAMPLE IN  ·  HIT " + slotName(i) + " TO RECORD")
+			}
 		case 2: // 0.9.31: INPUT (sampin.go)
 			a.inNext(1)
 		}
@@ -291,10 +303,20 @@ func (a *app) smpScreen(b int) {
 				a.padSend(i)
 				a.padsChanged()
 				a.say(map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev])
-			case 2: // 0.9.46: on to the effects (0.9.47: EQ first)
+			case 2: // 0.9.49: on to KEY (then the effects)
+				a.pui.page = pageKey
+				a.say("KEY  ·  THE PADS PLAY " + s.Name + " UP THE KEYS  ·  K1 OCTAVE  ·  K2 SCALE  ·  K3 ROOT")
+			}
+		case pageKey:
+			switch b {
+			case 0:
+				a.pui.page = pageTune
+				a.say("TUNE")
+			case 2:
 				a.pui.page = pageEQ
 				a.say("EQ  ·  K1 LOW  ·  K2 MID  ·  K3 HIGH  ·  SHIFT: FREQUENCIES")
 			}
+			a.paintPads()
 		}
 	}
 }
@@ -317,7 +339,11 @@ func (a *app) smpPush() {
 			a.dirty = true
 			return
 		}
-		a.inMonToggle() // 0.9.48: PUSH: MONITOR on / off (MIDDLE records)
+		if a.shift { // 0.9.49: MONITOR stays on outside SAMPLE IN
+			a.inKeepToggle()
+			return
+		}
+		a.inMonToggle() // 0.9.48: PUSH: MONITOR on / off
 	}
 }
 
@@ -382,6 +408,26 @@ func (a *app) smpPad(idx int, vel byte, on bool) {
 			a.say("IT GOES ONTO " + slotName(a.padSel()))
 			a.paintPads()
 		}
+		return
+	}
+	if a.keyPad(idx, vel, on) { // 0.9.49 KEY
+		return
+	}
+	if a.smp.view == smpRecIn { // 0.9.49: the pad sampled onto records / stops; another pad is the new target
+		if !on {
+			return
+		}
+		switch {
+		case idx == a.smp.sel:
+			a.recInToggle()
+		case a.pads.recOn:
+			a.say("RECORDING ONTO " + slotName(a.padSel()) + "  ·  HIT IT TO STOP")
+		default:
+			a.smp.sel = idx
+			a.say("SAMPLE IN ONTO " + slotName(a.padSel()) + "  ·  HIT IT AGAIN TO RECORD")
+		}
+		a.paintPads()
+		a.dirty = true
 		return
 	}
 	i := a.slotIdx(idx)
@@ -476,17 +522,37 @@ func (a *app) smpPaintPad(i int) {
 }
 
 func (a *app) smpPaintPads() {
+	if a.smp.view == smpShaper && a.pui.page == pageKey && !a.pui.track && a.smp.ask < 0 { // 0.9.49
+		a.paintKeyPads()
+		return
+	}
 	for i := 0; i < 16; i++ {
 		a.smpPaintPad(i)
 		if a.pcopy.on && a.pcopy.src >= 0 && a.slotIdx(i) == a.pcopy.src { // 0.9.48: the pad being copied
 			a.padColour(i, 127, 127, 127)
+		}
+		if a.smp.view == smpRecIn && i == a.smp.sel { // 0.9.49: the pad that records: red
+			if a.pads.recOn {
+				a.padColour(i, 127, 0, 0)
+			} else {
+				a.padColour(i, 60, 4, 2)
+			}
 		}
 	}
 }
 
 // ---------------------------------------------------------------- knobs
 
+// puiSane (0.9.49): TRACK has only the effect pages. 0.9.48 crashed
+// (index out of range in drawPadFx) when SAMPLE opened ENV with TRACK on.
+func (a *app) puiSane() {
+	if a.pui.track && !isFxPage(a.pui.page) {
+		a.pui.page = pageEQ
+	}
+}
+
 func (a *app) smpKnob(k, delta int) {
+	a.puiSane()
 	a.ui.touchKey, a.ui.touchAt = fmt.Sprintf("smp%d", k), time.Now()
 	a.smp.acc2 = k
 	i := a.padSel()
@@ -554,6 +620,9 @@ func (a *app) smpKnob(k, delta int) {
 		case 2:
 			a.trimMarker(true, delta, false)
 		}
+	case pageKey:
+		a.keyKnob(k, delta)
+		return
 	case pageTune:
 		key := func(name string) string { return fmt.Sprintf("pad%d:%s", i, name) }
 		switch { // 0.9.28: pick-up, then the knob's whole range
@@ -629,6 +698,7 @@ func (a *app) recInToggle() {
 		a.pads.recStop, a.pads.stopAt = true, time.Now()
 		a.dsp.send("PRECSTOP %s", a.pui.recPath)
 		a.say("STOPPED  ·  SAVING " + slotName(i) + " TO THE CARD")
+		a.paintPads()
 		return
 	}
 	dir := filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "samples", "recorded")
@@ -655,13 +725,18 @@ func (a *app) recInToggle() {
 		frames = int(math.Round(a.inLenSecs() * 48000))
 	}
 	a.pads.recFrames = frames
-	a.dsp.send("PREC %d %d", i, frames)
+	a.dsp.pads.mu.Lock()
+	a.dsp.pads.recWait = frames > 0
+	a.dsp.pads.mu.Unlock()
+	a.dsp.send("PREC %d %d %d", i, frames, b2i(frames > 0)) // 0.9.49: a set length starts on the first hit
 	if frames > 0 {
-		a.say(fmt.Sprintf("RECORDING %s ONTO %s  ·  STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i)))
+		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS ON THE FIRST HIT, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i)))
 	} else {
-		a.say("RECORDING ONTO " + slotName(i) + "  ·  MIDDLE: STOP (UP TO 5 MIN)")
+		a.say("RECORDING ONTO " + slotName(i) + "  ·  HIT IT AGAIN TO STOP (UP TO 5 MIN)")
 	}
-	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames)
+	bpm, heard := a.inBpm()
+	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d bpm=%.1f heard=%t eq=%t", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames, bpm, heard, a.inEqOn())
+	a.paintPads()
 }
 
 // ---------------------------------------------------------------- SAMPLE SELECT
@@ -898,6 +973,7 @@ func (a *app) browseLoad(chop bool) {
 
 func (a *app) drawSampler(c *gfx.Canvas) {
 	a.padsTick()
+	a.puiSane()
 	switch a.smp.view {
 	case smpTape:
 		a.drawBrowser(c)
@@ -919,6 +995,8 @@ func (a *app) drawSampler(c *gfx.Canvas) {
 			a.drawTrim(c)
 		case a.pui.page == pageTune:
 			a.drawTune(c)
+		case a.pui.page == pageKey:
+			a.drawKeyPage(c)
 		default:
 			a.drawShaper(c)
 		}
@@ -931,8 +1009,8 @@ func (a *app) padTitle(c *gfx.Canvas, i int) {
 	s := a.pslot(i)
 	c.Text(10, 46, slotName(i), gfx.Big, uText, gfx.Left|gfx.Mid)
 	name := s.Name
-	if len(name) > 9 { // 0.9.46: six tabs now
-		name = name[:9]
+	if len(name) > 5 { // 0.9.49: eight tabs now
+		name = name[:5]
 	}
 	if s.loading {
 		name += "  ·  LOADING"

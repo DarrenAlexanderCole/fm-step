@@ -32,6 +32,7 @@ const (
 
 // uiState: animation and timing for the new screens.
 type uiState struct {
+	eqInput   bool    // 0.9.49: graphEQWith draws SAMPLE IN's input, not the mix
 	juice     float64 // 0.9.25: the curve's breath (follows the output level)
 	rackSlot  int     // 0.9.25 RACK; 0.9.41: the row on MASTER
 	rackFace  int     // 0.9.41: 0 MASTER, 1 GLOBAL
@@ -102,6 +103,11 @@ func (a *app) uiHeader(c *gfx.Canvas) {
 	}
 	if a.sq.recArm {
 		c.Circle(306, 13.5, 3, uRed, 1)
+	}
+	if a.in.keep && a.in.monOn { // 0.9.49: an input plays under everything
+		w := gfx.Small.Width(inNames[a.inSrc()]) + 10
+		c.RoundRect(208-w, 7.5, w, 12, 6, uRed, 0.85)
+		c.Text(208-w/2, 13.5, inNames[a.inSrc()], gfx.Small, uBG, gfx.Center|gfx.Mid)
 	}
 	a.mtBadge(c)
 	a.uiTally(c)
@@ -392,10 +398,23 @@ func (a *app) graphEQWith(c *gfx.Canvas, col uint32, val func(string) float64, l
 	}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
 		c.Text(logX(l.f, gx0, gx1), gy1+5, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
 	}
-	// the music: mix spectrum, soft grey, from the bottom
-	sxs, sys := a.specCurve(&a.ui.spec.show, gx0, gy0+6, gx1, gy1, -72, 0)
-	c.FillBetween(sxs, sys, gy1, 0xFFFFFF, 0.07)
-	c.Polyline(sxs, sys, 0.8, 0xFFFFFF, 0.22)
+	// the music: mix spectrum, soft grey, from the bottom (0.9.49: SAMPLE IN's
+	// EQ shows the input instead, on the same frequency scale)
+	var sxs, sys []float64
+	if a.ui.eqInput {
+		nb := max(2, a.in.nb)
+		for b := 0; b < nb; b++ {
+			f := 40 * math.Pow(300, (float64(b)+0.5)/float64(nb))
+			sxs = append(sxs, logX(f, gx0, gx1))
+			sys = append(sys, gy1-(gy1-gy0-6)*math.Max(0, math.Min(1, a.in.bandS[b])))
+		}
+		c.FillBetween(sxs, sys, gy1, 0xFFFFFF, 0.10)
+		c.Polyline(sxs, sys, 1, 0xFFFFFF, 0.45)
+	} else {
+		sxs, sys = a.specCurve(&a.ui.spec.show, gx0, gy0+6, gx1, gy1, -72, 0)
+		c.FillBetween(sxs, sys, gy1, 0xFFFFFF, 0.07)
+		c.Polyline(sxs, sys, 0.8, 0xFFFFFF, 0.22)
+	}
 
 	lo, mi, hi := val("eq_low"), val("eq_mid"), val("eq_high")
 	fl, fm, fh := eqLowHz(val("eq_low_freq")), eqMidHz(val("eq_mid_freq")), eqHighHz(val("eq_high_freq"))

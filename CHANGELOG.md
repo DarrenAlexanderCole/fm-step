@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.50 — 29 Nov (SAMPLE IN EQ and pad record, clean loops, FILTER, KEY)
+- 0.9.48 test: one crash (the app restarted itself): SAMPLE opened CHOP's ENV page while TRACK was on, and the effect page drawing looked up page -3. TRACK now always lands on an effect page; regression test.
+- SAMPLE IN: **the pad you are sampling onto records** (hit it again to stop); another pad picks the target. The middle button is now **INPUT EQ** (LOW / MID / HIGH, SHIFT: their frequencies), over the input's spectrum, usable while recording; flip back and forth. BACK stays on the left. The EQ is on what is recorded, metered and monitored, from any input.
+- SAMPLE IN spectrum: 64 bands (was 32), twice as fast, drawn like the parameter pages (soft fill, bright line, falling peaks).
+- **SHIFT + PUSH: MONITOR stays on** outside SAMPLE IN, so the phone (or the rear inputs) can play under the jam. A red chip with the input's name sits in the top bar while it does; PUSH in SAMPLE IN (MONITOR off) ends it.
+- Loops from a set LENGTH were not clean: the phone's song was not at FM-STEP's tempo (the takes measured ~107 and ~120 BPM against 134), and the take started whenever MIDDLE was pressed. Now on an input the LENGTH counts in the **BPM it hears** (when sure enough; shown as HEARD), a set length **starts on the first hit** (with 3 ms kept from before it), and a looping pad **crossfades its end into its start** (no click at the seam).
+- CHOP: **FILTER** replaces MOD: K1 HIGH PASS, K2 LOW PASS, K3 DEPTH (resonance), drawn as the response over the live spectrum. MOD (chorus, flanger, phaser, tremolo, vibrato) moved to SHIFT: K1 TYPE, K2 RATE, K3 AMOUNT. For the pad and the track.
+- CHOP: **KEY**, a page after TUNE: the picked pad's sound across the 16 pads as keys (pad 1 as it is, then up; chords too). K1 OCTAVE, K2 SCALE (CHROMATIC or the project's KEY), K3 ROOT (the sound's own note, for the names). The keys pressed light on a keyboard with sparks coming off them, and the note, interval and chord show in text.
+- Fader SPACE ECHO popped when first moved: its filters and spring kept the last tail's state. They start clean now, it fades in over ~10 ms, and the fader eases it in over ~35 ms.
+- MUTE: muted (or not soloed) pads are off, not dim; playing pads flash brighter.
+- Engine with everything off: identical to 0.9.49.
+
 ## 0.9.49 — 29 Nov (GRID: piano roll and drum grid)
 - SEQ has three faces on the screen buttons: **STEPS | GRID | SONG** (left / middle / right). SONG is a placeholder for now (the arranger comes later). Holding the bar moved off the middle button: SHIFT + PAD BANK, as before.
 - **GRID** on a synth track: a piano roll. Pitch up the side (the KEY's notes shaded), two bars across, each note as long as it plays and as bright as its velocity, the pattern in a strip below with the window boxed. On a sample track: a **drum grid**, one row per pad with its name; a hit's height is its velocity and late / early hits sit off the line.

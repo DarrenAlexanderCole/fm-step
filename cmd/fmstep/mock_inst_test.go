@@ -169,7 +169,12 @@ func drawMono(c *gfx.Canvas, col uint32) {
 	// three oscillators stacked into one ladder filter
 	shapes := []func(p float64) float64{
 		func(p float64) float64 { return 2*p - 1 },
-		func(p float64) float64 { if p < 0.5 { return 1 }; return -1 },
+		func(p float64) float64 {
+			if p < 0.5 {
+				return 1
+			}
+			return -1
+		},
 		func(p float64) float64 { return math.Sin(2 * math.Pi * p) },
 	}
 	names := []string{"OSC 1  SAW", "OSC 2  SQUARE", "OSC 3  SINE (MOD)"}

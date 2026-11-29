@@ -53,6 +53,8 @@ struct PadVoice {
   float env = 0, rel = 0, vel = 1;
   long t = 0;
   unsigned age = 0;
+  float semi = 0;      // 0.9.49 KEY: played up / down the keys
+  bool keyed = false;  // (a keyed voice is chocked only by its own key)
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
@@ -62,9 +64,17 @@ static int16_t* g_prec = nullptr;                   // [kPadMaxFrames * 2]
 static std::atomic<long> g_prec_n{0};
 static std::atomic<int> g_prec_on{0};
 static int g_prec_slot = -1;
-static std::atomic<long> g_prec_max{kPadMaxFrames};  // 0.9.48: PREC <slot> <frames>: stops writing at exactly that length
+static std::atomic<long> g_prec_max{kPadMaxFrames};
+// 0.9.49: a take of a set length waits for the first hit (so the loop starts
+// on the beat): a fast level against a slow one, with 3 ms kept from before it
+static std::atomic<int> g_prec_wait{0};
+static float g_prec_fast = 0, g_prec_slow = 0;
+static const int kPreRoll = 144;
+static int16_t g_prec_pre[kPreRoll * 2];
+static int g_prec_pre_w = 0;
+static long g_prec_waited = 0;  // 0.9.48: PREC <slot> <frames>: stops writing at exactly that length
 
-enum { OP_PN = 200, OP_PO, OP_PX };
+enum { OP_PN = 200, OP_PO, OP_PX, OP_PNK, OP_PNKO };
 
 // ---- loader thread
 struct PadJob { int slot; double start, len; std::string path; };
@@ -135,6 +145,33 @@ static inline void PadRelease(PadVoice& v, float sec) {
   v.rel = std::max(1e-6f, std::max(v.env, 0.001f) / (std::max(0.003f, sec) * kSR));
 }
 
+static void PadOn(int slot, float vel);
+// 0.9.49 KEY: the pad's sound played at a pitch, several at once (chords)
+static void PadOnKey(int slot, float vel, float semi) {
+  if (slot < 0 || slot >= kSlots || !g_pbuf[slot].d || g_pbuf[slot].n < 64) return;
+  for (auto& v : g_pv) if (v.on && v.slot == slot && (!v.keyed || v.semi == semi)) PadRelease(v, 0.005f);
+  PadVoice* best = nullptr;
+  for (auto& v : g_pv) if (!v.on) { best = &v; break; }
+  if (!best) for (auto& v : g_pv) if (v.rel > 0 && (!best || v.env < best->env)) best = &v;
+  if (!best) { best = &g_pv[0]; for (auto& v : g_pv) if (v.age < best->age) best = &v; }
+  PadVoice& v = *best;
+  v = PadVoice();
+  v.on = v.held = true;
+  v.slot = slot;
+  v.mode = std::max(0, std::min(2, g_pset[slot].mode));  // (ONESHOT LOOP plays as LOOP while held)
+  v.vel = std::max(0.05f, std::min(1.0f, vel));
+  v.semi = std::max(-48.0f, std::min(48.0f, semi));
+  v.keyed = true;
+  v.age = ++g_pv_age;
+}
+
+static void PadOffKey(int slot, float semi) {
+  for (auto& v : g_pv) if (v.on && v.keyed && v.slot == slot && v.semi == semi && v.held) {
+    v.held = false;
+    if (v.mode >= 1) PadRelease(v, g_pset[slot].r);
+  }
+}
+
 static void PadOn(int slot, float vel) {
   if (slot < 0 || slot >= kSlots || !g_pbuf[slot].d || g_pbuf[slot].n < 64) return;
   if (g_pset[slot].mode == 3) {  // 0.9.48 ONESHOT LOOP: a hit on a looping pad stops it
@@ -161,7 +198,7 @@ static void PadOn(int slot, float vel) {
 }
 
 static void PadOff(int slot) {
-  for (auto& v : g_pv) if (v.on && v.slot == slot && v.held && v.mode != 3) {  // ONESHOT LOOP: latched
+  for (auto& v : g_pv) if (v.on && v.slot == slot && v.held && v.mode != 3 && !v.keyed) {  // ONESHOT LOOP: latched
     v.held = false;
     if (v.mode >= 1) PadRelease(v, g_pset[slot].r);
   }
@@ -249,13 +286,23 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
     double s0 = std::max(0.0, std::min(1.0, (double)p.in)) * (b.n - 2);
     double s1 = std::max(s0 + 32, std::min(1.0, (double)p.out) * (b.n - 1));
     double span = s1 - s0;
-    double rate = pow(2.0, (p.pitch + p.fine * 0.01) / 12.0);
+    double rate = pow(2.0, (p.pitch + p.fine * 0.01 + v.semi) / 12.0);
+    // 0.9.49: a looping pad crossfades its end into its start (no click at the seam)
+    const double xf = std::min(240.0, span / 8);
+    auto at = [&](double pp, float* ol, float* orr) {
+      double x = p.rev ? s1 - 1 - pp : s0 + pp;
+      long i0 = std::max(0L, std::min(b.n - 2, (long)x));
+      float f = (float)(x - i0);
+      const int16_t* q = b.d + i0 * 2;
+      *ol = (q[0] + (q[2] - q[0]) * f) * (1.0f / 32768.0f);
+      *orr = (q[1] + (q[3] - q[1]) * f) * (1.0f / 32768.0f);
+    };
     float pl = cosf(p.pan * 1.5707963f) * 1.4142136f, pr = sinf(p.pan * 1.5707963f) * 1.4142136f;
     float lv = p.level * v.vel;
     float A = std::max(0.0005f, p.a) * kSR, D = p.d * kSR;
     for (size_t n = 0; n < kBlock; ++n) {
       if (v.pos >= span - 1) {
-        if ((v.mode == 2 || v.mode == 3) && v.held && v.rel == 0) v.pos = fmod(v.pos, std::max(1.0, span - 1));
+        if ((v.mode == 2 || v.mode == 3) && v.held && v.rel == 0) v.pos = v.pos - (span - 1) + xf;
         else { v.on = false; break; }
       }
       if (v.rel == 0 && v.mode == 0 && p.r > 0.006f && (span - v.pos) / rate <= p.r * kSR) PadRelease(v, p.r);
@@ -265,12 +312,17 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
         v.env = tt < A ? tt / A : (tt < A + D ? 1.0f - (1.0f - p.s) * (tt - A) / std::max(1.0f, D) : p.s);
       }
       ++v.t;
-      double x = p.rev ? s1 - 1 - v.pos : s0 + v.pos;
-      long i0 = std::max(0L, std::min(b.n - 2, (long)x));
-      float f = (float)(x - i0);
-      const int16_t* q = b.d + i0 * 2;
-      float sl = (q[0] + (q[2] - q[0]) * f) * (1.0f / 32768.0f);
-      float sr = (q[1] + (q[3] - q[1]) * f) * (1.0f / 32768.0f);
+      float sl, sr;
+      at(v.pos, &sl, &sr);
+      const bool looping = (v.mode == 2 || v.mode == 3) && v.held && v.rel == 0;
+      if (looping && xf >= 8 && v.pos > span - 1 - xf) {  // the seam: fade the start in under the end
+        const double u = (v.pos - (span - 1 - xf)) / xf;
+        float bl, br;
+        at(v.pos - (span - 1 - xf), &bl, &br);
+        const float ga = (float)sqrt(1 - u), gb = (float)sqrt(u);
+        sl = sl * ga + bl * gb;
+        sr = sr * ga + br * gb;
+      }
       float tail = (float)std::min(1.0, (span - v.pos) / (0.003 * kSR));
       float g = v.env * lv * (v.mode >= 2 ? 1.0f : tail);
       l[n] += sl * g * pl;
@@ -286,6 +338,25 @@ static void InRawSave(const char* path);  // audioin.h (0.9.34)
 
 static inline void PadRecWrite(float l, float r) {
   if (!g_prec_on.load(std::memory_order_relaxed)) return;
+  if (g_prec_wait.load(std::memory_order_relaxed)) {
+    const float x = std::max(fabsf(l), fabsf(r));
+    g_prec_fast = std::max(x, g_prec_fast * 0.999f);         // ~20 ms fall
+    g_prec_slow += (g_prec_fast - g_prec_slow) * 0.00005f;  // ~0.4 s
+    g_prec_pre[2 * g_prec_pre_w] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, l)) * 32767.0f);
+    g_prec_pre[2 * g_prec_pre_w + 1] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, r)) * 32767.0f);
+    g_prec_pre_w = (g_prec_pre_w + 1) % kPreRoll;
+    ++g_prec_waited;
+    const bool hit = g_prec_waited > kPreRoll && x > 0.02f && g_prec_fast > 2.5f * g_prec_slow + 0.01f;
+    if (!hit) return;
+    for (int k = 0; k < kPreRoll; ++k) {  // what came just before the hit
+      const int j = (g_prec_pre_w + k) % kPreRoll;
+      g_prec[2 * k] = g_prec_pre[2 * j];
+      g_prec[2 * k + 1] = g_prec_pre[2 * j + 1];
+    }
+    g_prec_n.store(kPreRoll, std::memory_order_release);
+    g_prec_wait.store(0, std::memory_order_relaxed);
+    return;
+  }
   long n = g_prec_n.load(std::memory_order_relaxed);
   if (n >= g_prec_max.load(std::memory_order_relaxed)) return;
   g_prec[2 * n] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, l)) * 32767.0f);
@@ -297,6 +368,8 @@ static bool PadHandle(const Cmd& c) {
   switch (c.op) {
     case OP_PN: PadOn(c.i[0], c.f[0]); return true;
     case OP_PO: PadOff(c.i[0]); return true;
+    case OP_PNK: PadOnKey(c.i[0], c.f[0], c.f[1]); return true;
+    case OP_PNKO: PadOffKey(c.i[0], c.f[1]); return true;
     case OP_PX:  // STOP: silence, the effects' tails too (0.9.46)
       for (auto& v : g_pv) v.on = false;
       for (auto* u : g_pfu) u->owner = -1;  // PadFxFor resets a unit before it is used again
@@ -310,6 +383,8 @@ static bool PadHandle(const Cmd& c) {
 static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PN")) { c->op = OP_PN; return sscanf(a, "%d %f", &c->i[0], &c->f[0]) == 2; }
   if (!strcmp(op, "PO")) { c->op = OP_PO; return sscanf(a, "%d", &c->i[0]) == 1; }
+  if (!strcmp(op, "PNK")) { c->op = OP_PNK; return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) == 3; }  // 0.9.49 KEY
+  if (!strcmp(op, "PNKO")) { c->op = OP_PNKO; return sscanf(a, "%d %f", &c->i[0], &c->f[1]) == 2; }
   if (!strcmp(op, "PX")) { c->op = OP_PX; return 1; }
   if (!strcmp(op, "PFX")) return PfxParse(a);  // 0.9.46
   if (!strcmp(op, "PSOLO")) {  // 0.9.29: PSOLO <slot> <0|1>
@@ -348,10 +423,13 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PCLR")) { int s; if (sscanf(a, "%d", &s) == 1 && s >= 0 && s < kSlots) PadInstall(s, nullptr, 0); return 0; }
   if (!strcmp(op, "PTRK")) { int t = -1; sscanf(a, "%d", &t); g_pad_track.store(t >= 0 && t < kTracks ? t : -1); return 0; }
   if (!strcmp(op, "PREC")) {
-    int s = -1;
+    int s = -1, trig = 0;
     long fr = 0;
-    if (sscanf(a, "%d %ld", &s, &fr) >= 1 && s >= 0 && s < kSlots) {
+    if (sscanf(a, "%d %ld %d", &s, &fr, &trig) >= 1 && s >= 0 && s < kSlots) {
       g_prec_max.store(fr > 0 ? std::min(fr, kPadMaxFrames) : kPadMaxFrames);
+      g_prec_fast = g_prec_slow = 0; g_prec_pre_w = 0; g_prec_waited = 0;
+      memset(g_prec_pre, 0, sizeof(g_prec_pre));
+      g_prec_wait.store(trig ? 1 : 0);  // 0.9.49: PREC slot frames 1: start on the first hit
       g_prec_slot = s; g_prec_n.store(0); InRawArm(); g_prec_on.store(1);
     }
     return 0;
@@ -400,5 +478,5 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
 // out thread: how far SAMPLE IN has got
 static void PadReport(int tick) {
   for (auto& g : g_gring) if (int16_t* p = g.exchange(nullptr)) free(p);
-  if (tick % 25 == 0 && g_prec_on.load()) { printf("PRECLEN %ld\n", g_prec_n.load()); }
+  if (tick % 25 == 0 && g_prec_on.load()) { printf("PRECLEN %ld %d\n", g_prec_n.load(), g_prec_wait.load()); }
 }

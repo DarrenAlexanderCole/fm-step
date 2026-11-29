@@ -832,7 +832,7 @@ func (a *app) onSeqButton(note byte) bool {
 	case controls.BtnSample: // 0.9.28: the selected track's sound: synth pages, or the SHAPER (9-16)
 		a.ui.scope = 0
 		if seq.IsSample(a.proj.Track) {
-			a.pui.page = pageEnv
+			a.pui.page, a.pui.track = pageEnv, false
 			a.shaperOpen()
 			return true
 		}

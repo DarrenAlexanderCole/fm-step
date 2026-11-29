@@ -44,6 +44,7 @@ var Defaults = map[string]float64{
 	"tfx_mtype": 0, "tfx_mrate": 0.3, "tfx_mdepth": 0.5, "tfx_mamt": 0,
 	"tfx_ddiv": 4, "tfx_dfb": 0.35, "tfx_dtone": 0.6, "tfx_damt": 0,
 	"tfx_rsize": 0.5, "tfx_rtone": 0.6, "tfx_ramt": 0,
+	"tfx_fhp": 0, "tfx_flp": 1, "tfx_fres": 0, // 0.9.49 FILTER
 	"inst_ver": 0,
 }
 
