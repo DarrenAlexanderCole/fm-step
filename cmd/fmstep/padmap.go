@@ -5,7 +5,8 @@ package main
 // right): its name, its wave, ONE SHOT / GATE / LOOP, the mute group and
 // whether it has effects. Pads play and pick; DATA picks too; PUSH or the
 // middle button opens the pad in CHOP; left / right change the bank;
-// SHIFT + LOOP again goes back.
+// SHIFT + LOOP again goes to PATTERNS (0.9.48: from PATTERNS, SHIFT + LOOP
+// opens the PAD MAP of the bank on screen).
 
 import (
 	"fmt"
@@ -21,7 +22,7 @@ func (a *app) padMapToggle() {
 		return
 	}
 	a.smpEnter(smpMap)
-	a.say("PAD MAP  ·  BANK " + bankName(a.pads.bank) + "  ·  PUSH: OPEN THE PAD  ·  SHIFT + LOOP: BACK")
+	a.say("PAD MAP  ·  BANK " + bankName(a.pads.bank) + "  ·  PUSH: OPEN THE PAD  ·  SHIFT + LOOP: PATTERNS")
 }
 
 func (a *app) padMapButton(b int) {
@@ -39,7 +40,7 @@ func (a *app) padMapButton(b int) {
 	}
 }
 
-var modeTags = []string{"1 SHOT", "GATE", "LOOP"}
+var modeTags = []string{"1 SHOT", "GATE", "LOOP", "1S LOOP"}
 
 func (a *app) drawPadMap(c *gfx.Canvas) {
 	btnLegend(c, [3]string{"< BANK", "OPEN", "BANK >"}, -1)

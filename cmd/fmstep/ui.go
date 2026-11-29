@@ -94,11 +94,11 @@ func (a *app) uiHeader(c *gfx.Canvas) {
 	x := 221.0
 	if a.sq.playing && a.sq.posPat >= 0 {
 		c.Poly([]float64{x, x, x + 7}, []float64{9.5, 17.5, 13.5}, uLime, 1)
-		s := fmt.Sprintf("P%d %d.%d", a.sq.posPat+1, a.sq.posStep/16+1, a.sq.posStep%16/4+1)
+		s := fmt.Sprintf("%s %d.%d", patName(a.sq.posPat), a.sq.posStep/16+1, a.sq.posStep%16/4+1)
 		c.Dots(x+11, 8.5, s, dotGlyph, 1.42, uLime, 0x283019)
 	} else {
 		c.RoundRect(x, 10, 7, 7, 1.5, uDim, 1)
-		c.Dots(x+11, 8.5, fmt.Sprintf("P%d %d", a.proj.Sel+1, int(math.Round(a.proj.G["tempo"]))), dotGlyph, 1.42, uDim, 0x24241F)
+		c.Dots(x+11, 8.5, fmt.Sprintf("%s %d", patName(a.proj.Sel), int(math.Round(a.proj.G["tempo"]))), dotGlyph, 1.42, uDim, 0x24241F)
 	}
 	if a.sq.recArm {
 		c.Circle(306, 13.5, 3, uRed, 1)
@@ -921,7 +921,7 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 	p := a.pat()
 	t := a.proj.Track
 	col := tcol(t)
-	c.Text(10, 32, fmt.Sprintf("STEPS  P%d  ·  %d", a.sq.viewPat+1, p.Len), gfx.Label, uDim, gfx.Left|gfx.Mid)
+	c.Text(10, 32, fmt.Sprintf("STEPS  %s  ·  %d", patName(a.sq.viewPat), p.Len), gfx.Label, uDim, gfx.Left|gfx.Mid)
 	if a.sq.noFollow {
 		c.Text(310, 32, "HOLD BAR", gfx.Label, uOrange, gfx.Right|gfx.Mid)
 	} else {
@@ -1219,7 +1219,7 @@ func (a *app) overlayLength(c *gfx.Canvas) {
 	sheet(c, 104)
 	p := a.livePattern()
 	n := a.proj.Pat[p].Len
-	c.Text(22, 124, fmt.Sprintf("LENGTH  ·  PATTERN %d", p+1), gfx.Body, uText, gfx.Left|gfx.Mid)
+	c.Text(22, 124, fmt.Sprintf("LENGTH  ·  PATTERN %s", patName(p)), gfx.Body, uText, gfx.Left|gfx.Mid)
 	c.Dots(222, 114, fmt.Sprintf("%2d", n), dotGlyph, 4, uLime, 0x2A3018)
 	labels := []string{"1", "2", "4", "8", "1 BAR", "2 BARS", "4 BARS"}
 	for i, l := range labels {

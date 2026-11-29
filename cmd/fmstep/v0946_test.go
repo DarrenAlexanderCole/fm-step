@@ -173,14 +173,19 @@ func TestUndoRedo(t *testing.T) {
 	}
 }
 
-// 0.9.46: SHIFT + LOOP in CHOP: the PAD MAP
+// 0.9.46: SHIFT + LOOP in CHOP: the PAD MAP. 0.9.48: SHIFT + LOOP is
+// PATTERNS first, then the PAD MAP of that bank.
 func TestPadMap(t *testing.T) {
 	a, _ := chopApp(t)
 	a.shift = true
 	a.onButton(controls.BtnLoop, true)
+	if a.mode != modePatterns || a.sampOn() {
+		t.Fatalf("SHIFT + LOOP should open PATTERNS (mode %d)", a.mode)
+	}
+	a.onButton(controls.BtnLoop, true)
 	a.shift = false
 	if a.smp.view != smpMap {
-		t.Fatal("SHIFT + LOOP should open the pad map")
+		t.Fatal("SHIFT + LOOP again should open the pad map")
 	}
 	a.draw()
 	a.onButton(controls.BtnScreenRight, true)

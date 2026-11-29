@@ -25,8 +25,9 @@ import (
 
 const (
 	padSlots     = 128
-	padMaxSecs   = 20.0
-	padTrackDflt = 7 // T8: the sampler track
+	padMaxSecs   = 300.0 // 0.9.48: 5 minutes (was 20 s): SAMPLE IN FREE, and the most a pad can take
+	padWinDflt   = 20.0  // SAMPLE SELECT still offers the first 20 s of a file to begin with
+	padTrackDflt = 7     // T8: the sampler track
 )
 
 type padSlot struct {
@@ -65,16 +66,18 @@ func (s *padSlot) secs() float64 {
 }
 
 type padsState struct {
-	s        [padSlots]padSlot
-	bank     int
-	track    int
-	inited   bool
-	dirty    bool
-	savedAt  time.Time
-	recSlot  int
-	recOn    bool
-	recStop  bool // 0.9.34: the stop is on its way (ask only once)
-	recStart time.Time
+	s         [padSlots]padSlot
+	bank      int
+	track     int
+	inited    bool
+	dirty     bool
+	savedAt   time.Time
+	recSlot   int
+	recOn     bool
+	recStop   bool      // 0.9.34: the stop is on its way (ask only once)
+	stopAt    time.Time // 0.9.48: when it was asked (the file is written after)
+	recFrames int       // 0.9.48: K3 LENGTH: the take's exact length (0: FREE)
+	recStart  time.Time
 }
 
 // padData: engine replies (written by the DSP reader goroutine)
@@ -171,7 +174,7 @@ func (a *app) kitApply(b []byte) bool {
 		}
 		s.Level, s.Pan = math.Max(0, math.Min(2, s.Level)), clamp01(s.Pan)
 		s.Env.A, s.Env.D, s.Env.S, s.Env.R = clamp01(s.Env.A), clamp01(s.Env.D), clamp01(s.Env.S), clamp01(s.Env.R)
-		s.Env.Mode = max(0, min(2, s.Env.Mode))
+		s.Env.Mode = max(0, min(len(smpMotions)-1, s.Env.Mode))
 		a.pads.s[i] = s
 	}
 	return true

@@ -45,12 +45,12 @@ func TestSampleInInputs(t *testing.T) {
 		t.Fatalf("first press changed the input: %d", a.inSrc())
 	}
 	a.inNext(1) // REAR -> MIC
-	if a.inSrc() != inMic || a.char["in_mon"] != 0 {
-		t.Fatalf("mic: src %d mon %.2f", a.inSrc(), a.char["in_mon"])
+	if a.inSrc() != inMic || a.in.monOn {
+		t.Fatalf("mic: src %d mon %t", a.inSrc(), a.in.monOn)
 	}
-	a.inNext(1) // -> USB-C
-	if a.inSrc() != inUSB || a.char["in_mon"] != 1 {
-		t.Fatalf("usb: src %d mon %.2f", a.inSrc(), a.char["in_mon"])
+	a.inNext(1) // -> USB-C (0.9.48: unheard until PUSH)
+	if a.inSrc() != inUSB || a.in.monOn {
+		t.Fatalf("usb: src %d mon %t", a.inSrc(), a.in.monOn)
 	}
 	a.dsp.parseIL("IL 0.0 0.0 3 2")
 	shotPNG(t, a, "v0931-samplein-usb-menu")
@@ -110,6 +110,7 @@ func TestShiftRecShowsTape(t *testing.T) {
 }
 
 // 0.9.32: with the INPUT list open, PUSH picks; it does not record.
+// 0.9.48: with it closed, PUSH is MONITOR (MIDDLE records).
 func TestSampleInPushPicks(t *testing.T) {
 	a := newTestApp(t)
 	a.tourDone = true
@@ -121,7 +122,7 @@ func TestSampleInPushPicks(t *testing.T) {
 		t.Fatal("PUSH recorded with the list open")
 	}
 	a.smpPush()
-	if !a.pads.recOn {
-		t.Fatal("PUSH did not record with the list closed")
+	if a.pads.recOn || !a.in.monOn {
+		t.Fatalf("PUSH with the list closed: rec %t monitor %t", a.pads.recOn, a.in.monOn)
 	}
 }

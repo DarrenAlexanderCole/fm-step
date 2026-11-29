@@ -49,7 +49,7 @@ static const float kSR = 48000.0f;
 static const int kMaxVoices = 12;
 static const int kTracks = 16;  // 0.9.28: 1-8 synths, 9-16 sample tracks (pad banks A-H)
 static const int kSynthTracks = 8;
-static const int kPatterns = 16;
+static const int kPatterns = 128;  // 0.9.48: banks A-H
 static const int kSteps = 64;
 static const int kLocks = 4;
 static const size_t kBlock = plaits::kBlockSize;  // 12 frames
@@ -168,6 +168,7 @@ enum Op {
   OP_NOTE_ON, OP_NOTE_OFF, OP_ALL_OFF, OP_CLEAR_FX, OP_STEP, OP_LOCK, OP_LOCK_CLEAR,
   OP_LEN, OP_CLR, OP_PAT, OP_CHAIN, OP_PLAY, OP_STOP, OP_MUTE,
   OP_REC_ON, OP_REC_OFF, OP_REC_LOCK, OP_KILL,
+  OP_NR_ON, OP_NR_OFF, OP_NR_STOP,  // 0.9.48 NOTE REPEAT
 };
 struct Cmd { int op; int i[10]; float f[4]; };
 
@@ -781,6 +782,78 @@ static void RecLock(int t, int p, float v) {
   g_reps.Push({'L', g_seq.cur_pat, t, g_seq.cur_step, p, v, (float)slot});
 }
 
+// ------------------------------------------------------------------ note repeat
+// 0.9.48 NOTE REPEAT: while held, a pad repeats at the picked rate. On the
+// sequencer's grid when it plays (and recorded like a played note with
+// SEQ RECORD), on its own clock from the first hit when it doesn't.
+//   NRR <steps>                rate in 1/16 steps (4 = 1/4, 2/3 = 1/16T ...)
+//   NRON <t> <note> <vel> <rec>   a pad goes down (plays now)
+//   NROFF <t> <note>           it comes up
+//   NRSTOP                     NOTE REPEAT let go: all stop
+struct NrHeld { bool on; int t, note; float vel; bool rec; double next, off; bool sounding; };
+static NrHeld g_nr[16];
+static std::atomic<float> g_nr_rate{1.0f};
+static double g_nr_free = 0;  // the clock when the sequencer is stopped, in steps
+
+static void NrFire(NrHeld& h, double now) {
+  NoteOn(h.t, h.note, h.vel);
+  if (g_trace) printf("NRTRIG step=%.3f track=%d note=%d playing=%d\n", now, h.t, h.note, (int)g_seq.playing);
+  if (h.rec && g_seq.playing) RecNoteOn(h.t, h.note, h.vel);
+  h.sounding = true;
+  h.off = now + std::max(0.08, g_nr_rate.load(std::memory_order_relaxed) * 0.5);
+}
+
+static void NrRelease(NrHeld& h) {
+  if (!h.sounding) return;
+  h.sounding = false;
+  NoteOff(h.t, h.note);
+  if (h.rec) RecNoteOff(h.t, h.note);
+}
+
+static double NrNow() { return g_seq.playing ? g_seq.pos : g_nr_free; }
+
+static void NrOn(int t, int note, float vel, bool rec) {
+  if (t < 0 || t >= kTracks) return;
+  NrHeld* slot = nullptr;
+  for (auto& h : g_nr) if (h.on && h.t == t && h.note == note) slot = &h;
+  if (!slot) for (auto& h : g_nr) if (!h.on) { slot = &h; break; }
+  if (!slot) return;
+  bool any = false;
+  for (auto& h : g_nr) any = any || h.on;
+  if (!any && !g_seq.playing) g_nr_free = 0;
+  NrRelease(*slot);
+  const double now = NrNow(), rate = std::max(0.125f, g_nr_rate.load(std::memory_order_relaxed));
+  *slot = {true, t, note, vel, rec, 0, 0, false};
+  NrFire(*slot, now);
+  // the next hits: on the grid while the sequencer plays, else one rate on
+  slot->next = g_seq.playing ? (floor(now / rate + 1e-6) + 1) * rate : now + rate;
+}
+
+static void NrOff(int t, int note) {
+  for (auto& h : g_nr) if (h.on && h.t == t && h.note == note) { NrRelease(h); h.on = false; }
+}
+
+static void NrStop() { for (auto& h : g_nr) if (h.on) { NrRelease(h); h.on = false; } }
+
+static void NrBlock() {
+  bool any = false;
+  for (auto& h : g_nr) any = any || h.on;
+  const double end = NrNow() + Bpm() * 4.0 / 60.0 / kSR * kBlock;
+  if (!g_seq.playing) g_nr_free = end;
+  if (!any) return;
+  const double rate = std::max(0.125f, g_nr_rate.load(std::memory_order_relaxed));
+  for (auto& h : g_nr) {
+    if (!h.on) continue;
+    if (h.sounding && h.off < end) NrRelease(h);
+    if (h.next < end) {
+      NrRelease(h);
+      NrFire(h, h.next);
+      h.next += rate;
+      if (h.next < end) h.next = end;  // fell behind (a stop and play): no burst
+    }
+  }
+}
+
 // ------------------------------------------------------------------ fx
 struct OnePole {
   float z = 0;
@@ -1197,6 +1270,7 @@ static void RenderBlock(float* out) {
   const int spec_t = g_spec_track.load(std::memory_order_relaxed);
   float g_scope_tr[kBlock] = {0};  // the analysed track, this block
   SeqBlock();
+  NrBlock();  // 0.9.48 NOTE REPEAT
   TrackBlock tb[kTracks];
   for (int t = 0; t < kTracks; ++t) {
     int engine = std::max(0, std::min(kInstBase + kInstCount - 1, (int)lrintf(TP(t, T_ENGINE))));
@@ -1703,6 +1777,9 @@ static void Handle(const Cmd& c) {
       RecNoteOff(c.i[1], c.i[0]);
       break;
     case OP_REC_LOCK: RecLock(c.i[1], c.i[0], c.f[0]); break;
+    case OP_NR_ON: NrOn(c.i[0], c.i[1], c.f[0], c.i[2] != 0); break;
+    case OP_NR_OFF: NrOff(c.i[0], c.i[1]); break;
+    case OP_NR_STOP: NrStop(); break;
   }
 }
 
@@ -1756,6 +1833,10 @@ static int Parse(const char* line, Cmd* c) {
     return c->i[0] >= 0;
   }
   if (!strcmp(op, "A")) { c->op = OP_ALL_OFF; return 1; }
+  if (!strcmp(op, "NRON")) { c->op = OP_NR_ON; return sscanf(a, "%d %d %f %d", &c->i[0], &c->i[1], &c->f[0], &c->i[2]) >= 3; }
+  if (!strcmp(op, "NROFF")) { c->op = OP_NR_OFF; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) == 2; }
+  if (!strcmp(op, "NRSTOP")) { c->op = OP_NR_STOP; return 1; }
+  if (!strcmp(op, "NRR")) { float r = 1; sscanf(a, "%f", &r); g_nr_rate.store(std::max(0.125f, std::min(8.0f, r))); return 0; }
   if (!strcmp(op, "C")) { c->op = OP_CLEAR_FX; return 1; }
   if (!strcmp(op, "S")) {
     c->op = OP_STEP;

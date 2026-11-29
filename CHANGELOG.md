@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.48 — 29 Nov (pattern banks, note repeat, ONESHOT LOOP, SAMPLE IN up to 5 min)
+- 0.9.47 test: clean (render max 2.6 ms of 5, no xruns).
+- SAMPLE IN, coming back after recording from USB-C: it opened with a loud stutter. The input ring still held the last visit's sound and the monitor was still up, so it played that straight away. Now the engine drops what is left, waits 0.3 s for the device to settle, and **MONITOR starts off** on every visit and every input change. **PUSH turns it on** (it fades in over ~0.25 s); K2 sets how much.
+- SAMPLE IN: **K3 LENGTH**. FREE records up to **5 minutes** (was 20 s). 1 / 2 BEATS and 1 / 2 / 4 / 8 / 16 BARS stop by themselves at exactly that length at the tempo. The take is written to the card off the engine's command thread, and the screen says SAVING until the file is whole. Pads can hold up to 5 minutes; SAMPLE SELECT still offers the first 20 s of a file to begin with.
+- SAMPLE IN screen redrawn: hairline L / R meters on a dB scale (-48 … 0, green / amber / red), peak hold, and a **GAIN marker** on the same scale (GAIN spans 60 dB like the meter, so turning it up moves the marker and the bars together). The spectrum is a smooth curve with a falling peak line over the EQ pages' + grid. GAIN, MONITOR and LENGTH sit on the usual knob row.
+- CHOP: a fourth play mode, **1SHOT LOOP**. A hit starts the pad looping and it keeps going after you let go; the next hit stops it (sequenced hits too).
+- **128 patterns, banks A–H** (A1 … H16). SHIFT + LOOP opens PATTERNS from anywhere, on the bank that's playing. Left / right, DATA or PAD BANK change the bank. SHIFT + LOOP again shows that bank's PAD MAP; again: PATTERNS. Projects keep the old layout for bank A; empty banks are not written.
+- **LOOP tap: PATTERN LENGTH** stays up (also over CHOP / SAMPLE) until LOOP again; pads set the length. Holding LOOP + pad works as before.
+- **NOTE REPEAT**: hold it and hold pads to repeat them (on the grid while the sequencer plays; SEQ RECORD records the hits). A tap steps the rate: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32. The dub throw moved to **SHIFT + NOTE REPEAT**.
+- CHOP / SAMPLE: **SHIFT + ERASE copies a pad**: hit the pad to copy, then where it goes (PAD BANK in between for another bank). Sound, trim, envelope, tune, level, pan, mute group and effects go with it. ERASE cancels.
+- Engine with everything off: identical to 0.9.47.
+
 ## 0.9.47 — 29 Nov (EQ in CHOP, filters, SAMPLE IN key + BPM)
 - 0.9.46 test: effects ran clean (render max 2.5 ms of 5, no xruns); undo / redo worked.
 - CHOP: PAD | TRACK now sits in the middle, under the middle button that switches it.

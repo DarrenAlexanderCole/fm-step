@@ -91,7 +91,7 @@ func TestCommandsAndReplies(t *testing.T) {
 	if v, ok := p.Pat[2].S[7][6].LockValue("cutoff"); !ok || v != 0.45 {
 		t.Fatal("lock")
 	}
-	if _, _, _, ok := p.ApplyReply("REC 99 0 0 1 1 0"); ok {
+	if _, _, _, ok := p.ApplyReply("REC 999 0 0 1 1 0"); ok {
 		t.Fatal("out of range accepted")
 	}
 }

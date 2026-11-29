@@ -21,7 +21,8 @@ import (
 const (
 	Tracks   = 16 // 0.9.28: 1-8 synths, 9-16 sample tracks (pad banks A-H)
 	Synths   = 8
-	Patterns = 16
+	Patterns = 128 // 0.9.48: banks A-H of 16 (was 16)
+	PatBank  = 16
 	Steps    = 64
 	MaxLocks = 4
 )
@@ -185,6 +186,15 @@ func (p *Project) MarshalJSON() ([]byte, error) {
 			}
 		}
 		j.Patterns = append(j.Patterns, pj)
+	}
+	// 0.9.48: banks B-H that hold nothing are not written (an old FM-STEP
+	// reads the first 16 as before)
+	for len(j.Patterns) > PatBank {
+		l := j.Patterns[len(j.Patterns)-1]
+		if len(l.Steps) > 0 || l.Len != 16 {
+			break
+		}
+		j.Patterns = j.Patterns[:len(j.Patterns)-1]
 	}
 	return json.MarshalIndent(j, "", " ")
 }

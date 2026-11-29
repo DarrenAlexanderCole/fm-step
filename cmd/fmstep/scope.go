@@ -156,7 +156,7 @@ func (a *app) drawScopeV2(c *gfx.Canvas) {
 	c.Text(10, 31, "VISUALIZER", gfx.Big, uText, gfx.Left|gfx.Mid)
 	info := fmt.Sprintf("%d BPM", int(math.Round(a.proj.G["tempo"])))
 	if a.sq.playing && a.sq.posPat >= 0 {
-		info = fmt.Sprintf("P%d  ·  BAR %d  ·  %s", a.sq.posPat+1, a.sq.posStep/16+1, info)
+		info = fmt.Sprintf("%s  ·  BAR %d  ·  %s", patName(a.sq.posPat), a.sq.posStep/16+1, info)
 	}
 	c.Text(310, 32, info, gfx.Label, uDim, gfx.Right|gfx.Mid)
 

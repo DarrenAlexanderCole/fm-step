@@ -141,7 +141,7 @@ func (a *app) utilDo(idx int) {
 		p.Len = max(1, p.Len/2)
 		a.dsp.lines(a.proj.PatternCmds(pi))
 		a.sq.projDirty = true
-		a.say(fmt.Sprintf("PATTERN %d: %d STEPS", pi+1, p.Len))
+		a.say(fmt.Sprintf("PATTERN %s: %d STEPS", patName(pi), p.Len))
 	case 2: // DOUBLE SEQ: the pattern twice over (locks too)
 		if p.Len*2 > seq.Steps {
 			a.say(fmt.Sprintf("LONGEST IS %d STEPS", seq.Steps))
@@ -158,7 +158,7 @@ func (a *app) utilDo(idx int) {
 		p.Len *= 2
 		a.dsp.lines(a.proj.PatternCmds(pi))
 		a.sq.projDirty = true
-		a.say(fmt.Sprintf("PATTERN %d: %d STEPS", pi+1, p.Len))
+		a.say(fmt.Sprintf("PATTERN %s: %d STEPS", patName(pi), p.Len))
 	case 4: // COMPRESSOR: the recorder's COMP + FX page
 		a.mtShow(true)
 		a.mt.compPage = true
@@ -296,7 +296,7 @@ func (a *app) utilClearPattern() {
 	a.proj.Pat[pi].Len = l
 	a.dsp.lines(a.proj.PatternCmds(pi))
 	a.sq.projDirty = true
-	a.say(fmt.Sprintf("PATTERN %d CLEARED", pi+1))
+	a.say(fmt.Sprintf("PATTERN %s CLEARED", patName(pi)))
 }
 
 // utilClearAuto: drop the recorded knob moves (step locks)
@@ -318,9 +318,9 @@ func (a *app) utilClearAuto(track bool) {
 	a.sq.auto = nil
 	a.sq.projDirty = true
 	if track {
-		a.say(fmt.Sprintf("AUTOMATION CLEARED: TRACK %d, PATTERN %d (%d MOVES)", a.proj.Track+1, pi+1, n))
+		a.say(fmt.Sprintf("AUTOMATION CLEARED: TRACK %d, PATTERN %s (%d MOVES)", a.proj.Track+1, patName(pi), n))
 	} else {
-		a.say(fmt.Sprintf("AUTOMATION CLEARED: PATTERN %d (%d MOVES)", pi+1, n))
+		a.say(fmt.Sprintf("AUTOMATION CLEARED: PATTERN %s (%d MOVES)", patName(pi), n))
 	}
 }
 

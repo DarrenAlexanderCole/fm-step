@@ -46,9 +46,17 @@ static std::atomic<float> g_in_adj{1.0f};
 static float g_in_mon_s = 0.0f;   // MONITOR, smoothed (no pop when SAMPLE IN opens)
 static int g_in_ramp = 0;         // frames into the fade-in after the input (re)starts
 static const int kInRamp = 960;   // 20 ms
+// 0.9.48: coming back to SAMPLE IN (or changing the input) the engine starts
+// clean: the rings are dropped, the resamplers re-prime, the monitor falls to
+// silence, and nothing is passed on for kInSettle frames while the device
+// opens and settles (0.9.47 played what was left in the ring from the last
+// visit - a loud stutter from the phone that wasn't playing any more).
+static std::atomic<int> g_in_flush{1};
+static long g_in_settle = 0;
+static const long kInSettle = 48000 * 3 / 10;  // 0.3 s
 // 0.9.34: the raw input (before the rate change), recorded with a pad, saved to
 // FMSTEP/logs so a bad take can be checked against what the device delivered
-static const long kInRawMax = 21L * 48000;
+static const long kInRawMax = 21L * 48000;  // (the first 21 s of a take are enough to check the device)
 static int16_t* g_in_raw = nullptr;
 static std::atomic<long> g_in_raw_n{0};
 static std::atomic<int> g_in_raw_on{0};
@@ -63,12 +71,24 @@ static int InDevIndex(int src) { return src == 2 ? 1 : src; }
 // MIX (src 0) is filled from the mix itself in the sample loop.
 static void InBlock() {
   g_in_have = false;
+  if (g_in_flush.exchange(0, std::memory_order_acq_rel)) {
+    for (InDev* d : g_in_dev) if (d) d->rs.started = false;
+    g_in_ramp = 0;
+    g_in_mon_s = 0.0f;
+    g_in_settle = kInSettle;
+  }
   const int src = g_in_src.load(std::memory_order_relaxed);
   if (!g_in_act.load(std::memory_order_relaxed) || src <= 0 || src > 3) return;
   InDev* d = g_in_dev[InDevIndex(src)];
   if (!d) return;
   const int rate = d->rate.load(std::memory_order_relaxed);
   if (rate <= 0 || d->state.load(std::memory_order_relaxed) <= 0) { d->rs.started = false; g_in_ramp = 0; return; }
+  if (g_in_settle > 0) {  // 0.9.48: let the device settle; take nothing old
+    g_in_settle -= (long)kBlock;
+    d->rs.started = false;
+    g_in_ramp = 0;
+    return;
+  }
   const double step = rate / 48000.0;
   if (fabs(d->rs.step - step) > 1e-9) { d->rs.Init(step, kBlock); }
   float tmp[kBlock * 2];
@@ -110,11 +130,12 @@ static void InBlock() {
   g_in_have = true;
 }
 
-// audio thread, per frame: MONITOR glides (~40 ms) instead of jumping, and
-// starts from silence each time the input comes on
+// audio thread, per frame: MONITOR glides instead of jumping, and starts
+// from silence each time the input comes on (0.9.48: up in ~0.25 s, down in
+// ~40 ms)
 static inline float InMonitorGain() {
   const float t = g_in_have ? g_in_mon.load(std::memory_order_relaxed) : 0.0f;
-  g_in_mon_s += (t - g_in_mon_s) * 0.0005f;
+  g_in_mon_s += (t - g_in_mon_s) * (t > g_in_mon_s ? 0.0001f : 0.0005f);
   return g_in_mon_s;
 }
 
@@ -182,14 +203,15 @@ static int InParse(const char* op, const char* a) {
     int s = 0;
     sscanf(a, "%d", &s);
     s = std::max(0, std::min(3, s));
-    if (s != g_in_src.exchange(s)) g_ana_reset.store(1);  // 0.9.47: another source, another song
+    if (s != g_in_src.exchange(s)) { g_ana_reset.store(1); g_in_flush.store(1); }  // 0.9.47: another source, another song
     return 0;
   }
   if (!strcmp(op, "INARESET")) { g_ana_reset.store(1); return 0; }
   if (!strcmp(op, "INACT")) {
     int s = 0;
     sscanf(a, "%d", &s);
-    if (s && !g_in_act.load()) { g_in_under.store(0); g_in_jumps.store(0); }
+    if (s && !g_in_act.load()) { g_in_under.store(0); g_in_jumps.store(0); g_in_flush.store(1); }
+    if (!s) g_in_flush.store(1);
     g_in_act.store(s != 0);
     return 0;
   }

@@ -30,7 +30,7 @@
 //   SCRUBPOS <0..1>             scrub head target in the grab
 //   TAPEMON <0|1>               stream the tape's levels ("TW ...") for the TAPE view
 //   CHOPTRK <t|-1>              track t's notes play slices (note 36 = slice 1)
-//   CHOPCFG <motion> <drift>    motion (0 one-shot, 1 gate, 2 loop) and drift for those
+//   CHOPCFG <motion> <drift>    motion (0 one-shot, 1 gate, 2 loop, 3 one-shot loop) and drift for those
 //   LOAD <file.wav>             a WAV from the card becomes the grab (to chop)
 //   LOADAT <sec> <file.wav>    the same, starting <sec> into the file (a MIXTAPE take)
 //   LOADKIT <folder>            up to 16 WAVs in a folder, one per pad (KIT reply)
@@ -534,13 +534,18 @@ static void SliceOn(int i, float vel, float lag_ms, int mode) {
   const SliceDef& d = g_slc[i];
   if (d.end - d.start < 64) return;  // no slice on this pad (short kit, few hits)
   long s = std::max(0L, std::min(g_grab_len - 2, d.start)), e = std::max(s + 64, std::min(g_grab_len - 1, d.end));
+  if (g_senv[i].mode >= 0) mode = g_senv[i].mode;  // SHAPER: the pad's own mode
+  if (mode == 3) {  // 0.9.48 ONESHOT LOOP: a hit on a looping slice stops it
+    bool was = false;
+    for (auto& v : g_sv) if (v.on && v.slice == i && v.mode == 3 && v.held && v.rel == 0) { v.held = false; SliceRelease(v, g_senv[i].r); was = true; }
+    if (was) return;
+  }
   // gate / one-shot retrigger: a slice already playing is released (choke)
   for (auto& v : g_sv) if (v.on && v.slice == i && v.rel == 0) SliceRelease(v, 0.005f);
   SliceVoice* best = nullptr;
   for (auto& v : g_sv) if (!v.on) { best = &v; break; }
   if (!best) for (auto& v : g_sv) if (v.rel > 0 && (!best || v.env < best->env)) best = &v;
   if (!best) { best = &g_sv[0]; for (auto& v : g_sv) if (v.age < best->age) best = &v; }
-  if (g_senv[i].mode >= 0) mode = g_senv[i].mode;  // SHAPER: the pad's own mode
   SliceVoice& v = *best;
   v = SliceVoice();
   v.on = true; v.slice = i; v.mode = mode; v.start = s; v.end = e;
@@ -553,7 +558,7 @@ static void SliceOn(int i, float vel, float lag_ms, int mode) {
 }
 
 static void SliceOff(int i) {
-  for (auto& v : g_sv) if (v.on && v.slice == i && v.held) {
+  for (auto& v : g_sv) if (v.on && v.slice == i && v.held && v.mode != 3) {  // ONESHOT LOOP: latched
     v.held = false;
     if (v.mode == 1 || v.mode == 2) SliceRelease(v, g_senv[v.slice].r);  // gate / loop: let go = release
   }
@@ -581,7 +586,7 @@ static void SamplerRender(float* l, float* r) {
       double rate = v.rate * v.spin * (1.0 - 0.055 * v.drag) * (1.0 + 0.012 * v.drag * sinf(v.wob));
       double span = (double)(v.end - v.start);
       if (v.pos >= span - 1) {
-        if (v.mode == 2 && v.held && v.rel == 0) v.pos = 0;  // LOOP: round again while held
+        if ((v.mode == 2 || v.mode == 3) && v.held && v.rel == 0) v.pos = 0;  // LOOP: round again while held
         else { v.on = false; break; }
       }
       double p = v.rev ? (double)v.end - 1 - v.pos : (double)v.start + v.pos;
@@ -642,7 +647,7 @@ static bool SamplerHandle(const Cmd& c) {
         e.d = std::max(0.0f, std::min(8.0f, c.f[1] * 0.001f));
         e.s = std::max(0.0f, std::min(1.0f, c.f[2]));
         e.r = std::max(0.003f, std::min(8.0f, c.f[3] * 0.001f));
-        e.mode = std::max(-1, std::min(2, c.i[1]));
+        e.mode = std::max(-1, std::min(3, c.i[1]));
       }
       return true;
     case OP_SL_ON: SliceOn(c.i[0], c.f[0], c.f[1], c.i[2]); return true;
@@ -707,7 +712,7 @@ static int SamplerParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "CHOPCFG")) {  // CHOPCFG <motion> <drift>: for sequenced and N-played slices
     int m = 0; float dr = 0;
     sscanf(a, "%d %f", &m, &dr);
-    g_chop_motion.store(std::max(0, std::min(2, m)));
+    g_chop_motion.store(std::max(0, std::min(3, m)));
     g_chop_drift.store(std::max(0.0f, std::min(1.0f, dr)));
     return 0;
   }

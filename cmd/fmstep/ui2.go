@@ -225,15 +225,20 @@ func (a *app) drawPatternsV2(c *gfx.Canvas) {
 	if len(a.proj.Chain) > 0 {
 		right = "CHAIN " + chainText(a.proj.Chain)
 	}
-	viewTitle(c, "PATTERNS", right, uOrange)
+	w0 := c.Text(10, 31, "PATTERNS", gfx.Big, uText, gfx.Left|gfx.Mid)
+	if right != "" {
+		c.Text(10+w0+8, 32, right, gfx.Small, uOrange, gfx.Left|gfx.Mid)
+	}
+	a.drawPatBanks(c)
 	inChain := map[int]int{}
 	for i, p := range a.proj.Chain {
 		if _, ok := inChain[p]; !ok {
 			inChain[p] = i + 1
 		}
 	}
-	for i := 0; i < 16; i++ {
-		x, y, w, h := padTile(i)
+	for pad := 0; pad < 16; pad++ {
+		i := a.sq.patBank*seq.PatBank + pad // 0.9.48: banks A-H
+		x, y, w, h := padTile(pad)
 		p := &a.proj.Pat[i]
 		playing := a.sq.playing && a.sq.posPat == i
 		bg := uint32(uPanel)
@@ -254,7 +259,7 @@ func (a *app) drawPatternsV2(c *gfx.Canvas) {
 		if playing {
 			nc = uLime
 		}
-		c.Dots(x+6, y+6, fmt.Sprintf("%d", i+1), dotGlyph, 1.6, nc, 0)
+		c.Dots(x+6, y+6, patName(i), dotGlyph, 1.6, nc, 0)
 		c.Text(x+w-6, y+9, fmt.Sprintf("%d", p.Len), gfx.Small, uFaint, gfx.Right|gfx.Mid)
 		if n, ok := inChain[i]; ok {
 			c.Circle(x+w-8, y+h-8, 5, uOrange, 1)
@@ -282,7 +287,7 @@ func (a *app) drawPatternsV2(c *gfx.Canvas) {
 			c.Text(x+6, y+26, "EMPTY", gfx.Small, uFaint, gfx.Left|gfx.Mid)
 		}
 	}
-	hint := "TAP  PLAY IT  ·  SHIFT + PADS  CHAIN  ·  ERASE + PAD  CLEAR"
+	hint := "TAP  PLAY IT  ·  LEFT / RIGHT  BANK  ·  SHIFT + LOOP  PAD MAP"
 	if len(a.proj.Chain) > 0 {
 		hint = "ERASE + LOOP  CLEAR CHAIN  ·  CHOP + PAD  COPY HERE"
 	}
@@ -290,6 +295,34 @@ func (a *app) drawPatternsV2(c *gfx.Canvas) {
 		a.animate(time.Now().Add(150 * time.Millisecond))
 	}
 	a.uiBottom(c, hint)
+}
+
+// drawPatBanks (0.9.48): A-H across the top right: the bank on screen, the
+// one playing, and which hold anything
+func (a *app) drawPatBanks(c *gfx.Canvas) {
+	const xr, y = 312.0, 33.0
+	for b := 7; b >= 0; b-- {
+		x := xr - float64(7-b)*15 - 6
+		used := false
+		for i := 0; i < seq.PatBank && !used; i++ {
+			used = a.proj.Pat[b*seq.PatBank+i].HasNotes()
+		}
+		playing := a.sq.playing && a.sq.posPat >= 0 && a.sq.posPat/seq.PatBank == b
+		col := uint32(uFaint)
+		if used {
+			col = uText
+		}
+		if b == a.sq.patBank {
+			c.RoundRect(x-6, y-6, 12, 12, 6, uOrange, 1)
+			col = uBG
+		} else if playing {
+			c.RoundRectLine(x-6, y-6, 12, 12, 6, 1, uLime, 1)
+		}
+		c.Text(x, y+0.5, string(rune('A'+b)), gfx.Small, col, gfx.Center|gfx.Mid)
+		if playing && b == a.sq.patBank {
+			c.Circle(x, y+9, 1.3, uLime, 1)
+		}
+	}
 }
 
 // ------------------------------------------------------------------ effects
@@ -387,7 +420,7 @@ func (a *app) drawProjectsV2(c *gfx.Canvas) {
 		if cur {
 			nc = uLime
 		}
-		c.Dots(x+6, y+6, fmt.Sprintf("%d", i+1), dotGlyph, 1.6, nc, 0)
+		c.Dots(x+6, y+6, patName(i), dotGlyph, 1.6, nc, 0)
 		if name == "" {
 			c.Text(x+6, y+27, "EMPTY", gfx.Small, uFaint, gfx.Left|gfx.Mid)
 			continue

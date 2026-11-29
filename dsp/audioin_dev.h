@@ -115,6 +115,8 @@ static void* InThread(void* arg) {
       if (fd < 0) { set_state(-1, g_in_info[idx]); retry_at = NowUs() + 2000000; continue; }
       delete[] buf;
       buf = new unsigned char[period * ch * bps];
+      memset(d->ring, 0, sizeof(d->ring));  // 0.9.48: nothing left over from the last time
+      g_in_flush.store(1);
       d->rate.store(rate);
       set_state(2, g_in_info[idx]);
     }

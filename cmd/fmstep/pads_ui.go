@@ -161,6 +161,11 @@ func (a *app) smpButton(note byte, down bool) bool {
 		return false // transport and recording keep working
 	case controls.BtnErase:
 		a.sq.eraseHeld = down
+		if down && a.shift && a.smp.view != smpRecIn && a.smp.view != smpTape { // 0.9.48: copy a pad
+			a.padCopyStart()
+		} else if down && a.pcopy.on {
+			a.padCopyCancel()
+		}
 		return true
 	case controls.BtnPadBank:
 		if down {
@@ -189,15 +194,12 @@ func (a *app) smpButton(note byte, down bool) bool {
 		}
 		a.dirty = true
 		return true
-	case controls.BtnNoteRepeat:
+	case controls.BtnNoteRepeat: // 0.9.48: hold + pads: repeat (noterepeat.go)
+		a.noteRepeatButton(down)
 		return true
-	case controls.BtnLoop: // 0.9.46: SHIFT + LOOP: the PAD MAP (again: back)
-		if a.shift || a.smp.view == smpMap {
-			if down {
-				a.padMapToggle()
-			}
-			return true
-		}
+	case controls.BtnLoop: // 0.9.48: LOOP: PATTERN LENGTH over CHOP / SAMPLE; SHIFT + LOOP: PATTERNS (sequi.go)
+		a.loopButton(down)
+		return true
 	}
 	if down { // any other button: leave the sampler, then it does its own thing
 		a.smpLeave()
@@ -265,7 +267,7 @@ func (a *app) smpScreen(b int) {
 		case pageEnv:
 			switch b {
 			case 0:
-				s.Env.Mode = (s.Env.Mode + 1) % 3
+				s.Env.Mode = (s.Env.Mode + 1) % len(smpMotions)
 				a.padSend(i)
 				a.padsChanged()
 				a.say(fmt.Sprintf("%s: %s", slotName(i), smpMotions[s.Env.Mode]))
@@ -315,7 +317,7 @@ func (a *app) smpPush() {
 			a.dirty = true
 			return
 		}
-		a.recInToggle()
+		a.inMonToggle() // 0.9.48: PUSH: MONITOR on / off (MIDDLE records)
 	}
 }
 
@@ -434,6 +436,17 @@ func (a *app) smpPad(idx int, vel byte, on bool) {
 		a.dsp.send("PN %d %.3f", i, v)
 	}
 	a.smp.hitAt[idx], a.smp.held[idx] = time.Now(), true
+	if s.Env.Mode == 3 { // ONESHOT LOOP: the engine starts or stops it; the screen follows
+		a.smp.latched[idx] = !a.smp.latched[idx]
+		if !a.smp.latched[idx] {
+			a.smp.hitAt[idx] = time.Time{}
+			a.say(slotName(i) + "  ·  LOOP STOPPED")
+		} else {
+			a.say(slotName(i) + "  ·  LOOPING  ·  HIT AGAIN TO STOP")
+		}
+	} else {
+		a.smp.latched[idx] = false
+	}
 	a.proj.Tracks[t].Note = note // new steps on the sample track use the last pad hit
 	a.sq.flash[t] = time.Now()
 	a.addHit(t, i, v, max(0, a.sq.posStep), 16)
@@ -465,6 +478,9 @@ func (a *app) smpPaintPad(i int) {
 func (a *app) smpPaintPads() {
 	for i := 0; i < 16; i++ {
 		a.smpPaintPad(i)
+		if a.pcopy.on && a.pcopy.src >= 0 && a.slotIdx(i) == a.pcopy.src { // 0.9.48: the pad being copied
+			a.padColour(i, 127, 127, 127)
+		}
 	}
 }
 
@@ -610,9 +626,9 @@ func (a *app) recInToggle() {
 		if a.pads.recStop { // 0.9.34: asked already (the 20 s limit asked on every redraw)
 			return
 		}
-		a.pads.recStop = true
+		a.pads.recStop, a.pads.stopAt = true, time.Now()
 		a.dsp.send("PRECSTOP %s", a.pui.recPath)
-		a.say("STOPPED  ·  " + slotName(i))
+		a.say("STOPPED  ·  SAVING " + slotName(i) + " TO THE CARD")
 		return
 	}
 	dir := filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "samples", "recorded")
@@ -633,9 +649,19 @@ func (a *app) recInToggle() {
 	a.dsp.pads.mu.Lock()
 	a.dsp.pads.recLen = 0
 	a.dsp.pads.mu.Unlock()
-	a.dsp.send("PREC %d", i)
-	a.say("RECORDING ONTO " + slotName(i) + "  ·  MIDDLE: STOP (UP TO 20 S)")
-	a.log("PAD_REC_START %s input=%s gain_db=%.1f", slotName(i), inNames[a.inSrc()], a.char["in_gain"])
+	// 0.9.48: K3 LENGTH: the engine stops writing at exactly that many frames
+	frames := 0
+	if inLens[a.inLen()].beats > 0 {
+		frames = int(math.Round(a.inLenSecs() * 48000))
+	}
+	a.pads.recFrames = frames
+	a.dsp.send("PREC %d %d", i, frames)
+	if frames > 0 {
+		a.say(fmt.Sprintf("RECORDING %s ONTO %s  ·  STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i)))
+	} else {
+		a.say("RECORDING ONTO " + slotName(i) + "  ·  MIDDLE: STOP (UP TO 5 MIN)")
+	}
+	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames)
 }
 
 // ---------------------------------------------------------------- SAMPLE SELECT
@@ -770,7 +796,7 @@ func (a *app) browseFile(e browseEnt) (float64, bool) {
 		return 0, false
 	}
 	if a.pui.bfor != e.path {
-		a.pui.bfor, a.pui.bstart, a.pui.bwin = e.path, 0, math.Min(total, padMaxSecs)
+		a.pui.bfor, a.pui.bstart, a.pui.bwin = e.path, 0, math.Min(total, padWinDflt)
 	}
 	return total, true
 }
@@ -922,7 +948,7 @@ func (a *app) padPlaying(idx int) float64 {
 	s := a.pslot(a.slotIdx(idx))
 	dur := s.secs()
 	t := time.Since(a.smp.hitAt[idx]).Seconds()
-	if s.Env.Mode == 2 && a.smp.held[idx] && dur > 0 {
+	if (s.Env.Mode == 2 && a.smp.held[idx] || s.Env.Mode == 3 && a.smp.latched[idx]) && dur > 0 {
 		return math.Mod(t, dur) / dur
 	}
 	if dur <= 0 || t > dur || (s.Env.Mode >= 1 && !a.smp.held[idx] && t > envRms(s.Env.R)/1000+0.03) {
@@ -1008,7 +1034,7 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 				c.Line(x, y0+16, x, y0+h-12, 1, shLime, 0.14)
 			}
 		}
-		if e.Mode == 2 {
+		if e.Mode >= 2 {
 			c.Line(ex(0), y0+10, ex(1), y0+10, 1.2, shPink, 0.8)
 		}
 		ey := func(v float64) float64 { return mid - amp - 4 + (1-v)*(amp*0.9) }

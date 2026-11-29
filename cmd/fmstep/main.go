@@ -447,6 +447,8 @@ type app struct {
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	in          inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
+	nr          nrState     // 0.9.48 NOTE REPEAT (noterepeat.go)
+	pcopy       padCopy     // 0.9.48 SHIFT + ERASE: copy a pad (padcopy.go)
 	usbHold     float64     // 0.9.30 USB meter peak hold (GLOBAL page)
 	usbHoldAt   time.Time
 	saveFailed  atomic.Bool      // 0.9.30 a background project save failed: save again
@@ -561,6 +563,10 @@ func (a *app) paintPads() {
 		a.paintMutePads()
 		return
 	}
+	if a.sq.loopOpen { // 0.9.48
+		a.paintSeqPads()
+		return
+	}
 	if a.smp.view != smpOff {
 		a.smpPaintPads()
 		return
@@ -606,6 +612,15 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 	}
 	if a.recHeld && on {
 		a.mt.recUsed = true // SAMPLE RECORD + pad saves; it isn't a MIXTAPE tap
+	}
+	if a.pcopy.on && a.smp.view != smpOff && a.padCopyPad(idx, on) { // 0.9.48 SHIFT + ERASE: copy a pad
+		return
+	}
+	if a.nr.held && a.nrPad(idx, vel, on) { // 0.9.48 NOTE REPEAT
+		return
+	}
+	if a.sq.loopOpen && a.quickPad(idx, on) { // 0.9.48: PATTERN LENGTH is up (over CHOP / SAMPLE too)
+		return
 	}
 	if a.smp.view != smpOff {
 		a.smpPad(idx, vel, on)
@@ -1214,13 +1229,7 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 		a.mtRecButton(down) // a tap: MIXTAPE start / stop
 		return
 	case controls.BtnNoteRepeat:
-		if down {
-			a.dsp.set("throw", 1)
-			a.threw = true
-			a.say("DUB THROW!")
-		} else {
-			a.dsp.set("throw", 0)
-		}
+		a.noteRepeatButton(down)
 		return
 	}
 	if a.seqHeldButton(note, down) {
@@ -1306,6 +1315,10 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 }
 
 func (a *app) turnPage(d int) {
+	if a.mode == modePatterns { // 0.9.48: the screen buttons change the bank
+		a.patBankStep(d)
+		return
+	}
 	if a.mode == modeTracks { // screen buttons / DATA: notes <-> mixer
 		a.ui.mixer = !a.ui.mixer
 		a.dirty = true

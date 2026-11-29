@@ -39,6 +39,58 @@ func init() {
 	charDefaults["in_gain"] = 0 // dB
 	charDefaults["in_mon"] = 1  // REAR / USB: hear it; MIC starts at 0 (feedback)
 	charDefaults["usb_fix_0932"] = 0
+	charDefaults["in_len"] = 0 // 0.9.48: K3 LENGTH (inLens)
+}
+
+// inLens (0.9.48): K3 LENGTH. FREE records until stopped (up to 5 minutes);
+// the others stop by themselves at exactly that many beats at the tempo.
+var inLens = []struct {
+	name  string
+	beats float64
+}{{"FREE", 0}, {"1 BEAT", 1}, {"2 BEATS", 2}, {"1 BAR", 4}, {"2 BARS", 8}, {"4 BARS", 16}, {"8 BARS", 32}, {"16 BARS", 64}}
+
+const inFreeMax = 300.0 // seconds: a FREE take (and the longest of any)
+
+func (a *app) inLen() int { return max(0, min(len(inLens)-1, int(a.char["in_len"]))) }
+
+// inLenSecs: how long a take will be (FREE: the most it can be)
+func (a *app) inLenSecs() float64 {
+	l := inLens[a.inLen()]
+	if l.beats == 0 {
+		return inFreeMax
+	}
+	bpm := a.proj.G["tempo"]
+	if bpm <= 0 {
+		bpm = 120
+	}
+	return math.Min(inFreeMax, l.beats*60/bpm)
+}
+
+// inMonSend: what the engine gets for MONITOR (nothing until it is turned on)
+func (a *app) inMonSend() {
+	if a.dsp == nil {
+		return
+	}
+	m := 0.0
+	if a.in.monOn {
+		m = a.char["in_mon"]
+	}
+	a.dsp.send("INMON %.3f", m)
+}
+
+// inMonToggle: PUSH on SAMPLE IN. The input is heard only when asked for.
+func (a *app) inMonToggle() {
+	a.in.monOn = !a.in.monOn
+	if a.in.monOn && a.char["in_mon"] < 0.02 {
+		a.char["in_mon"] = 0.5
+	}
+	a.inMonSend()
+	if a.in.monOn {
+		a.say(fmt.Sprintf("MONITOR ON  ·  %d%%  ·  K2: HOW MUCH", int(math.Round(a.char["in_mon"]*100))))
+	} else {
+		a.say("MONITOR OFF  ·  PUSH: LISTEN TO THE INPUT")
+	}
+	a.dirty = true
 }
 
 type inState struct {
@@ -46,6 +98,9 @@ type inState struct {
 	hold     [2]float64
 	holdAt   time.Time
 	bandPk   [32]float64 // 0.9.47: the spectrum's falling peak dots
+	bandS    [32]float64 // 0.9.48: the spectrum, smoothed for the curve
+	lenAcc   int         // 0.9.48: K3 turns, six to a step
+	monOn    bool        // 0.9.48: MONITOR is off each time SAMPLE IN opens; PUSH turns it on
 	hotAt    time.Time   // last time the input went over -1 dBFS
 	lastSrc  int
 	lastStat int
@@ -61,7 +116,7 @@ func (a *app) inApply() {
 	src := a.inSrc()
 	a.dsp.send("INSRC %d", src)
 	a.dsp.send("INGAIN %.1f", a.char["in_gain"])
-	a.dsp.send("INMON %.3f", a.char["in_mon"])
+	a.inMonSend()
 	if src == inRear || src == inMic {
 		go inputSwitch(src, a.log)
 	}
@@ -72,6 +127,7 @@ func (a *app) inActive(on bool) {
 	if a.dsp == nil {
 		return
 	}
+	a.in.monOn = false // 0.9.48: never straight into the input: PUSH turns MONITOR on
 	if on {
 		a.inApply()
 	}
@@ -87,7 +143,7 @@ func (a *app) inNext(dir int) {
 	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
 		src := (a.inSrc() + dir + 4) % 4
 		a.char["in_src"] = float64(src)
-		a.char["in_mon"] = map[bool]float64{true: 0, false: 1}[src == inMic] // the mic and the speaker: feedback
+		a.in.monOn = false // 0.9.48: another input starts unheard too
 		a.saveCharacter()
 		a.inApply()
 		a.log("INPUT %s", inNames[src])
@@ -109,8 +165,30 @@ func (a *app) inKnob(k, delta int) {
 	case 1:
 		m := math.Max(0, math.Min(1, a.char["in_mon"]+0.02*float64(delta)))
 		a.char["in_mon"] = m
-		a.dsp.send("INMON %.3f", m)
-		a.say(fmt.Sprintf("MONITOR %d%%", int(math.Round(m*100))))
+		a.inMonSend()
+		if a.in.monOn {
+			a.say(fmt.Sprintf("MONITOR %d%%", int(math.Round(m*100))))
+		} else {
+			a.say(fmt.Sprintf("MONITOR %d%% (OFF)  ·  PUSH: LISTEN", int(math.Round(m*100))))
+		}
+	case 2: // 0.9.48: LENGTH
+		if a.pads.recOn {
+			a.say("STOP RECORDING TO CHANGE THE LENGTH")
+			return
+		}
+		a.in.lenAcc += delta
+		st := a.in.lenAcc / 6
+		a.in.lenAcc -= st * 6
+		if st == 0 {
+			return
+		}
+		l := max(0, min(len(inLens)-1, a.inLen()+st))
+		a.char["in_len"] = float64(l)
+		if l == 0 {
+			a.say("LENGTH: FREE  ·  UP TO 5 MINUTES  ·  MIDDLE: STOP")
+		} else {
+			a.say(fmt.Sprintf("LENGTH: %s  ·  %.2f S AT %d BPM  ·  STOPS BY ITSELF", inLens[l].name, a.inLenSecs(), int(math.Round(a.proj.G["tempo"]))))
+		}
 	default:
 		return
 	}
@@ -185,6 +263,14 @@ func keyText(k int) string {
 	return noteNames12[k] + " MAJ"
 }
 
+// fmtSecs: 7.5 S, 1:05
+func fmtSecs(t float64) string {
+	if t < 60 {
+		return fmt.Sprintf("%.1f S", t)
+	}
+	return fmt.Sprintf("%d:%02d", int(t)/60, int(t)%60)
+}
+
 // inGapRecent: the input had holes in the last 1.5 s.
 func (d *dsp) inGapRecent() bool {
 	d.inMu.Lock()
@@ -199,6 +285,9 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	mid := "RECORD"
 	if a.pads.recOn {
 		mid = "STOP"
+		if a.pads.recStop {
+			mid = "SAVING"
+		}
 	}
 	btnLegend(c, [3]string{"BACK", mid, "INPUT"}, map[bool]int{true: 1, false: -1}[a.pads.recOn])
 	c.Text(10, 46, "SAMPLE IN", gfx.Big, uText, gfx.Left|gfx.Mid)
@@ -233,24 +322,73 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	if db(math.Max(pk[0], pk[1])) > -1 {
 		a.in.hotAt = time.Now()
 	}
-	// 0.9.47: the level (two thin bars, -60..0 dBFS, 1.5 s peak hold) ...
+	// 0.9.48: the level: two hairline meters on a dB scale (VU marks), a
+	// 1.5 s peak hold, and the GAIN marker riding the same scale (GAIN spans
+	// 60 dB like the meter: turn it up 6 dB and the marker and the bars move
+	// right by the same amount)
 	x0, w := 30.0, 270.0
+	mx := func(dbv float64) float64 { return x0 + w*math.Max(0, math.Min(1, (dbv+60)/60)) }
+	for _, t := range []float64{-48, -36, -24, -18, -12, -6, -3, 0} {
+		x := mx(t)
+		al := 0.16
+		if t == 0 || t == -6 || t == -18 {
+			al = 0.28
+		}
+		c.Line(x, 62, x, 75, 0.6, 0xFFFFFF, al)
+	}
 	for ch := 0; ch < 2; ch++ {
-		y := 64.0 + float64(ch)*8
-		col := uint32(uLime)
+		y := 64.0 + float64(ch)*7
+		c.Text(x0-9, y+1, []string{"L", "R"}[ch], gfx.Small, uDim, gfx.Center|gfx.Mid)
+		c.Line(x0, y+1, x0+w, y+1, 3, uPanel2, 1)
+		lv := pos(pk[ch])
+		if lv > 0.002 { // green to -18, amber to -6, red above
+			segs := []struct {
+				to  float64
+				col uint32
+			}{{(60 - 18) / 60.0, uLime}, {(60 - 6) / 60.0, 0xF2B33D}, {1, uRed}}
+			from := 0.0
+			for _, sg := range segs {
+				if lv <= from {
+					break
+				}
+				to := math.Min(lv, sg.to)
+				c.Line(x0+w*from, y+1, x0+w*to, y+1, 3, sg.col, 0.95)
+				from = sg.to
+			}
+		}
+		hcol := uint32(uLime)
 		if db(a.in.hold[ch]) > -6 {
-			col = 0xF2B33D // amber: loud
+			hcol = 0xF2B33D
 		}
 		if db(a.in.hold[ch]) > -1 {
-			col = uRed
+			hcol = uRed
 		}
-		c.Text(x0-9, y+2.5, []string{"L", "R"}[ch], gfx.Small, uDim, gfx.Center|gfx.Mid)
-		c.RoundRect(x0, y, w, 5, 2.5, uPanel2, 1)
-		c.RoundRect(x0, y, w*pos(pk[ch]), 5, 2.5, col, 0.95)
-		hx := x0 + w*pos(a.in.hold[ch])
-		c.Line(hx, y-1.5, hx, y+6.5, 1.2, col, 1)
+		if hx := x0 + w*pos(a.in.hold[ch]); hx > x0+1 {
+			c.Line(hx, y-1.5, hx, y+3.5, 1.4, hcol, 1)
+		}
 	}
-	// ... and what it sounds like: 32 bands, 40 Hz .. 12 kHz, with a peak dot
+	for _, t := range []struct {
+		v float64
+		s string
+	}{{-48, "-48"}, {-24, "-24"}, {-12, "-12"}, {-6, "-6"}, {0, "0"}} {
+		c.Text(mx(t.v), 80, t.s, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+	}
+	{ // GAIN marker
+		g := a.char["in_gain"]
+		gx := x0 + w*(g+24)/60
+		gc := knobCols[0]
+		c.Line(x0, 88, x0+w, 88, 0.6, gc, 0.25)
+		c.Line(x0+w*24/60, 86, x0+w*24/60, 90, 0.8, gc, 0.4) // 0 dB gain
+		c.Poly([]float64{gx - 4, gx + 4, gx}, []float64{91, 91, 85}, gc, 1)
+		lab := fmt.Sprintf("GAIN %+.1f", g)
+		if gx > x0+w-50 {
+			c.Text(gx-7, 88, lab, gfx.Small, gc, gfx.Right|gfx.Mid)
+		} else {
+			c.Text(gx+7, 88, lab, gfx.Small, gc, gfx.Left|gfx.Mid)
+		}
+	}
+	// ... and what it sounds like: a smooth curve over 32 bands, 40 Hz ..
+	// 12 kHz, coloured low to high, with its falling peak line
 	var ina inaData
 	if a.dsp != nil {
 		a.dsp.inMu.Lock()
@@ -258,27 +396,60 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		a.dsp.inMu.Unlock()
 	}
 	live := fresh && time.Since(ina.at) < 600*time.Millisecond
-	const sx0, sy0, sy1 = 16.0, 84.0, 130.0
-	bw := (304 - sx0) / 32
+	const sx0, sx1, sy0, sy1 = 16.0, 304.0, 96.0, 134.0
+	for _, f := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} { // + marks, as on the EQ pages
+		x := sx0 + math.Log(f/40)/math.Log(300)*(sx1-sx0)
+		for _, fy := range []float64{0.25, 0.5, 0.75} {
+			y := sy0 + (sy1-sy0)*fy
+			c.Line(x-1.5, y, x+1.5, y, 0.6, 0xFFFFFF, 0.10)
+			c.Line(x, y-1.5, x, y+1.5, 0.6, 0xFFFFFF, 0.10)
+		}
+	}
+	c.Line(sx0, sy1, sx1, sy1, 0.6, 0xFFFFFF, 0.14)
+	bx := func(b float64) float64 { return sx0 + (b+0.5)/32*(sx1-sx0) }
 	for b := 0; b < 32; b++ {
 		v := 0.0
 		if live {
 			v = math.Max(0, math.Min(1, (ina.bands[b]+66)/60))
 		}
-		a.in.bandPk[b] = math.Max(v, a.in.bandPk[b]-0.012)
-		x := sx0 + float64(b)*bw
-		col := gfx.Mix(knobCols[0], knobCols[2], float64(b)/31)
-		c.RoundRect(x+1, sy0, bw-2, sy1-sy0, 1.5, uPanel2, 0.5)
-		if h := (sy1 - sy0) * v; h > 0.5 {
-			c.RoundRect(x+1, sy1-h, bw-2, h, 1.5, col, 0.85)
-		}
-		c.Line(x+1.5, sy1-(sy1-sy0)*a.in.bandPk[b], x+bw-1.5, sy1-(sy1-sy0)*a.in.bandPk[b], 1, col, 0.9)
+		a.in.bandS[b] += (v - a.in.bandS[b]) * 0.5
+		a.in.bandPk[b] = math.Max(a.in.bandS[b], a.in.bandPk[b]-0.012)
 	}
+	curve := func(vals *[32]float64) ([]float64, []float64) { // Catmull-Rom, 4 steps a band
+		var xs, ys []float64
+		at := func(k int) float64 { return vals[max(0, min(31, k))] }
+		for b := 0; b < 31; b++ {
+			for st := 0; st < 4; st++ {
+				t := float64(st) / 4
+				p0, p1, p2, p3 := at(b-1), at(b), at(b+1), at(b+2)
+				v := 0.5 * (2*p1 + (p2-p0)*t + (2*p0-5*p1+4*p2-p3)*t*t + (3*p1-p0-3*p2+p3)*t*t*t)
+				xs = append(xs, bx(float64(b)+t))
+				ys = append(ys, sy1-(sy1-sy0)*math.Max(0, math.Min(1, v)))
+			}
+		}
+		xs = append(xs, bx(31))
+		ys = append(ys, sy1-(sy1-sy0)*math.Max(0, math.Min(1, vals[31])))
+		return xs, ys
+	}
+	xs, ys := curve(&a.in.bandS)
+	for k := 0; k+1 < len(xs); k++ { // the fill, a column at a time, coloured by pitch
+		col := gfx.Mix(knobCols[0], knobCols[2], (xs[k]-sx0)/(sx1-sx0))
+		for px := int(xs[k]); px < int(xs[k+1]); px++ {
+			t := (float64(px) + 0.5 - xs[k]) / (xs[k+1] - xs[k])
+			y := ys[k] + (ys[k+1]-ys[k])*t
+			if sy1-y > 0.5 {
+				c.Rect(float64(px), y, 1, sy1-y, col, 0.28)
+			}
+		}
+	}
+	c.Polyline(xs, ys, 1.3, uText, 0.9)
+	pxs, pys := curve(&a.in.bandPk)
+	c.Polyline(pxs, pys, 0.8, uText, 0.3)
 	for _, l := range []struct {
 		f float64
 		t string
 	}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
-		c.Text(sx0+math.Log(l.f/40)/math.Log(300)*32*bw, sy1+6, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+		c.Text(sx0+math.Log(l.f/40)/math.Log(300)*(sx1-sx0), sy1+5, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
 	}
 	// KEY and BPM, as far as the last few seconds tell
 	chip := func(xr float64, big, small string, sure bool) {
@@ -326,23 +497,49 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		status = "VERY QUIET  ·  TURN K1 GAIN UP"
 	}
 
-	// time, while recording
+	// time, while recording (0.9.48: up to K3 LENGTH, or 5 minutes FREE)
 	a.dsp.pads.mu.Lock()
 	n := a.dsp.pads.recLen
 	a.dsp.pads.mu.Unlock()
 	secs := float64(n) / 48000
-	if a.pads.recOn {
-		secs = math.Max(secs, time.Since(a.pads.recStart).Seconds())
-		if secs >= padMaxSecs+0.2 {
-			a.recInToggle()
+	limit := a.inLenSecs()
+	switch {
+	case a.pads.recOn && a.pads.recStop:
+		secs = math.Max(secs, float64(a.pads.recFrames)/48000)
+		c.Text(36, 151, "SAVING", gfx.Label, uDim, gfx.Left|gfx.Mid)
+		if time.Since(a.pads.stopAt) > 30*time.Second { // the engine never answered
+			a.pads.recOn = false
+		}
+	case a.pads.recOn:
+		if a.pads.recFrames > 0 {
+			if n >= a.pads.recFrames || time.Since(a.pads.recStart).Seconds() > limit+1 {
+				a.recInToggle()
+			}
+		} else {
+			secs = math.Max(secs, time.Since(a.pads.recStart).Seconds())
+			if secs >= limit+0.2 {
+				a.recInToggle()
+			}
 		}
 		if int(time.Since(a.pads.recStart).Seconds()*2)%2 == 0 {
 			c.Circle(24, 151, 4, uRed, 1)
 		}
 	}
-	c.Text(36, 151, fmt.Sprintf("%.1f S", math.Min(secs, padMaxSecs)), gfx.Label, uText, gfx.Left|gfx.Mid)
-	c.RoundRect(80, 149, 50, 4, 2, uPanel2, 1)
-	c.RoundRect(80, 149, 50*math.Min(1, secs/padMaxSecs), 4, 2, uRed, 0.9)
+	if !(a.pads.recOn && a.pads.recStop) {
+		c.Text(36, 151, fmtSecs(math.Min(secs, limit)), gfx.Label, uText, gfx.Left|gfx.Mid)
+	}
+	c.Line(84, 151, 134, 151, 3, uPanel2, 1)
+	if f := math.Min(1, secs/limit); f > 0 {
+		c.Line(84, 151, 84+50*f, 151, 3, uRed, 0.95)
+	}
+	if inLens[a.inLen()].beats > 0 { // the beats along the bar
+		nb := int(inLens[a.inLen()].beats)
+		step := max(1, nb/16)
+		for k := step; k < nb; k += step {
+			x := 84 + 50*float64(k)/float64(nb)
+			c.Line(x, 148.5, x, 153.5, 0.6, uText, 0.35)
+		}
+	}
 	if status != "" {
 		col := uint32(uDim)
 		if strings.HasPrefix(status, "TOO HOT") {
@@ -351,9 +548,20 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		c.Text(160, 167, status, gfx.Small, col, gfx.Center|gfx.Mid)
 	}
 
-	// knobs: GAIN, MONITOR
-	c.Text(60, 190, fmt.Sprintf("GAIN %+.1f DB", a.char["in_gain"]), gfx.Label, uText, gfx.Center|gfx.Mid)
-	c.Text(160, 190, fmt.Sprintf("MONITOR %d%%", int(math.Round(a.char["in_mon"]*100))), gfx.Label, uText, gfx.Center|gfx.Mid)
+	// knobs: GAIN, MONITOR, LENGTH (0.9.48)
+	monTxt := "OFF"
+	if a.in.monOn {
+		monTxt = fmt.Sprintf("%d%%", int(math.Round(a.char["in_mon"]*100)))
+	}
+	lenTxt := inLens[a.inLen()].name
+	if inLens[a.inLen()].beats > 0 {
+		lenTxt += "  " + fmtSecs(a.inLenSecs())
+	} else {
+		lenTxt += "  5 MIN"
+	}
+	mockKnobs(c, [3]string{"GAIN", "MONITOR", "LENGTH"},
+		[3]string{fmt.Sprintf("%+.1f DB", a.char["in_gain"]), monTxt, lenTxt},
+		[3]float64{(a.char["in_gain"] + 24) / 60, a.char["in_mon"] * b2f(a.in.monOn), float64(a.inLen()+1) / float64(len(inLens))}, -1)
 
 	// the INPUT drop-down
 	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
@@ -375,6 +583,6 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
 		a.uiBottom(c, "DATA / RIGHT: MOVE  ·  PUSH: PICK")
 	} else {
-		a.uiBottom(c, "MIDDLE: RECORD · STOP  ·  DATA / RIGHT: INPUT  ·  K1 GAIN  ·  K2 MONITOR")
+		a.uiBottom(c, "MIDDLE: RECORD · STOP  ·  PUSH: MONITOR  ·  DATA / RIGHT: INPUT")
 	}
 }

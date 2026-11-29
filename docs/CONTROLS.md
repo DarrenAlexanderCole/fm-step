@@ -15,16 +15,16 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row |
 | − / + | octave |
 | SHIFT + − / SHIFT + + | **UNDO / REDO** (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing |
-| NOTE REPEAT (hold) | dub throw into the delay |
+| NOTE REPEAT | **hold + pads: note repeat** (on the grid while playing; SEQ RECORD records the hits) · tap: next rate (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) · SHIFT + hold: dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
 | MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) |
 | KNOB FX | effects view · hold KNOB FX + pad from any view: pads 1–8 pick the fader effect, 9–16 switch effects on/off · SHIFT + KNOB FX: all effects off |
 | Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · SPACE ECHO · REVERB WASH · PAN · VOLUME |
 | DATA push on the MODEL page | mark the model **KEEP** (choosing the 4 instruments; the list goes to the logs) |
-| Hold LOOP + pad | loop length of the playing pattern: pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pad 15 / 16 = one step less / more |
-| SHIFT + LOOP | patterns view |
+| LOOP (tap) / hold LOOP + pad | **PATTERN LENGTH** of the playing pattern (a tap keeps it up until LOOP again; works over CHOP / SAMPLE too): pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pad 15 / 16 = one step less / more |
+| SHIFT + LOOP | **PATTERNS** (banks A–H, 128 patterns) from anywhere · again: the **PAD MAP** of that bank · again: PATTERNS |
 | ERASE + LOOP | clear the chain |
-| SHIFT + ERASE (twice) | erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes |
+| SHIFT + ERASE (twice) | erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes · in CHOP / SAMPLE: **copy a pad** (hit the pad to copy, then where it goes; PAD BANK in between for another bank; ERASE cancels) |
 | 16 LEVELS | play view faces: pages → SPECTRUM → FLOW → pages (knobs keep working; the page and knobs are shown at the bottom) |
 | PAD FX | **Sampler**: from any view opens the LIBRARY · in the LIBRARY = load the pick and CHOP it · in CHOP / SLICE = back to the LIBRARY |
 | SAMPLE RECORD (tap) | **MIXTAPE**: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · SAVE on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project) |
@@ -37,7 +37,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | (start) | **Play**: 8 sound pages (INSTRUMENT, VOICE, OSCILLATOR, GAIN + COMP, LFO, AMP, SUB + FILTER, EQ) | play notes on the selected track |
 | SEQ | **Steps**: 4 bars × 16 dots | tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
 | SAMPLE | **Tracks**: all tracks' notes, or the mixer (middle button / DATA) | 1–8 select a track, 9–16 mute · K1 level, K2 pan, K3 delay send (SHIFT: reverb send) |
-| SHIFT + LOOP | **Patterns** | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
+| SHIFT + LOOP | **Patterns** (banks A–H: left / right, DATA or PAD BANK change the bank) | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
 | KNOB FX | **Effects** | 1–8 pick, 9–16 on/off |
 | SAMPLE SELECT | **Sounds** (banks A–D) | load · hold SAMPLE RECORD + pad = save · PAD BANK = next bank |
 | SHIFT + SAMPLE SELECT | **Projects** (16 slots) | load · hold SAMPLE RECORD + pad = save · ERASE + pad = new project with these sounds |
@@ -94,13 +94,13 @@ CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copi
 |---|---|
 | Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
-| Left / right | ENV: ONE SHOT / GATE / LOOP · TRIM / TUNE: pages · effect pages: page before / after |
+| Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
 | MOD | K1 RATE · K2 DEPTH · K3 AMOUNT · SHIFT + K3 TYPE (CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO, LOW PASS, HIGH PASS, BAND PASS; the filters: K1 CUTOFF, K2 RESONANCE) |
 | DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |
 | REVERB | K1 SIZE · K2 TONE · K3 AMOUNT |
-| SHIFT + LOOP | **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: back |
+| SHIFT + LOOP | **PATTERNS**; from PATTERNS, SHIFT + LOOP opens the **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: PATTERNS |
 
-SAMPLE IN shows the input's spectrum and the KEY and BPM it hears (with how sure, in %).
+SAMPLE IN (0.9.48): MIDDLE records · **PUSH: MONITOR on / off** (off each time SAMPLE IN opens or the input changes; it fades in) · K1 GAIN (the marker under the meters) · K2 MONITOR level · **K3 LENGTH**: FREE (up to 5 minutes, MIDDLE stops) or 1 / 2 BEATS, 1 / 2 / 4 / 8 / 16 BARS at the tempo (stops by itself, exactly on length) · DATA / right: INPUT. It shows the level on a dB scale, the spectrum, and the KEY and BPM it hears (with how sure, in %).
 
 AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The track's effects are its own settings, saved with the project and lockable on steps.
 

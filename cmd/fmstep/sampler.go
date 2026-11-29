@@ -222,7 +222,7 @@ const (
 
 var (
 	smpLengths = []int{1, 2, 4}
-	smpMotions = []string{"ONE SHOT", "GATE", "LOOP"}
+	smpMotions = []string{"ONE SHOT", "GATE", "LOOP", "1SHOT LOOP"} // 0.9.48: ONESHOT LOOP: a hit starts it looping, the next stops it
 	smpChops   = []string{"16", "8", "BEATS", "MAN"}
 	// chopOrder: how the CHOP knob and tabs list the modes (0.9.24: MAN first)
 	chopOrder  = []int{chopMan, chop16, chop8, chopBeats}
@@ -272,6 +272,7 @@ type smpState struct {
 	// playing slices (for the reel and pads)
 	hitAt   [16]time.Time
 	held    [16]bool
+	latched [16]bool // 0.9.48: ONESHOT LOOP pads looping (a hit starts, the next stops)
 	press   [16]float64
 	scrubX  float64
 	scrubAt time.Time
@@ -362,6 +363,7 @@ func (a *app) smpLeave() {
 	if a.smp.view == smpOff {
 		return
 	}
+	a.pcopy = padCopy{src: -1} // 0.9.48
 	if a.dsp != nil {
 		a.dsp.send("SCRUB 0")
 	}
@@ -1077,7 +1079,7 @@ func (a *app) drawChop(c *gfx.Canvas, dt float64) {
 	}
 	mockKnobs(c, [3]string{"DRIFT", "CHOP", "MOTION"},
 		[3]string{fmt.Sprintf("DILLA %d%%", int(a.smp.drift*100+0.5)), chopVal, smpMotions[a.smp.motion]},
-		[3]float64{a.smp.drift, float64(indexOfInt(chopOrder, a.smp.chop)+1) / float64(len(chopOrder)), float64(a.smp.motion+1) / 3}, a.smpActiveKnob())
+		[3]float64{a.smp.drift, float64(indexOfInt(chopOrder, a.smp.chop)+1) / float64(len(chopOrder)), float64(a.smp.motion+1) / float64(len(smpMotions))}, a.smpActiveKnob())
 	hint := "PADS: SLICES  ·  MIDDLE: TRIM + ZOOM THE SLICE  ·  DATA: CHOP TRACK"
 	if a.smp.nrHeld {
 		hint = fmt.Sprintf("LOW END SPINS THE REEL  ·  FADER: HOW HARD (%d%%)", int(a.smp.spin*100+0.5))

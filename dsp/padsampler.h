@@ -11,7 +11,7 @@
 //   PLOAD <slot> <start_s> <len_s> <path>   load part of a WAV (len 0 = to the end, max 20 s)
 //   PCLR <slot>                             empty the slot
 //   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group>]
-//                                           in / out 0..1 of the sound; mode 0 one-shot, 1 gate, 2 loop
+//                                           in / out 0..1 of the sound; mode 0 one-shot, 1 gate, 2 loop, 3 one-shot loop (0.9.48: a hit starts it looping, the next hit stops it)
 //   PN <slot> <vel> · PO <slot>             play / let go
 //   PTRK <t|-1>                             track t's notes play slots (note n = slot n)
 //   PREC <slot> · PRECSTOP <path>           record the mix onto a slot (SAMPLE IN); the stop writes it to path
@@ -27,7 +27,7 @@
 #include "padfx.h"  // 0.9.46: MOD, DELAY, REVERB per pad and per sample track
 
 static const int kSlots = 128, kPadVoices = 16;
-static const long kPadMaxFrames = 20L * 48000;
+static const long kPadMaxFrames = 300L * 48000;  // 0.9.48: 5 minutes (was 20 s); pages are only used as written
 
 struct PadSet {
   float in = 0, out = 1, a = 0.0015f, d = 0, s = 1, r = 0.005f;
@@ -62,6 +62,7 @@ static int16_t* g_prec = nullptr;                   // [kPadMaxFrames * 2]
 static std::atomic<long> g_prec_n{0};
 static std::atomic<int> g_prec_on{0};
 static int g_prec_slot = -1;
+static std::atomic<long> g_prec_max{kPadMaxFrames};  // 0.9.48: PREC <slot> <frames>: stops writing at exactly that length
 
 enum { OP_PN = 200, OP_PO, OP_PX };
 
@@ -136,6 +137,11 @@ static inline void PadRelease(PadVoice& v, float sec) {
 
 static void PadOn(int slot, float vel) {
   if (slot < 0 || slot >= kSlots || !g_pbuf[slot].d || g_pbuf[slot].n < 64) return;
+  if (g_pset[slot].mode == 3) {  // 0.9.48 ONESHOT LOOP: a hit on a looping pad stops it
+    bool was = false;
+    for (auto& v : g_pv) if (v.on && v.slot == slot && v.mode == 3 && v.held && v.rel == 0) { v.held = false; PadRelease(v, g_pset[slot].r); was = true; }
+    if (was) return;
+  }
   for (auto& v : g_pv) if (v.on && v.slot == slot) PadRelease(v, 0.005f);  // choke
   if (const int grp = g_pset[slot].group) {  // 0.9.43 MUTE GROUP: the others of the group, same bank
     for (auto& v : g_pv)
@@ -149,13 +155,13 @@ static void PadOn(int slot, float vel) {
   v = PadVoice();
   v.on = v.held = true;
   v.slot = slot;
-  v.mode = std::max(0, std::min(2, g_pset[slot].mode));
+  v.mode = std::max(0, std::min(3, g_pset[slot].mode));
   v.vel = std::max(0.05f, std::min(1.0f, vel));
   v.age = ++g_pv_age;
 }
 
 static void PadOff(int slot) {
-  for (auto& v : g_pv) if (v.on && v.slot == slot && v.held) {
+  for (auto& v : g_pv) if (v.on && v.slot == slot && v.held && v.mode != 3) {  // ONESHOT LOOP: latched
     v.held = false;
     if (v.mode >= 1) PadRelease(v, g_pset[slot].r);
   }
@@ -249,7 +255,7 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
     float A = std::max(0.0005f, p.a) * kSR, D = p.d * kSR;
     for (size_t n = 0; n < kBlock; ++n) {
       if (v.pos >= span - 1) {
-        if (v.mode == 2 && v.held && v.rel == 0) v.pos = fmod(v.pos, std::max(1.0, span - 1));
+        if ((v.mode == 2 || v.mode == 3) && v.held && v.rel == 0) v.pos = fmod(v.pos, std::max(1.0, span - 1));
         else { v.on = false; break; }
       }
       if (v.rel == 0 && v.mode == 0 && p.r > 0.006f && (span - v.pos) / rate <= p.r * kSR) PadRelease(v, p.r);
@@ -266,7 +272,7 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
       float sl = (q[0] + (q[2] - q[0]) * f) * (1.0f / 32768.0f);
       float sr = (q[1] + (q[3] - q[1]) * f) * (1.0f / 32768.0f);
       float tail = (float)std::min(1.0, (span - v.pos) / (0.003 * kSR));
-      float g = v.env * lv * (v.mode == 2 ? 1.0f : tail);
+      float g = v.env * lv * (v.mode >= 2 ? 1.0f : tail);
       l[n] += sl * g * pl;
       r[n] += sr * g * pr;
       v.pos += rate;
@@ -281,7 +287,7 @@ static void InRawSave(const char* path);  // audioin.h (0.9.34)
 static inline void PadRecWrite(float l, float r) {
   if (!g_prec_on.load(std::memory_order_relaxed)) return;
   long n = g_prec_n.load(std::memory_order_relaxed);
-  if (n >= kPadMaxFrames) return;
+  if (n >= g_prec_max.load(std::memory_order_relaxed)) return;
   g_prec[2 * n] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, l)) * 32767.0f);
   g_prec[2 * n + 1] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, r)) * 32767.0f);
   g_prec_n.store(n + 1, std::memory_order_release);
@@ -323,7 +329,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       p.in = std::max(0.0f, std::min(0.999f, in)); p.out = std::max(p.in + 0.001f, std::min(1.0f, out));
       p.a = std::max(0.0005f, std::min(4.0f, at * 0.001f)); p.d = std::max(0.0f, std::min(8.0f, dt * 0.001f));
       p.s = std::max(0.0f, std::min(1.0f, su)); p.r = std::max(0.003f, std::min(8.0f, rt * 0.001f));
-      p.mode = std::max(0, std::min(2, mode)); p.pitch = std::max(-24.0f, std::min(24.0f, pi)); p.fine = std::max(-100.0f, std::min(100.0f, fi));
+      p.mode = std::max(0, std::min(3, mode)); p.pitch = std::max(-24.0f, std::min(24.0f, pi)); p.fine = std::max(-100.0f, std::min(100.0f, fi));
       p.level = std::max(0.0f, std::min(2.0f, lv)); p.pan = std::max(0.0f, std::min(1.0f, pn)); p.rev = rev != 0;
       p.group = std::max(0, std::min(8, grp));
     }
@@ -343,7 +349,11 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PTRK")) { int t = -1; sscanf(a, "%d", &t); g_pad_track.store(t >= 0 && t < kTracks ? t : -1); return 0; }
   if (!strcmp(op, "PREC")) {
     int s = -1;
-    if (sscanf(a, "%d", &s) == 1 && s >= 0 && s < kSlots) { g_prec_slot = s; g_prec_n.store(0); InRawArm(); g_prec_on.store(1); }
+    long fr = 0;
+    if (sscanf(a, "%d %ld", &s, &fr) >= 1 && s >= 0 && s < kSlots) {
+      g_prec_max.store(fr > 0 ? std::min(fr, kPadMaxFrames) : kPadMaxFrames);
+      g_prec_slot = s; g_prec_n.store(0); InRawArm(); g_prec_on.store(1);
+    }
     return 0;
   }
   if (!strcmp(op, "PRECSTOP")) {
@@ -360,17 +370,28 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       memcpy(d, g_prec, n * 2 * sizeof(int16_t));
       PadInstall(g_prec_slot, d, n);
     }
-    if (path[0]) {  // and to the card, so the kit can find it again
-      if (FILE* f = fopen(path, "wb")) {
-        MtHeader(f, (uint32_t)n);
-        fwrite(g_prec, 2, n * 2, f);
-        MtHeader(f, (uint32_t)n);
-        fclose(f);
-      }
-    }
+    // and to the card, so the kit can find it again. 0.9.48: from a copy, on
+    // a thread of its own: 5 minutes is 57 MB, and the command thread (notes,
+    // knobs) must not wait for the card. PRECDONE comes once the file is whole.
+    const int slot = g_prec_slot;
+    std::string ps(path);
+    int16_t* w = path[0] ? (int16_t*)malloc(n * 2 * sizeof(int16_t)) : nullptr;
+    if (w) memcpy(w, g_prec, n * 2 * sizeof(int16_t));
     InRawSave(path);
-    printf("PRECDONE %d %ld %s\n", g_prec_slot, n, path[0] ? path : "-");
-    fflush(stdout);
+    std::thread([w, n, slot, ps] {
+      bool ok = false;
+      if (w) {
+        if (FILE* f = fopen(ps.c_str(), "wb")) {
+          MtHeader(f, (uint32_t)n);
+          ok = fwrite(w, 2, n * 2, f) == (size_t)(n * 2);
+          MtHeader(f, (uint32_t)n);
+          ok = (fclose(f) == 0) && ok;
+        }
+        free(w);
+      }
+      printf("PRECDONE %d %ld %s\n", slot, n, ok ? ps.c_str() : "-");
+      fflush(stdout);
+    }).detach();
     return 0;
   }
   return -1;

@@ -53,6 +53,8 @@ type seqUI struct {
 	eraseUndoPat                  int
 	fxHeld, fxUsed                bool // KNOB FX held / a pad was used while held
 	loopHeld, loopUsed            bool // LOOP held / a length pad was used while held
+	loopOpen                      bool // 0.9.48: a tap on LOOP keeps PATTERN LENGTH up (another tap closes it)
+	patBank                       int  // 0.9.48: PATTERNS shows bank A-H (16 patterns each)
 	loopAt                        time.Time
 	loopPainted                   bool
 
@@ -281,6 +283,7 @@ func (a *app) followPage() {
 }
 
 func (a *app) setMode(m mode) {
+	a.sq.loopOpen = false // 0.9.48: PATTERN LENGTH closes with any other view
 	if m != a.mode {
 		a.sq.noFollow = false // every visit to the step view starts out following
 	}
@@ -377,24 +380,25 @@ func (a *app) paintSeqPads() {
 		}
 	case modePatterns:
 		blink := time.Now().UnixMilli()/250%2 == 0
-		for i := 0; i < seq.Patterns; i++ {
+		for pad := 0; pad < seq.PatBank; pad++ {
+			i := a.sq.patBank*seq.PatBank + pad
 			inChain := false
 			for _, ch := range a.proj.Chain {
 				inChain = inChain || ch == i
 			}
 			switch {
 			case a.sq.playing && a.sq.posPat == i:
-				a.padColour(i, 0, 127, 0)
+				a.padColour(pad, 0, 127, 0)
 			case i == a.proj.Sel && a.sq.playing && blink:
-				a.padColour(i, 127, 70, 0) // queued: starts at the end of this pattern
+				a.padColour(pad, 127, 70, 0) // queued: starts at the end of this pattern
 			case i == a.proj.Sel:
-				a.padColour(i, 110, 110, 110)
+				a.padColour(pad, 110, 110, 110)
 			case inChain:
-				a.padColour(i, 40, 0, 60)
+				a.padColour(pad, 40, 0, 60)
 			case a.proj.Pat[i].HasNotes():
-				a.padColour(i, 0, 20, 70)
+				a.padColour(pad, 0, 20, 70)
 			default:
-				a.padColour(i, 3, 3, 3)
+				a.padColour(pad, 3, 3, 3)
 			}
 		}
 	case modeProject:
@@ -426,7 +430,7 @@ func (a *app) onSeqPad(idx int, vel byte, on bool) {
 		a.say(fmt.Sprintf("TRACK %d: %s", idx+1, a.trackName(idx)))
 	case modePatterns:
 		if on {
-			a.onPatternPad(idx)
+			a.onPatternPad(a.sq.patBank*seq.PatBank + idx)
 		}
 	case modeProject:
 		if on {
@@ -512,12 +516,12 @@ func (a *app) onPatternPad(i int) {
 		a.proj.Pat[i].Clear()
 		a.proj.Pat[i].Len = l
 		a.dsp.lines(a.proj.PatternCmds(i))
-		a.say(fmt.Sprintf("PATTERN %d CLEARED", i+1))
+		a.say(fmt.Sprintf("PATTERN %s CLEARED", patName(i)))
 	case a.sq.chopHeld:
 		a.sq.chopUsed = true
 		a.proj.CopyPattern(a.proj.Sel, i)
 		a.dsp.lines(a.proj.PatternCmds(i))
-		a.say(fmt.Sprintf("PATTERN %d COPIED TO %d", a.proj.Sel+1, i+1))
+		a.say(fmt.Sprintf("PATTERN %s COPIED TO %s", patName(a.proj.Sel), patName(i)))
 	case a.shift:
 		if len(a.proj.Chain) >= 8 {
 			a.say("CHAIN IS FULL (8). ERASE + LOOP CLEARS IT")
@@ -533,9 +537,9 @@ func (a *app) onPatternPad(i int) {
 		a.dsp.lines([]string{"CHAIN", fmt.Sprintf("PAT %d", i)})
 		a.sq.tPatSwitched = true
 		if a.sq.playing {
-			a.say(fmt.Sprintf("PATTERN %d NEXT (AT THE END OF THIS ONE)", i+1))
+			a.say(fmt.Sprintf("PATTERN %s NEXT (AT THE END OF THIS ONE)", patName(i)))
 		} else {
-			a.say(fmt.Sprintf("PATTERN %d", i+1))
+			a.say(fmt.Sprintf("PATTERN %s", patName(i)))
 		}
 	}
 	a.sq.projDirty = true
@@ -546,7 +550,7 @@ func (a *app) onPatternPad(i int) {
 func chainText(c []int) string {
 	var s []string
 	for _, p := range c {
-		s = append(s, strconv.Itoa(p+1))
+		s = append(s, patName(p))
 	}
 	return strings.Join(s, " > ")
 }
@@ -670,33 +674,91 @@ func (a *app) seqHeldButton(note byte, down bool) bool {
 		}
 		a.paintPads()
 	case controls.BtnLoop:
-		// hold + pads = live length (the sheet appears after a short hold, so
-		// nothing flashes); SHIFT + LOOP = patterns view; ERASE + LOOP clears
-		// the chain. A plain tap only shows how it works.
-		switch {
-		case down && a.sq.eraseHeld:
-			a.proj.Chain = nil
-			a.dsp.send("CHAIN")
-			a.say("CHAIN CLEARED")
-		case down && a.shift:
-			if a.mode != modeConfirmExit {
-				a.toggleMode(modePatterns)
-			}
-		case down:
-			a.sq.loopHeld, a.sq.loopUsed, a.sq.loopAt, a.sq.loopPainted = true, false, time.Now(), false
-			a.animate(a.sq.loopAt.Add(loopDelay + 20*time.Millisecond))
-		case a.sq.loopHeld:
-			if !a.sq.loopUsed && time.Since(a.sq.loopAt) < loopDelay*2 {
-				a.say("HOLD LOOP + PAD: LOOP LENGTH  ·  SHIFT + LOOP: PATTERNS")
-			}
-			a.sq.loopHeld = false
-		}
-		a.paintPads()
+		a.loopButton(down)
 	default:
 		return false
 	}
 	a.dirty = true
 	return true
+}
+
+// loopButton (0.9.48): a tap on LOOP shows PATTERN LENGTH and keeps it up
+// (pads set the length; LOOP again closes it); held, it shows while held as
+// before. SHIFT + LOOP: PATTERNS (banks A-H); again: that bank's PAD MAP.
+// ERASE + LOOP clears the chain. Works the same from CHOP and SAMPLE.
+func (a *app) loopButton(down bool) {
+	switch {
+	case down && a.sq.eraseHeld:
+		a.proj.Chain = nil
+		a.dsp.send("CHAIN")
+		a.say("CHAIN CLEARED")
+	case down && a.shift:
+		if a.mode != modeConfirmExit {
+			a.patternsButton()
+		}
+	case down && a.sq.loopOpen:
+		a.sq.loopOpen = false
+		a.say("PATTERN LENGTH CLOSED")
+	case down:
+		a.sq.loopHeld, a.sq.loopUsed, a.sq.loopAt, a.sq.loopPainted = true, false, time.Now(), false
+		a.animate(a.sq.loopAt.Add(loopDelay + 20*time.Millisecond))
+	case a.sq.loopHeld:
+		if !a.sq.loopUsed && time.Since(a.sq.loopAt) < 600*time.Millisecond {
+			a.sq.loopOpen, a.sq.loopPainted = true, false
+			a.say(fmt.Sprintf("PATTERN %s LENGTH  ·  PADS: SET IT  ·  LOOP: CLOSE", patName(a.livePattern())))
+		}
+		a.sq.loopHeld = false
+	}
+	if a.scr != nil {
+		a.scr.Invalidate()
+	}
+	a.dirty = true
+	a.paintPads()
+}
+
+// patternsButton (0.9.48): SHIFT + LOOP. Anywhere: PATTERNS, on the bank that
+// holds the pattern playing; in PATTERNS: the PAD MAP of that bank (its
+// sample track's pads); in the PAD MAP: back to PATTERNS.
+func (a *app) patternsButton() {
+	a.sq.loopOpen = false
+	if a.mode == modePatterns && !a.sampOn() {
+		a.pads.bank = a.sq.patBank
+		a.setMode(modePlay)
+		a.mt.view = false
+		a.smp.sel = 0
+		a.samplerOpen(smpMap)
+		a.say("PAD MAP  ·  BANK " + bankName(a.pads.bank) + "  ·  SHIFT + LOOP: PATTERNS")
+		return
+	}
+	if a.sampOn() {
+		a.smpLeave()
+	}
+	a.mt.view = false
+	a.sq.patBank = max(0, min(7, a.proj.Sel/seq.PatBank))
+	a.setMode(modePatterns)
+	a.say("PATTERNS  ·  BANK " + bankName(a.sq.patBank) + "  ·  LEFT / RIGHT / DATA / PAD BANK: BANK A-H")
+}
+
+// patBankStep (0.9.48): PATTERNS: the next / previous bank
+func (a *app) patBankStep(d int) {
+	a.sq.patBank = (a.sq.patBank + d + 8) % 8
+	n := 0
+	for i := 0; i < seq.PatBank; i++ {
+		if a.proj.Pat[a.sq.patBank*seq.PatBank+i].HasNotes() {
+			n++
+		}
+	}
+	a.say(fmt.Sprintf("PATTERN BANK %s  ·  %d IN USE", bankName(a.sq.patBank), n))
+	a.dirty = true
+	a.paintPads()
+}
+
+// patName (0.9.48): 0 -> "A1", 17 -> "B2"
+func patName(i int) string {
+	if i < 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%c%d", 'A'+rune(i/seq.PatBank), i%seq.PatBank+1)
 }
 
 func (a *app) toggleMode(m mode) {
@@ -789,6 +851,10 @@ func (a *app) onSeqButton(note byte) bool {
 			return false
 		}
 	case controls.BtnPadBank:
+		if a.mode == modePatterns { // 0.9.48: the next pattern bank
+			a.patBankStep(1)
+			return true
+		}
 		if a.mode != modeStep {
 			return false
 		}
@@ -836,7 +902,7 @@ func (a *app) hardStop() {
 	}
 	a.mtListenStop() // 0.9.32: a file playing in SAMPLE SELECT / a take (LISTEN) stops too
 	for i := range a.smp.held {
-		a.smp.held[i] = false
+		a.smp.held[i], a.smp.latched[i] = false, false
 		a.smp.hitAt[i] = time.Time{} // 0.9.34: the playhead stops with the sound
 	}
 	a.smp.btnHeld = false
@@ -861,6 +927,14 @@ func (a *app) seqData(d2 byte) bool {
 		a.turnPage(1)
 		return true
 	}
+	if a.mode == modePatterns { // 0.9.48: DATA: the bank
+		if d2 == 1 {
+			a.patBankStep(1)
+		} else if d2 == 127 {
+			a.patBankStep(-1)
+		}
+		return true
+	}
 	if a.mode != modeStep {
 		return false
 	}
@@ -883,7 +957,7 @@ func (a *app) seqData(d2 byte) bool {
 	a.sq.stepPage = min(a.sq.stepPage, bars(p.Len)-1)
 	a.dsp.send("LEN %d %d", a.sq.viewPat, p.Len)
 	a.sq.projDirty = true
-	a.say(fmt.Sprintf("PATTERN %d LENGTH %d STEPS", a.sq.viewPat+1, p.Len))
+	a.say(fmt.Sprintf("PATTERN %s LENGTH %d STEPS", patName(a.sq.viewPat), p.Len))
 	a.paintPads()
 	return true
 }
@@ -1047,9 +1121,9 @@ func (a *app) drawSeqStatus(y int) {
 		s.Text(x, y, 1, c, t)
 		x += 6 * (len(t) + 2)
 	}
-	put(cWhite, fmt.Sprintf("PAT %02d", a.proj.Sel+1))
+	put(cWhite, "PAT "+patName(a.proj.Sel))
 	if a.sq.playing && a.sq.posPat >= 0 {
-		put(cGreen, fmt.Sprintf("> P%d BAR %d.%d", a.sq.posPat+1, a.sq.posStep/16+1, a.sq.posStep%16/4+1))
+		put(cGreen, fmt.Sprintf("> %s BAR %d.%d", patName(a.sq.posPat), a.sq.posStep/16+1, a.sq.posStep%16/4+1))
 	} else {
 		put(cGrey, "STOPPED")
 	}
@@ -1098,7 +1172,7 @@ func (a *app) drawSeq() {
 		if a.sq.noFollow {
 			follow = "HOLD"
 		}
-		s.Text(6, 38, 2, cGreen, fmt.Sprintf("STEPS P%d LEN %d", a.sq.viewPat+1, p.Len))
+		s.Text(6, 38, 2, cGreen, fmt.Sprintf("STEPS %s LEN %d", patName(a.sq.viewPat), p.Len))
 		s.Text(250, 38, 1, cAmber, fmt.Sprintf("BAR %d/%d", a.sq.stepPage+1, bars(p.Len)))
 		s.Text(250, 48, 1, cGrey, follow)
 		// one row per bar (16 steps); the row the pads show is framed
@@ -1169,7 +1243,7 @@ func (a *app) drawSeq() {
 			s.Text(6, 160, 1, cGrey, "ERASE + PAD: CLEAR STEP   SEQ: BACK")
 		}
 	case modeTracks:
-		s.Text(6, 40, 1, cGreen, fmt.Sprintf("TRACKS  PATTERN %d   PADS 1-8 SELECT, 9-16 MUTE", a.sq.viewPat+1))
+		s.Text(6, 40, 1, cGreen, fmt.Sprintf("TRACKS  PATTERN %s   PADS 1-8 SELECT, 9-16 MUTE", patName(a.sq.viewPat)))
 		p := a.pat()
 		for t := 0; t < seq.Tracks; t++ {
 			y := 52 + t*12
@@ -1212,6 +1286,7 @@ func (a *app) drawSeq() {
 	case modePatterns:
 		s.Text(6, 34, 1, cGreen, "PATTERNS  TAP: PLAY IT  SHIFT+PADS: CHAIN")
 		a.drawBoxes(func(i int) (string, string, uint32) {
+			i += a.sq.patBank * seq.PatBank
 			p := &a.proj.Pat[i]
 			c := uint32(0x00201810)
 			switch {
@@ -1222,7 +1297,7 @@ func (a *app) drawSeq() {
 			case p.HasNotes():
 				c = 0x00183050
 			}
-			return fmt.Sprintf("%d", i+1), fmt.Sprintf("%d ST", p.Len), c
+			return patName(i), fmt.Sprintf("%d ST", p.Len), c
 		})
 		if len(a.proj.Chain) > 0 {
 			s.Text(6, 152, 1, cAmber, "CHAIN: "+chainText(a.proj.Chain)+"  (ERASE+LOOP CLEARS)")
@@ -1339,13 +1414,13 @@ func (a *app) setLength(p, n int) {
 	}
 	a.dsp.send("LEN %d %d", p, n)
 	a.sq.projDirty, a.sq.lenJumped = true, true
-	a.say(fmt.Sprintf("PATTERN %d LENGTH %d", p+1, n))
+	a.say(fmt.Sprintf("PATTERN %s LENGTH %d", patName(p), n))
 }
 
 // quickPad handles the hold-a-button pad shortcuts that work in every view.
 func (a *app) quickPad(idx int, on bool) bool {
 	switch {
-	case a.sq.loopHeld:
+	case a.sq.loopHeld || a.sq.loopOpen:
 		if on {
 			a.sq.loopUsed = true
 			p := a.livePattern()
@@ -1416,7 +1491,7 @@ func (a *app) drawLengthOverlay() {
 	s := a.scr
 	p := a.livePattern()
 	s.Rect(0, 40, 320, 160, cBg)
-	s.Text(6, 44, 2, cGreen, fmt.Sprintf("LENGTH  PATTERN %d", p+1))
+	s.Text(6, 44, 2, cGreen, fmt.Sprintf("LENGTH  PATTERN %s", patName(p)))
 	s.Text(110, 70, 6, cWhite, fmt.Sprintf("%d", a.proj.Pat[p].Len))
 	s.Text(6, 124, 1, cAmber, "HOLD LOOP + PAD:")
 	s.Text(6, 138, 1, cWhite, "1=1 2=2 3=4 4=8 STEPS  5=1 BAR 6=2 7=4 BARS")
@@ -1547,7 +1622,7 @@ func (a *app) eraseAllPress() {
 		a.proj.Pat[i] = *a.sq.eraseUndo
 		a.dsp.lines(a.proj.PatternCmds(i))
 		a.sq.eraseUndo, a.sq.projDirty = nil, true
-		a.say(fmt.Sprintf("UNDONE: PATTERN %d IS BACK", i+1))
+		a.say(fmt.Sprintf("UNDONE: PATTERN %s IS BACK", patName(i)))
 		a.log("ERASE_UNDO pat=%d", i)
 		a.paintPads()
 		return
@@ -1558,9 +1633,9 @@ func (a *app) eraseAllPress() {
 		i = a.sq.viewPat
 	}
 	t := a.proj.Track
-	what := fmt.Sprintf("ALL TRACKS IN PATTERN %d", i+1)
+	what := fmt.Sprintf("ALL TRACKS IN PATTERN %s", patName(i))
 	if trackOnly {
-		what = fmt.Sprintf("TRACK %d IN PATTERN %d", t+1, i+1)
+		what = fmt.Sprintf("TRACK %d IN PATTERN %s", t+1, patName(i))
 	}
 	if now.Sub(a.sq.eraseArmAt) > 2*time.Second {
 		a.sq.eraseArmAt = now
@@ -1591,7 +1666,7 @@ const loopDelay = 180 * time.Millisecond
 // loopShown: the length sheet and length pads appear once LOOP has been held
 // a moment (or a length pad was already used), so a tap never flashes them.
 func (a *app) loopShown() bool {
-	return a.sq.loopHeld && (a.sq.loopUsed || time.Since(a.sq.loopAt) >= loopDelay)
+	return a.sq.loopOpen || a.sq.loopHeld && (a.sq.loopUsed || time.Since(a.sq.loopAt) >= loopDelay)
 }
 
 // flipFace: the middle screen button shows the other face of the view:
