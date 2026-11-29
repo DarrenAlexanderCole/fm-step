@@ -1,2 +1,4 @@
 #!/bin/sh
 echo reboot >> "$MOCK_STATE/rebooted"
+# 0.9.45: like the real restart, systemd stops the supervisor's unit
+if [ -e "$MOCK_STATE/reboot_sends_term" ]; then kill -TERM "$PPID"; sleep 1; fi

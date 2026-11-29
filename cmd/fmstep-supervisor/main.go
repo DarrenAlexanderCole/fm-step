@@ -463,6 +463,19 @@ func (s *sup) exitByRestart() {
 		scr.Close()
 	}
 	syscall.Sync()
+	// 0.9.45: from here the system is restarting and systemd will stop this
+	// unit with SIGTERM. Nothing else reads s.sigs now, so the signal sat in
+	// the channel and systemd waited out TimeoutStopSec (20 s) before killing
+	// us. Leave as soon as it arrives instead.
+	go func() {
+		for sig := range s.sigs {
+			if s.shuttingDown() || sig == syscall.SIGTERM {
+				s.log.Event("EXIT_BY_RESTART_SIGNAL", "sig", sig.String())
+				syscall.Sync()
+				os.Exit(0)
+			}
+		}
+	}()
 	out, err := exec.Command(s.cfg.RebootCmd[0], s.cfg.RebootCmd[1:]...).CombinedOutput()
 	if err != nil {
 		// "systemctl reboot" is killed as the restart stops this unit

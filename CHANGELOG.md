@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.45 — 29 Nov (quick hand-back after Exit to Stock)
+- 0.9.44 test: SampleBoot menu starts FM-STEP, the stock app, SampQOL OS and SampQOL + HenrySkillz D.S.B. FM-STEP log clean (render max 2.4 ms, no xruns).
+- Exit to Stock: after asking for the restart the supervisor slept and never read systemd's stop signal, so every exit waited out the 20 s stop timeout ("State 'stop-sigterm' timed out. Killing."). It now leaves as soon as the signal comes (logged EXIT_BY_RESTART_SIGNAL). New recovery test.
+- Mute groups for CHOP: already in place. CHOP opens the SHAPER on the pads (since 0.9.26), where SHIFT + K3 sets MUTE GROUP, and sequenced pad hits choke the same way.
+- Engine unchanged from 0.9.44.
+
 ## 0.9.44 — 28 Nov (starts from SampleBoot)
 - From SampleBoot's menu FM-STEP stayed stock ("STOCK_NOT_ACTIVE"): SampleBoot stops the stock app before it starts a system, and the launcher wanted it running. From autorun/mods/ it now goes ahead (logged STOCK_ALREADY_STOPPED by=boot_menu); started directly from autorun/ it still checks, as before.
 - Recovery test for SampleBoot now starts with stock stopped, as on the MPC.

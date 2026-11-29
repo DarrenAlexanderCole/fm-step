@@ -504,6 +504,21 @@ def t_exit_restart(e):
     finally:
         e.package()
 
+@test("Exit to Stock by restart: leaves at once on SIGTERM, no 20 s stop timeout (0.9.45)")
+def t_exit_restart_term(e):
+    open(os.path.join(e.fm, "fmstep.conf"), "a").write("exit_mode = restart\n")
+    open(os.path.join(e.mock, "reboot_sends_term"), "w").close()
+    try:
+        e.stub("ok", "3s")
+        e.launch()
+        e.wait_done()
+        lg = e.log()
+        check("EXIT_BY_RESTART_SIGNAL" in lg, "SIGTERM during the restart not handled")
+        check("EXIT_BY_RESTART_TIMEOUT" not in lg, "waited for the restart instead of leaving")
+    finally:
+        os.remove(os.path.join(e.mock, "reboot_sends_term"))
+        e.package()
+
 @test("Exit to Stock: no boot-good oneshot -> no restart, hand back (0.9.38)")
 def t_exit_restart_guard(e):
     open(os.path.join(e.fm, "fmstep.conf"), "a").write("exit_mode = restart\n")
