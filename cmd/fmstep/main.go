@@ -608,14 +608,20 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 	if a.util.fullLevel && on && vel > 0 { // SHIFT + pad 1: FULL LEVEL
 		vel = 127
 	}
+	// 0.9.49: copying a pad comes first: with SHIFT still held from SHIFT +
+	// ERASE the pad went to the SHIFT + pad shortcuts ("COUNT-IN: NOT IN
+	// FM-STEP YET") instead of picking the pad
+	if a.pcopy.on && a.smp.view != smpOff && a.padCopyPad(idx, on) {
+		if a.shift {
+			a.util.shiftUsed = true
+		}
+		return
+	}
 	if a.utilPadPress(idx, on) || (a.util.menu && on) {
 		return
 	}
 	if a.recHeld && on {
 		a.mt.recUsed = true // SAMPLE RECORD + pad saves; it isn't a MIXTAPE tap
-	}
-	if a.pcopy.on && a.smp.view != smpOff && a.padCopyPad(idx, on) { // 0.9.48 SHIFT + ERASE: copy a pad
-		return
 	}
 	if a.nr.held && a.nrPad(idx, vel, on) { // 0.9.48 NOTE REPEAT
 		return

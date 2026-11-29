@@ -239,13 +239,16 @@ func TestPadCopy(t *testing.T) {
 	a.pslot(1).Fx = &f
 	a.shift = true
 	a.onButton(controls.BtnErase, true)
-	a.shift = false
 	a.onButton(controls.BtnErase, false)
 	if !a.pcopy.on {
 		t.Fatal("copy did not start")
 	}
-	a.onPad(1, 100, true)
+	a.onPad(1, 100, true) // 0.9.49: SHIFT still held: the pad still picks
 	a.onPad(1, 0, false)
+	a.shift = false
+	if a.pcopy.src != 1 {
+		t.Fatalf("src %d (SHIFT + pad went elsewhere)", a.pcopy.src)
+	}
 	a.pads.bank = 2
 	a.onPad(5, 100, true)
 	a.onPad(5, 0, false)

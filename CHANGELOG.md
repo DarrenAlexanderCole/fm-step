@@ -9,6 +9,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
 - **A step holds up to 7 notes** (it was one): chords on synth tracks, several pads at once on a sample track. The notes of a step share its length and timing; each has its own velocity. STEPS shows the extra notes as small dots over the step, and the held step's card says +N.
 - Recording: playing a second note (or pad) onto a step that already has one now adds it, instead of replacing what was there. Live-recorded drums layer.
 - Projects from 0.9.48 load as they were; older versions read the first note of each step.
+- Copy a pad (SHIFT + ERASE in CHOP / SAMPLE): with SHIFT still held, the pad you hit went to the SHIFT + pad shortcuts ("COUNT-IN: NOT IN FM-STEP YET") instead of being picked. The copy now takes the pad first.
 - Engine with no extra notes: identical to 0.9.48.
 
 ## 0.9.48 — 29 Nov (pattern banks, note repeat, ONESHOT LOOP, SAMPLE IN up to 5 min)
