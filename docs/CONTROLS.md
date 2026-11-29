@@ -1,4 +1,4 @@
-# FM-STEP controls (v0.9.22)
+# FM-STEP controls (v0.9.46)
 
 The bottom pill on every screen says what the controls do there. This is the full list.
 
@@ -14,6 +14,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
 | RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row |
 | − / + | octave |
+| SHIFT + − / SHIFT + + | **UNDO / REDO** (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing |
 | NOTE REPEAT (hold) | dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
 | MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) |
@@ -84,6 +85,21 @@ PAD FX opens the **LIBRARY**: your MIXTAPE takes (newest first), then the WAVs i
 **Into the sequence:** the chop track's notes play slices (pad 1 = C1 / note 36 … pad 16 = note 51), with the MOTION and DRIFT you set. Arm SEQ REC, press PLAY and play the pads in CHOP: the hits are recorded onto the chop track like any notes. Edit them in the step view (SEQ, select the chop track). While a track is the chop track, its synth is silent.
 
 PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO and − / + keep working inside the sampler; any other view button leaves it.
+
+## CHOP: pad design (0.9.46)
+
+CHOP opens the pad picked. CHOP (or the right button) turns the pages: **ENV → TRIM → TUNE → MOD → DELAY → REVERB**, then CHOP leaves. Hit a pad to hear it and pick it.
+
+| Control | Does |
+|---|---|
+| Middle button | **PAD ↔ TRACK**: the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
+| Left / right | ENV: ONE SHOT / GATE / LOOP · TRIM / TUNE: pages · effect pages: page before / after |
+| MOD | K1 RATE · K2 DEPTH · K3 AMOUNT · SHIFT + K3 TYPE (CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO) |
+| DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |
+| REVERB | K1 SIZE · K2 TONE · K3 AMOUNT |
+| SHIFT + LOOP | **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: back |
+
+AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The track's effects are its own settings, saved with the project and lockable on steps.
 
 ## Instruments (0.9.40)
 

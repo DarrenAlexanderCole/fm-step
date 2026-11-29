@@ -16,12 +16,15 @@
 //   PTRK <t|-1>                             track t's notes play slots (note n = slot n)
 //   PREC <slot> · PRECSTOP <path>           record the mix onto a slot (SAMPLE IN); the stop writes it to path
 //   PX                                      all pad voices off
+//   PFX <slot> ...                          0.9.46: the pad's effects (padfx.h)
 // Replies:
 //   PLOADED <slot> <frames> · PLOADERR <slot> <why> <path> · PRECDONE <slot> <frames> <path> · PRECLEN <frames>
 
 #include <condition_variable>
 #include <deque>
 #include <thread>
+
+#include "padfx.h"  // 0.9.46: MOD, DELAY, REVERB per pad and per sample track
 
 static const int kSlots = 128, kPadVoices = 16;
 static const long kPadMaxFrames = 20L * 48000;
@@ -106,6 +109,7 @@ static void PadInit() {
   for (int i = 0; i < kSlots; ++i) { g_ppend_d[i].store(nullptr); g_ppend_n[i].store(0); g_ppend[i].store(0); g_pgarbage[i].store(nullptr); }
   for (auto& g : g_gring) g.store(nullptr);
   g_prec = (int16_t*)calloc(kPadMaxFrames * 2, sizeof(int16_t));
+  PadFxInit();
   std::thread(PadLoaderMain).detach();
 }
 
@@ -159,21 +163,53 @@ static void PadOff(int slot) {
 
 static const float kPadGain = 0.5f;
 
-static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], const bool* used);
+static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, float** dr);
 
 // 0.9.28: each pad voice plays through its sample track (8 + bank): the
 // track's level (and the fader FX volume), pan and the two sends.
+// 0.9.46: a pad with effects plays through its FX unit first, and the
+// track's own effects (MOD, DELAY, REVERB) then take the whole bank.
 static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float* sbr, float* sp, float vol2) {
   PadSwapIn();
-  float tl[kTracks - kSynthTracks][kBlock], tr[kTracks - kSynthTracks][kBlock];
-  bool used[kTracks - kSynthTracks] = {false};
-  for (auto& v : g_pv) {
+  g_pfu_resets = 0;
+  const int nb = kTracks - kSynthTracks;
+  float tl[nb][kBlock], tr[nb][kBlock];
+  bool used[nb] = {false};
+  auto use = [&](int b) { if (!used[b]) { memset(tl[b], 0, sizeof(tl[b])); memset(tr[b], 0, sizeof(tr[b])); used[b] = true; } };
+  for (auto* u : g_pfu) if (u->owner >= 0) { memset(u->in_l, 0, sizeof(u->in_l)); memset(u->in_r, 0, sizeof(u->in_r)); }
+  float* vdl[kPadVoices];
+  float* vdr[kPadVoices];
+  for (int k = 0; k < kPadVoices; ++k) {
+    PadVoice& v = g_pv[k];
+    vdl[k] = vdr[k] = nullptr;
     if (!v.on) continue;
-    int bt = v.slot / 16;
-    if (!used[bt]) { memset(tl[bt], 0, sizeof(tl[bt])); memset(tr[bt], 0, sizeof(tr[bt])); used[bt] = true; }
+    const int bt = v.slot / 16;
+    use(bt);
+    vdl[k] = tl[bt]; vdr[k] = tr[bt];
+    if (g_pfx[v.slot].On()) {
+      if (FxUnit* u = PadFxFor(v.slot)) { vdl[k] = u->in_l; vdr[k] = u->in_r; }
+    }
   }
-  PadRender(tl, tr, used);
-  for (int b = 0; b < kTracks - kSynthTracks; ++b) {
+  PadRender(tl, tr, vdl, vdr);
+  for (auto* u : g_pfu) {  // the pads' effects (and their tails)
+    if (u->owner < 0) continue;
+    if (!g_pfx[u->owner].On() || !u->live) { u->owner = -1; continue; }  // AMOUNTs at 0, or the tail has died
+    const int bt = u->owner / 16;
+    u->Process(g_pfx[u->owner], u->in_l, u->in_r);
+    use(bt);
+    for (size_t n = 0; n < kBlock; ++n) { tl[bt][n] += u->in_l[n]; tr[bt][n] += u->in_r[n]; }
+  }
+  for (int b = 0; b < nb; ++b) {  // the tracks' effects
+    const int t = kSynthTracks + b;
+    FxUnit* u = g_tfu[b];
+    const FxSet f = TrackFx(t);
+    if (!f.On()) { u->live = false; continue; }
+    if (!used[b] && !u->live) continue;
+    if (u->need_reset) { u->Reset(); u->need_reset = false; }
+    use(b);
+    u->Process(f, tl[b], tr[b]);
+  }
+  for (int b = 0; b < nb; ++b) {
     if (!used[b]) continue;
     int t = kSynthTracks + b;
     float level = TP(t, T_LEVEL) / 0.8f * vol2 * (kPadGain / kBusGain);
@@ -193,15 +229,17 @@ static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float*
   }
 }
 
-static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], const bool* used) {
-  for (auto& v : g_pv) {
+static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, float** dr) {
+  (void)tl; (void)tr;
+  for (int k = 0; k < kPadVoices; ++k) {
+    PadVoice& v = g_pv[k];
     if (!v.on) continue;
     const PadBuf& b = g_pbuf[v.slot];
     const PadSet& p = g_pset[v.slot];
     if (!b.d) { v.on = false; continue; }
-    float* l = tl[v.slot / 16];
-    float* r = tr[v.slot / 16];
-    (void)used;
+    float* l = dl[k];
+    float* r = dr[k];
+    if (!l) continue;
     double s0 = std::max(0.0, std::min(1.0, (double)p.in)) * (b.n - 2);
     double s1 = std::max(s0 + 32, std::min(1.0, (double)p.out) * (b.n - 1));
     double span = s1 - s0;
@@ -253,7 +291,11 @@ static bool PadHandle(const Cmd& c) {
   switch (c.op) {
     case OP_PN: PadOn(c.i[0], c.f[0]); return true;
     case OP_PO: PadOff(c.i[0]); return true;
-    case OP_PX: for (auto& v : g_pv) v.on = false; return true;
+    case OP_PX:  // STOP: silence, the effects' tails too (0.9.46)
+      for (auto& v : g_pv) v.on = false;
+      for (auto* u : g_pfu) u->owner = -1;  // PadFxFor resets a unit before it is used again
+      for (auto* u : g_tfu) { u->live = false; u->need_reset = true; }
+      return true;
   }
   return false;
 }
@@ -263,6 +305,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PN")) { c->op = OP_PN; return sscanf(a, "%d %f", &c->i[0], &c->f[0]) == 2; }
   if (!strcmp(op, "PO")) { c->op = OP_PO; return sscanf(a, "%d", &c->i[0]) == 1; }
   if (!strcmp(op, "PX")) { c->op = OP_PX; return 1; }
+  if (!strcmp(op, "PFX")) return PfxParse(a);  // 0.9.46
   if (!strcmp(op, "PSOLO")) {  // 0.9.29: PSOLO <slot> <0|1>
     int s2 = -1, m = 0;
     if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) {

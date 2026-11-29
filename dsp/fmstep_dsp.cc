@@ -67,6 +67,9 @@ enum TParam {  // per track, lockable per step
   T_V1, T_V2, T_V3, T_V4, T_O1, T_O2, T_O3, T_O4, T_LFO_SHAPE, T_LFO_TARGET,  // 0.9.40 instruments, LFO
   T_X10, T_X11, T_X12, T_X13, T_X20, T_X21, T_X22, T_X23, T_X30, T_X31, T_X32, T_X33,  // 0.9.41 osc layers 2-4
   T_GAIN, T_COMP, T_COMP_ATK, T_COMP_REL,  // 0.9.41 GAIN + COMP (the start of the track's chain)
+  // 0.9.46 sample tracks: the TRACK effects of CHOP (padfx.h): MOD, DELAY, REVERB
+  T_TFX_MTYPE, T_TFX_MRATE, T_TFX_MDEPTH, T_TFX_MAMT, T_TFX_DDIV, T_TFX_DFB, T_TFX_DTONE, T_TFX_DAMT,
+  T_TFX_RSIZE, T_TFX_RTONE, T_TFX_RAMT,
   T_COUNT
 };
 static const char* kTNames[T_COUNT] = {
@@ -80,6 +83,8 @@ static const char* kTNames[T_COUNT] = {
   "v1", "v2", "v3", "v4", "o1", "o2", "o3", "o4", "lfo_shape", "lfo_target",
   "x10", "x11", "x12", "x13", "x20", "x21", "x22", "x23", "x30", "x31", "x32", "x33",
   "gain", "comp", "comp_attack", "comp_release",
+  "tfx_mtype", "tfx_mrate", "tfx_mdepth", "tfx_mamt", "tfx_ddiv", "tfx_dfb", "tfx_dtone", "tfx_damt",
+  "tfx_rsize", "tfx_rtone", "tfx_ramt",
 };
 static const float kTDefault[T_COUNT] = {
   8, 0.3f, 0.5f, 0.4f, 0.5f, 0.5f,
@@ -92,6 +97,8 @@ static const float kTDefault[T_COUNT] = {
   0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 0.3f, 0.3f, 0.0f, 0, 0,
   0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f,
   0, 0, 0.3f, 0.3f,
+  0, 0.3f, 0.5f, 0, 4, 0.35f, 0.6f, 0,
+  0.5f, 0.6f, 0,
 };
 
 enum GParam {  // global

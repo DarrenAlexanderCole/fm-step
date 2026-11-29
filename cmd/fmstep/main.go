@@ -448,6 +448,7 @@ type app struct {
 	smp         smpState         // FLUX part 2: LIBRARY / CHOP / SLICE (sampler.go)
 	util        utilState        // 0.9.26 SHIFT + PAD (util.go)
 	pads        padsState        // 0.9.27 every pad its own sound (pads.go)
+	hist        histState        // 0.9.46 SHIFT + MINUS / PLUS: undo / redo (undo.go)
 	pui         padUI            // 0.9.27 the sampler screens (pads_ui.go)
 	vis         visState         // 0.9.27 MELT / COLLAGE (vis.go)
 	kp          [3]knobPickState // 0.9.28 K1-K3 pick-up
@@ -591,6 +592,7 @@ func (a *app) paintPads() {
 func (a *app) baseNote() int { return 36 + 12*a.octave }
 
 func (a *app) onPad(idx int, vel byte, on bool) {
+	a.histPoke()
 	if a.util.fullLevel && on && vel > 0 { // SHIFT + pad 1: FULL LEVEL
 		vel = 127
 	}
@@ -906,6 +908,7 @@ func (pr *param) denorm(n float64) float64 {
 // value range, so a full turn always covers the full range (no dead knob at
 // an end stop, no jumps when changing page).
 func (a *app) onKnob(k, value int) {
+	a.histPoke()
 	cc := controls.CCK1 + k
 	if !a.ccKnown[cc] {
 		a.ccKnown[cc], a.lastCC[cc] = true, value
@@ -1079,6 +1082,7 @@ func (a *app) toggleFX(i int) {
 // glideFader), so moves feel smooth. Holding SHIFT makes the fader fine:
 // it moves the effect a quarter as far, relative to where it is.
 func (a *app) onFader(v int, prev int) {
+	a.histPoke()
 	// 0.9.29: only the old chop / slice scrubber (and NOTE REPEAT + fader) take
 	// the fader; on the SHAPER, SAMPLE SELECT and PAD BANKS it drives the fader FX
 	if a.smp.nrHeld || a.smp.view == smpChop || a.smp.view == smpSlice {
@@ -1142,6 +1146,15 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 	}
 	if down && note != controls.BtnShift {
 		a.util.shiftUsed = true
+	}
+	a.histPoke()
+	if down && a.shift && (note == controls.BtnMinus || note == controls.BtnPlus) && a.mode != modeConfirmExit && !a.util.menu {
+		if note == controls.BtnMinus { // 0.9.46: SHIFT + MINUS: undo · SHIFT + PLUS: redo
+			a.histUndo()
+		} else {
+			a.histRedo()
+		}
+		return
 	}
 	if down && a.sq.muteMode != muteOff { // any view button leaves MUTE
 		switch note {

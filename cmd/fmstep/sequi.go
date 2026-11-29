@@ -973,6 +973,7 @@ func (a *app) seqTick() {
 	if a.saveFailed.Swap(false) { // 0.9.30: the background save failed: try again
 		a.sq.projDirty = true
 	}
+	a.histTick(now) // 0.9.46: undo history
 	if a.sq.projDirty && now.Sub(a.sq.lastSave) > 30*time.Second {
 		a.sq.lastSave = now
 		a.saveSession()

@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.46 — 29 Nov (pad design: effects in CHOP, undo / redo, pad map)
+- 0.9.45 test: Exit to Stock now hands back at once (EXIT_BY_RESTART_SIGNAL on every exit, no 20 s stop timeout). A 52-minute jam ran clean: no xruns, render max 2.2 ms of 5 ms.
+- CHOP: the middle button no longer plays the pad (hit the pad). It switches **PAD ↔ TRACK**. After ENV, TRIM and TUNE come **MOD** (chorus, flanger, phaser, tremolo, vibrato), **DELAY** (synced ping-pong) and **REVERB**, drawn like the instrument pages (title, live picture, three round knobs). K3 is AMOUNT on each, off until turned up; SHIFT + K3 is TYPE (MOD) and TONE (DELAY). PAD: this pad's effects (kept in the kit, kept when the pad gets a new sound). TRACK: the sample track's (all 16 pads), saved with the project and lockable on steps.
+- Engine: each effect chain runs MOD → DELAY → REVERB. Pads borrow one of 12 effect units while they (or their tails) sound; each sample track has its own. Chains with every AMOUNT at 0 cost nothing; with everything off the render is identical to 0.9.45. STOP clears the tails.
+- **SHIFT + − undo, SHIFT + + redo** (up to 40): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture. Picking a pad or a pattern is not an edit. The music keeps playing.
+- **SHIFT + LOOP in CHOP: PAD MAP**: the bank's 16 pads as laid out on the MPC, with name, wave, mode, mute group, FX and pitch; pads play and pick, PUSH opens one.
+
 ## 0.9.45 — 29 Nov (quick hand-back after Exit to Stock)
 - 0.9.44 test: SampleBoot menu starts FM-STEP, the stock app, SampQOL OS and SampQOL + HenrySkillz D.S.B. FM-STEP log clean (render max 2.4 ms, no xruns).
 - Exit to Stock: after asking for the restart the supervisor slept and never read systemd's stop signal, so every exit waited out the 20 s stop timeout ("State 'stop-sigterm' timed out. Killing."). It now leaves as soon as the signal comes (logged EXIT_BY_RESTART_SIGNAL). New recovery test.

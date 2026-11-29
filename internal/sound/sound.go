@@ -39,6 +39,11 @@ var Defaults = map[string]float64{
 	"x10": 0.5, "x11": 0.5, "x12": 0, "x13": 0.5, "x20": 0.5, "x21": 0.5, "x22": 0, "x23": 0.5,
 	"x30": 0.5, "x31": 0.5, "x32": 0, "x33": 0.5,
 	"gain": 0, "comp": 0, "comp_attack": 0.3, "comp_release": 0.3,
+	// 0.9.46: a sample track's TRACK effects (CHOP, middle button): MOD, DELAY, REVERB.
+	// The AMOUNTs start at 0 (off).
+	"tfx_mtype": 0, "tfx_mrate": 0.3, "tfx_mdepth": 0.5, "tfx_mamt": 0,
+	"tfx_ddiv": 4, "tfx_dfb": 0.35, "tfx_dtone": 0.6, "tfx_damt": 0,
+	"tfx_rsize": 0.5, "tfx_rtone": 0.6, "tfx_ramt": 0,
 	"inst_ver": 0,
 }
 

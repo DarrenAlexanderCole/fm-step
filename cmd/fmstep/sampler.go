@@ -210,6 +210,7 @@ const (
 	smpShaper // 0.9.26: CHOP opens the SHAPER (pads_ui.go); CHOP / SLICE are no longer reached
 	smpBanks  // 0.9.27: PAD BANK, the 8 banks
 	smpRecIn  // 0.9.27: SAMPLE IN
+	smpMap    // 0.9.46: SHIFT + LOOP in CHOP: the bank's pads as they sit on the MPC (padmap.go)
 )
 
 const (

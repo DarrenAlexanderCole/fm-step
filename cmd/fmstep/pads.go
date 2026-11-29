@@ -43,6 +43,7 @@ type padSlot struct {
 	Pan   float64 `json:"pan"`
 	Rev   bool    `json:"rev,omitempty"`
 	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group in a bank cut each other)
+	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
 
 	frames  int // loaded in the engine (0: empty or still loading)
 	loading bool
@@ -236,6 +237,7 @@ func (a *app) padSend(i int) {
 	e := s.Env
 	a.dsp.send("PSET %d %.5f %.5f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d", i, s.In, s.Out,
 		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group)
+	a.padSendFx(i)
 }
 
 // padAssign: a part of a WAV onto slot i (from SAMPLE SELECT or a CHOP)
@@ -244,7 +246,7 @@ func (a *app) padAssign(i int, path string, start, length float64) {
 	keep := *s
 	*s = newSlot()
 	if !keep.empty() { // a pad keeps its sound settings when it gets a new sound
-		s.Env, s.Level, s.Pan, s.Pitch, s.Fine = keep.Env, keep.Level, keep.Pan, keep.Pitch, keep.Fine
+		s.Env, s.Level, s.Pan, s.Pitch, s.Fine, s.Fx = keep.Env, keep.Level, keep.Pan, keep.Pitch, keep.Fine, keep.Fx
 	}
 	s.Path, s.Start, s.Len = path, math.Max(0, start), math.Min(padMaxSecs, math.Max(0, length))
 	s.Name = strings.ToUpper(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))

@@ -32,13 +32,18 @@ const (
 	pageEnv = iota
 	pageTrim
 	pageTune
+	pageMod    // 0.9.46 PAD DESIGN: the effects (padfx.go)
+	pageDelay  //
+	pageReverb //
 )
 
-var pageNames = []string{"ENV", "TRIM", "TUNE"}
+var pageNames = []string{"ENV", "TRIM", "TUNE", "MOD", "DELAY", "REVERB"}
+var pageTabs = []string{"ENV", "TRIM", "TUNE", "MOD", "DLY", "VERB"} // the title row's tabs
 
 // sampler UI state (in smpState via these fields)
 type padUI struct {
 	page     int
+	track    bool // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
 	trimOut  bool
 	trimSet  bool
 	inLock   bool
@@ -125,10 +130,13 @@ func (a *app) smpButton(note byte, down bool) bool {
 		switch {
 		case a.shift && a.sampOn():
 			a.smpLeave()
-		case a.smp.view == smpShaper && a.smp.ask < 0:
+		case a.smp.view == smpShaper && (a.smp.ask < 0 || a.pui.track):
 			a.pui.page++
-			if a.pui.page > pageTune {
+			if a.pui.page > pageReverb { // 0.9.46: after the effects, CHOP leaves
 				a.pui.page = pageEnv
+				if a.pui.track {
+					a.pui.page = pageMod
+				}
 				a.smpLeave()
 				return true
 			}
@@ -181,6 +189,13 @@ func (a *app) smpButton(note byte, down bool) bool {
 		return true
 	case controls.BtnNoteRepeat:
 		return true
+	case controls.BtnLoop: // 0.9.46: SHIFT + LOOP: the PAD MAP (again: back)
+		if a.shift || a.smp.view == smpMap {
+			if down {
+				a.padMapToggle()
+			}
+			return true
+		}
 	}
 	if down { // any other button: leave the sampler, then it does its own thing
 		a.smpLeave()
@@ -216,7 +231,21 @@ func (a *app) smpScreen(b int) {
 		if b == 1 {
 			a.samplerOpen(smpShaper)
 		}
+	case smpMap: // 0.9.46: left / right: the bank · middle: CHOP the pad
+		a.padMapButton(b)
 	case smpShaper:
+		if b == 1 { // 0.9.46: the middle button: PAD <-> TRACK (hit the pad to hear it)
+			a.fxToggle()
+			return
+		}
+		if a.pui.track || isFxPage(a.pui.page) { // the effect pages: left / right turn the page
+			if b == 0 {
+				a.fxStep(-1)
+			} else {
+				a.fxStep(1)
+			}
+			return
+		}
 		if a.smp.ask >= 0 {
 			switch b {
 			case 0:
@@ -238,9 +267,6 @@ func (a *app) smpScreen(b int) {
 				a.padSend(i)
 				a.padsChanged()
 				a.say(fmt.Sprintf("%s: %s", slotName(i), smpMotions[s.Env.Mode]))
-			case 1:
-				a.smpPad(a.smp.sel, 110, true)
-				a.smp.btnHeld = true
 			case 2:
 				a.pui.page = pageTrim
 				a.say("TRIM  ·  K1: IN  ·  K3: OUT  ·  DATA: ZOOM")
@@ -250,9 +276,6 @@ func (a *app) smpScreen(b int) {
 			case 0:
 				a.pui.page = pageEnv
 				a.say("ENV")
-			case 1:
-				a.smpPad(a.smp.sel, 110, true)
-				a.smp.btnHeld = true
 			case 2:
 				a.pui.page = pageTune
 				a.say("TUNE")
@@ -264,12 +287,9 @@ func (a *app) smpScreen(b int) {
 				a.padSend(i)
 				a.padsChanged()
 				a.say(map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev])
-			case 1:
-				a.smpPad(a.smp.sel, 110, true)
-				a.smp.btnHeld = true
-			case 2: // 0.9.32: round to ENV
-				a.pui.page = pageEnv
-				a.say("ENV")
+			case 2: // 0.9.46: on to the effects
+				a.pui.page = pageMod
+				a.say("MOD  ·  K3: AMOUNT")
 			}
 		}
 	}
@@ -279,7 +299,7 @@ func (a *app) smpPush() {
 	switch a.smp.view {
 	case smpTape:
 		a.browseLoad(a.shift)
-	case smpBanks:
+	case smpBanks, smpMap:
 		a.samplerOpen(smpShaper)
 	case smpShaper:
 		if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
@@ -312,6 +332,9 @@ func (a *app) smpData(d2 byte) {
 		}
 	case smpBanks:
 		a.pads.bank = (a.pads.bank + d + 8) % 8
+		a.paintPads()
+	case smpMap: // 0.9.46: DATA picks the pad
+		a.smp.sel = (a.smp.sel + d + 16) % 16
 		a.paintPads()
 	case smpShaper:
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
@@ -458,6 +481,10 @@ func (a *app) smpKnob(k, delta int) {
 		a.inKnob(k, delta)
 		return
 	case smpShaper:
+		if a.pui.track || (isFxPage(a.pui.page) && a.smp.ask < 0) { // 0.9.46: the effect pages
+			a.fxKnob(k, delta)
+			return
+		}
 		if a.smp.ask >= 0 {
 			a.say("THIS PAD IS EMPTY  ·  LEFT: SAMPLE IN  ·  RIGHT: SAMPLE SELECT")
 			return
@@ -850,10 +877,16 @@ func (a *app) drawSampler(c *gfx.Canvas) {
 		a.drawBanks(c)
 	case smpRecIn:
 		a.drawRecIn(c)
+	case smpMap:
+		a.drawPadMap(c)
 	default:
 		switch {
+		case a.pui.track: // 0.9.46: the track's effects (any pad, even an empty one)
+			a.drawPadFx(c)
 		case a.smp.ask >= 0:
 			a.drawPadEmpty(c)
+		case isFxPage(a.pui.page):
+			a.drawPadFx(c)
 		case a.pui.page == pageTrim:
 			a.drawTrim(c)
 		case a.pui.page == pageTune:
@@ -870,14 +903,14 @@ func (a *app) padTitle(c *gfx.Canvas, i int) {
 	s := a.pslot(i)
 	c.Text(10, 46, slotName(i), gfx.Big, uText, gfx.Left|gfx.Mid)
 	name := s.Name
-	if len(name) > 16 {
-		name = name[:16]
+	if len(name) > 9 { // 0.9.46: six tabs now
+		name = name[:9]
 	}
 	if s.loading {
 		name += "  ·  LOADING"
 	}
 	c.Text(64, 47, name, gfx.Small, uDim, gfx.Left|gfx.Mid)
-	segTabs(c, 310, 46, pageNames, a.pui.page, uText)
+	segTabs(c, 310, 46, pageTabs, a.pui.page, uText)
 }
 
 func (a *app) padPlaying(idx int) float64 {
@@ -928,7 +961,7 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
 	e := s.Env
-	btnLegend(c, [3]string{smpMotions[e.Mode], "PLAY", "TRIM"}, 0)
+	btnLegend(c, [3]string{smpMotions[e.Mode], "TRACK", "TRIM"}, 0)
 	a.padTitle(c, i)
 	x0, y0, w, h := 8.0, 58.0, 304.0, 116.0
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
@@ -1034,7 +1067,7 @@ func (a *app) smpHot() int {
 func (a *app) drawTrim(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
-	btnLegend(c, [3]string{"ENV", "PLAY", "TUNE"}, -1) // 0.9.32: pages only
+	btnLegend(c, [3]string{"ENV", "TRACK", "TUNE"}, -1) // 0.9.32: pages only (0.9.46: middle = TRACK)
 	a.padTitle(c, i)
 	x0, y0, w, h := 8.0, 58.0, 304.0, 116.0
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
@@ -1122,7 +1155,7 @@ func lockIconUI(c *gfx.Canvas, x, y float64, col uint32) {
 func (a *app) drawTune(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
-	btnLegend(c, [3]string{map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev], "PLAY", "ENV"}, map[bool]int{true: 0, false: -1}[s.Rev])
+	btnLegend(c, [3]string{map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev], "TRACK", "MOD"}, map[bool]int{true: 0, false: -1}[s.Rev])
 	a.padTitle(c, i)
 	glass(c, 8, 58, 304, 116, 10, 0x9AA0A6)
 	wave := a.padWave(i, 288)
@@ -1143,7 +1176,7 @@ func (a *app) drawTune(c *gfx.Canvas) {
 		labels[0], vals[0], norms[0] = "PAN", panText(s.Pan), s.Pan
 	}
 	mockKnobs(c, labels, vals, norms, a.smpHot())
-	a.uiBottom(c, "SHIFT + K1: PAN  ·  LEFT: REVERSE  ·  CHOP: DONE")
+	a.uiBottom(c, "SHIFT + K1: PAN  ·  LEFT: REVERSE  ·  RIGHT / CHOP: EFFECTS")
 }
 
 func panText(p float64) string {
