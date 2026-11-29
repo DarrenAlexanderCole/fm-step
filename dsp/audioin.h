@@ -30,6 +30,7 @@ struct InDev {
 static InDev* g_in_dev[4] = {nullptr, nullptr, nullptr, nullptr};  // [1] codec, [3] usb (2 shares 1)
 static std::atomic<int> g_in_src{0};
 static std::atomic<int> g_in_act{0};
+static std::atomic<int> g_ana_reset{1};  // 0.9.47: SAMPLE IN analysis starts over (inanalyze.h)
 static std::atomic<float> g_in_gain{1.0f};
 static std::atomic<float> g_in_mon{0.0f};
 static std::atomic<float> g_in_pk[2];
@@ -177,7 +178,14 @@ static inline void InMeterMix(float l, float r) {
 }
 
 static int InParse(const char* op, const char* a) {
-  if (!strcmp(op, "INSRC")) { int s = 0; sscanf(a, "%d", &s); g_in_src.store(std::max(0, std::min(3, s))); return 0; }
+  if (!strcmp(op, "INSRC")) {
+    int s = 0;
+    sscanf(a, "%d", &s);
+    s = std::max(0, std::min(3, s));
+    if (s != g_in_src.exchange(s)) g_ana_reset.store(1);  // 0.9.47: another source, another song
+    return 0;
+  }
+  if (!strcmp(op, "INARESET")) { g_ana_reset.store(1); return 0; }
   if (!strcmp(op, "INACT")) {
     int s = 0;
     sscanf(a, "%d", &s);

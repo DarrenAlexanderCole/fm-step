@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,7 +45,8 @@ type inState struct {
 	menuAt   time.Time // the drop-down list shows until 2.5 s after the last press
 	hold     [2]float64
 	holdAt   time.Time
-	hotAt    time.Time // last time the input went over -1 dBFS
+	bandPk   [32]float64 // 0.9.47: the spectrum's falling peak dots
+	hotAt    time.Time   // last time the input went over -1 dBFS
 	lastSrc  int
 	lastStat int
 }
@@ -134,6 +136,55 @@ func (d *dsp) parseIL(line string) {
 	d.inMu.Unlock()
 }
 
+// inaData (0.9.47): the engine's SAMPLE IN analysis, INA lines (~12 a second)
+type inaData struct {
+	bands   [32]float64 // dB, 40 Hz .. 12 kHz
+	key     int         // 0-11 major, 12-23 minor, -1 none yet
+	keyConf int
+	bpm     float64
+	bpmConf int
+	level   float64
+	at      time.Time
+}
+
+func (d *dsp) parseINA(line string) {
+	f := strings.Fields(line)
+	if len(f) < 7 || len(f[1]) != 64 {
+		return
+	}
+	var x inaData
+	for b := 0; b < 32; b++ {
+		v, err := strconv.ParseUint(f[1][2*b:2*b+2], 16, 8)
+		if err != nil {
+			return
+		}
+		x.bands[b] = float64(v)/255*78 - 78
+	}
+	x.key, _ = strconv.Atoi(f[2])
+	x.keyConf, _ = strconv.Atoi(f[3])
+	b10, _ := strconv.Atoi(f[4])
+	x.bpm = float64(b10) / 10
+	x.bpmConf, _ = strconv.Atoi(f[5])
+	x.level, _ = strconv.ParseFloat(f[6], 64)
+	x.at = time.Now()
+	d.inMu.Lock()
+	d.ina = x
+	d.inMu.Unlock()
+}
+
+var noteNames12 = []string{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
+
+// keyText: 21 -> "A MIN", 0 -> "C MAJ"
+func keyText(k int) string {
+	if k < 0 || k > 23 {
+		return "-"
+	}
+	if k >= 12 {
+		return noteNames12[k-12] + " MIN"
+	}
+	return noteNames12[k] + " MAJ"
+}
+
 // inGapRecent: the input had holes in the last 1.5 s.
 func (d *dsp) inGapRecent() bool {
 	d.inMu.Lock()
@@ -182,9 +233,10 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	if db(math.Max(pk[0], pk[1])) > -1 {
 		a.in.hotAt = time.Now()
 	}
-	x0, w := 40.0, 252.0
+	// 0.9.47: the level (two thin bars, -60..0 dBFS, 1.5 s peak hold) ...
+	x0, w := 30.0, 270.0
 	for ch := 0; ch < 2; ch++ {
-		y := 74.0 + float64(ch)*16
+		y := 64.0 + float64(ch)*8
 		col := uint32(uLime)
 		if db(a.in.hold[ch]) > -6 {
 			col = 0xF2B33D // amber: loud
@@ -192,16 +244,68 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		if db(a.in.hold[ch]) > -1 {
 			col = uRed
 		}
-		c.Text(x0-10, y+4, []string{"L", "R"}[ch], gfx.Label, uDim, gfx.Center|gfx.Mid)
-		c.RoundRect(x0, y, w, 8, 4, uPanel2, 1)
-		c.RoundRect(x0, y, w*pos(pk[ch]), 8, 4, col, 0.95)
+		c.Text(x0-9, y+2.5, []string{"L", "R"}[ch], gfx.Small, uDim, gfx.Center|gfx.Mid)
+		c.RoundRect(x0, y, w, 5, 2.5, uPanel2, 1)
+		c.RoundRect(x0, y, w*pos(pk[ch]), 5, 2.5, col, 0.95)
 		hx := x0 + w*pos(a.in.hold[ch])
-		c.Line(hx, y-2, hx, y+10, 1.4, col, 1)
+		c.Line(hx, y-1.5, hx, y+6.5, 1.2, col, 1)
 	}
-	for _, mark := range []float64{-48, -24, -12, -6, 0} { // the scale under the bars
-		mx := x0 + w*(mark+60)/60
-		c.Line(mx, 105, mx, 108, 1, uFaint, 1)
-		c.Text(mx, 114, fmt.Sprintf("%.0f", mark), gfx.Small, uFaint, gfx.Center|gfx.Mid)
+	// ... and what it sounds like: 32 bands, 40 Hz .. 12 kHz, with a peak dot
+	var ina inaData
+	if a.dsp != nil {
+		a.dsp.inMu.Lock()
+		ina = a.dsp.ina
+		a.dsp.inMu.Unlock()
+	}
+	live := fresh && time.Since(ina.at) < 600*time.Millisecond
+	const sx0, sy0, sy1 = 16.0, 84.0, 130.0
+	bw := (304 - sx0) / 32
+	for b := 0; b < 32; b++ {
+		v := 0.0
+		if live {
+			v = math.Max(0, math.Min(1, (ina.bands[b]+66)/60))
+		}
+		a.in.bandPk[b] = math.Max(v, a.in.bandPk[b]-0.012)
+		x := sx0 + float64(b)*bw
+		col := gfx.Mix(knobCols[0], knobCols[2], float64(b)/31)
+		c.RoundRect(x+1, sy0, bw-2, sy1-sy0, 1.5, uPanel2, 0.5)
+		if h := (sy1 - sy0) * v; h > 0.5 {
+			c.RoundRect(x+1, sy1-h, bw-2, h, 1.5, col, 0.85)
+		}
+		c.Line(x+1.5, sy1-(sy1-sy0)*a.in.bandPk[b], x+bw-1.5, sy1-(sy1-sy0)*a.in.bandPk[b], 1, col, 0.9)
+	}
+	for _, l := range []struct {
+		f float64
+		t string
+	}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
+		c.Text(sx0+math.Log(l.f/40)/math.Log(300)*32*bw, sy1+6, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+	}
+	// KEY and BPM, as far as the last few seconds tell
+	chip := func(xr float64, big, small string, sure bool) {
+		bwd := gfx.Label.Width(big) + gfx.Small.Width(small) + 20
+		col := uint32(uText)
+		if !sure {
+			col = uDim
+		}
+		c.RoundRectLine(xr-bwd, 143, bwd, 16, 8, 1, col, 0.6)
+		wb := c.Text(xr-bwd+8, 151, big, gfx.Label, col, gfx.Left|gfx.Mid)
+		c.Text(xr-bwd+12+wb, 151.5, small, gfx.Small, uDim, gfx.Left|gfx.Mid)
+	}
+	switch {
+	case !live:
+		chip(304, "BPM", "-", false)
+		chip(214, "KEY", "-", false)
+	default:
+		bt, bs := "BPM", "LISTENING"
+		if ina.bpm > 0 {
+			bt, bs = fmt.Sprintf("%.0f BPM", ina.bpm), fmt.Sprintf("%d%%", ina.bpmConf)
+		}
+		chip(304, bt, bs, ina.bpmConf >= 25)
+		kt, ks := "KEY", "LISTENING"
+		if ina.key >= 0 {
+			kt, ks = keyText(ina.key), fmt.Sprintf("%d%%", ina.keyConf)
+		}
+		chip(214, kt, ks, ina.keyConf >= 40)
 	}
 	status := ""
 	switch {
@@ -233,18 +337,18 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 			a.recInToggle()
 		}
 		if int(time.Since(a.pads.recStart).Seconds()*2)%2 == 0 {
-			c.Circle(24, 140, 5, uRed, 1)
+			c.Circle(24, 151, 4, uRed, 1)
 		}
 	}
-	c.Text(40, 140, fmt.Sprintf("%.1f S", math.Min(secs, padMaxSecs)), gfx.Title, uText, gfx.Left|gfx.Mid)
-	c.RoundRect(150, 138, 142, 5, 2.5, uPanel2, 1)
-	c.RoundRect(150, 138, 142*math.Min(1, secs/padMaxSecs), 5, 2.5, uRed, 0.9)
+	c.Text(36, 151, fmt.Sprintf("%.1f S", math.Min(secs, padMaxSecs)), gfx.Label, uText, gfx.Left|gfx.Mid)
+	c.RoundRect(80, 149, 50, 4, 2, uPanel2, 1)
+	c.RoundRect(80, 149, 50*math.Min(1, secs/padMaxSecs), 4, 2, uRed, 0.9)
 	if status != "" {
 		col := uint32(uDim)
 		if strings.HasPrefix(status, "TOO HOT") {
 			col = uRed
 		}
-		c.Text(160, 162, status, gfx.Small, col, gfx.Center|gfx.Mid)
+		c.Text(160, 167, status, gfx.Small, col, gfx.Center|gfx.Mid)
 	}
 
 	// knobs: GAIN, MONITOR

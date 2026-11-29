@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"encoding/json"
 	"math"
 	"strings"
@@ -55,7 +56,7 @@ func TestChopFxPages(t *testing.T) {
 	if a.pui.page != pageEnv || a.pui.track {
 		t.Fatal("CHOP should open on ENV, the pad")
 	}
-	for _, want := range []int{pageTrim, pageTune, pageMod, pageDelay, pageReverb} { // CHOP turns the pages
+	for _, want := range []int{pageTrim, pageTune, pageEQ, pageMod, pageDelay, pageReverb} { // CHOP turns the pages
 		a.onButton(controls.BtnChop, true)
 		a.onButton(controls.BtnChop, false)
 		if a.pui.page != want {
@@ -90,17 +91,18 @@ func TestChopFxPages(t *testing.T) {
 	if a.pslot(0).Fx.DAmt != 0 {
 		t.Fatal("the track's knob changed the pad")
 	}
-	// left / right go round the track's three pages
+	// left / right go round the track's four pages
 	a.onButton(controls.BtnScreenRight, true)
 	a.onButton(controls.BtnScreenRight, true)
-	if a.pui.page != pageMod {
-		t.Fatalf("track pages should wrap to MOD, got %d", a.pui.page)
+	if a.pui.page != pageEQ {
+		t.Fatalf("track pages should wrap to EQ, got %d", a.pui.page)
 	}
+	a.pui.page = pageMod
 	// SHIFT + K3 on MOD: TYPE
 	a.shift = true
 	knobTo(a, 2, 127)
 	a.shift = false
-	if a.proj.Tracks[8].Sound.P["tfx_mtype"] != 4 {
+	if a.proj.Tracks[8].Sound.P["tfx_mtype"] != 7 {
 		t.Fatalf("mod type %v", a.proj.Tracks[8].Sound.P["tfx_mtype"])
 	}
 	// back to the pad, and a new sound on the pad keeps its effects
@@ -127,7 +129,7 @@ func TestUndoRedo(t *testing.T) {
 	a.setMode(modePlay)
 	a.padsInit()
 	now := time.Now()
-	a.histTick(now) // starting point
+	a.histTick(now)            // starting point
 	a.proj.Tracks[3].Note = 50 // picking a pad is not history
 	a.histPoke()
 	a.histTick(now.Add(time.Second))
@@ -228,3 +230,105 @@ func TestShots0946(t *testing.T) {
 	a.padMapToggle()
 	shotPNG(t, a, "v0946-padmap")
 }
+
+// 0.9.47: EQ (pad and track), filters on MOD, old kits come in flat, INA, CHOP from PATTERNS
+func TestChopEQFilters(t *testing.T) {
+	a, w := chopApp(t)
+	a.pui.page = pageEQ
+	for v := 127; v >= 20; v-- { // K1: LOW, picked up at the middle, then down: a cut
+		a.onKnob(0, v)
+	}
+	s := a.pslot(a.padSel())
+	if s.Fx == nil || s.Fx.EqLow > 0.3 || !s.Fx.on() {
+		t.Fatalf("pad low EQ %+v", s.Fx)
+	}
+	if f := strings.Fields(lastLine(w.String(), "PFX ")); len(f) != 19 {
+		t.Fatalf("PFX should carry the EQ: %v", f)
+	}
+	a.fxToggle() // the track's EQ is its own eq_*
+	w.Reset()
+	knobTo(a, 2, 110)
+	if a.proj.Tracks[8].Sound.P["eq_high"] < 0.8 || !strings.Contains(w.String(), "T 8 eq_high") {
+		t.Fatal("track high EQ not set")
+	}
+	a.fxToggle()
+	a.pui.page = pageMod
+	a.shift = true
+	knobTo(a, 2, 92) // TYPE: LOW PASS (5 of 0-7)
+	a.shift = false
+	if v := a.fxGet("mtype"); int(v) != modFilters {
+		t.Fatalf("type %v", v)
+	}
+	if a.fxParam(0).label != "CUTOFF" || a.fxParam(1).label != "RESONANCE" {
+		t.Fatal("a filter's knobs should be CUTOFF and RESONANCE")
+	}
+	var old padSlot // a 0.9.46 kit: fx without EQ
+	json.Unmarshal([]byte(`{"path":"/x.wav","in":0,"out":1,"level":0.8,"pan":0.5,"env":{},"fx":{"ramt":0.4}}`), &old)
+	if old.Fx == nil || old.Fx.EqLow != 0.5 || old.Fx.EqHighF < 0.5 || old.Fx.RAmt != 0.4 {
+		t.Fatalf("old kit EQ not flat: %+v", old.Fx)
+	}
+}
+
+func lastLine(s, prefix string) string {
+	out := ""
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, prefix) {
+			out = l
+		}
+	}
+	return out
+}
+
+func TestINAParse(t *testing.T) {
+	var d dsp
+	d.parseINA("INA " + strings.Repeat("80", 32) + " 21 77 1003 90 -12.5")
+	if d.ina.key != 21 || keyText(d.ina.key) != "A MIN" || d.ina.bpm != 100.3 || d.ina.bpmConf != 90 {
+		t.Fatalf("%+v", d.ina)
+	}
+}
+
+func TestChopFromPatterns(t *testing.T) {
+	a := newTestApp(t)
+	a.setMode(modePatterns)
+	a.onButton(controls.BtnChop, true)
+	a.onButton(controls.BtnChop, false)
+	if a.smp.view != smpShaper {
+		t.Fatal("a tap on CHOP in PATTERNS should open CHOP")
+	}
+	a.smpLeave()
+	a.setMode(modePatterns)
+	a.onButton(controls.BtnChop, true)
+	a.onPad(3, 100, true)
+	a.onButton(controls.BtnChop, false)
+	if a.smp.view == smpShaper {
+		t.Fatal("CHOP + pad copies; it should not open CHOP")
+	}
+}
+
+func TestShots0947(t *testing.T) {
+	a, _ := chopApp(t)
+	f := defaultPadFx()
+	f.EqLow, f.EqHigh, f.EqMid, f.EqMidF = 0.25, 0.7, 0.62, 0.4
+	f.MAmt, f.MType, f.MRate, f.MDepth = 0.8, 5, 0.45, 0.6
+	a.pslot(0).Fx = &f
+	a.pui.page = pageEQ
+	shotPNG(t, a, "v0947-pad-eq")
+	a.pui.page = pageMod
+	shotPNG(t, a, "v0947-pad-lowpass")
+	a.pui.track = true
+	a.pui.page = pageEQ
+	shotPNG(t, a, "v0947-track-eq")
+	a.pui.track = false
+	a.smpEnter(smpRecIn)
+	a.dsp.inMu.Lock()
+	a.dsp.inPk, a.dsp.inAt, a.dsp.inSrcSeen, a.dsp.inState = [2]float64{0.4, 0.35}, time.Now(), a.inSrc(), 1
+	a.dsp.inMu.Unlock()
+	hex := ""
+	for b := 0; b < 32; b++ {
+		v := 200 - b*4 + (b%3)*12
+		hex += fmt.Sprintf("%02x", v)
+	}
+	a.dsp.parseINA("INA " + hex + " 21 82 1240 74 -14.0")
+	shotPNG(t, a, "v0947-samplein")
+}
+

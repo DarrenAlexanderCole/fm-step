@@ -32,18 +32,20 @@ const (
 	pageEnv = iota
 	pageTrim
 	pageTune
+	pageEQ     // 0.9.47: 3-band EQ (padfx.go)
 	pageMod    // 0.9.46 PAD DESIGN: the effects (padfx.go)
 	pageDelay  //
 	pageReverb //
 )
 
-var pageNames = []string{"ENV", "TRIM", "TUNE", "MOD", "DELAY", "REVERB"}
-var pageTabs = []string{"ENV", "TRIM", "TUNE", "MOD", "DLY", "VERB"} // the title row's tabs
+var pageNames = []string{"ENV", "TRIM", "TUNE", "EQ", "MOD", "DELAY", "REVERB"}
+var pageTabs = []string{"ENV", "TRIM", "TUNE", "EQ", "MOD", "DLY", "VERB"} // the title row's tabs
 
 // sampler UI state (in smpState via these fields)
 type padUI struct {
 	page     int
-	track    bool // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
+	track    bool   // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
+	fxKey    string // 0.9.47: the effect knob turned last (the EQ lights its band)
 	trimOut  bool
 	trimSet  bool
 	inLock   bool
@@ -135,7 +137,7 @@ func (a *app) smpButton(note byte, down bool) bool {
 			if a.pui.page > pageReverb { // 0.9.46: after the effects, CHOP leaves
 				a.pui.page = pageEnv
 				if a.pui.track {
-					a.pui.page = pageMod
+					a.pui.page = pageEQ
 				}
 				a.smpLeave()
 				return true
@@ -287,9 +289,9 @@ func (a *app) smpScreen(b int) {
 				a.padSend(i)
 				a.padsChanged()
 				a.say(map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev])
-			case 2: // 0.9.46: on to the effects
-				a.pui.page = pageMod
-				a.say("MOD  ·  K3: AMOUNT")
+			case 2: // 0.9.46: on to the effects (0.9.47: EQ first)
+				a.pui.page = pageEQ
+				a.say("EQ  ·  K1 LOW  ·  K2 MID  ·  K3 HIGH  ·  SHIFT: FREQUENCIES")
 			}
 		}
 	}
@@ -1155,7 +1157,7 @@ func lockIconUI(c *gfx.Canvas, x, y float64, col uint32) {
 func (a *app) drawTune(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
-	btnLegend(c, [3]string{map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev], "TRACK", "MOD"}, map[bool]int{true: 0, false: -1}[s.Rev])
+	btnLegend(c, [3]string{map[bool]string{true: "REVERSE", false: "FORWARD"}[s.Rev], "TRACK", "EQ"}, map[bool]int{true: 0, false: -1}[s.Rev])
 	a.padTitle(c, i)
 	glass(c, 8, 58, 304, 116, 10, 0x9AA0A6)
 	wave := a.padWave(i, 288)

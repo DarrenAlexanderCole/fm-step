@@ -2,6 +2,16 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.47 — 29 Nov (EQ in CHOP, filters, SAMPLE IN key + BPM)
+- 0.9.46 test: effects ran clean (render max 2.5 ms of 5, no xruns); undo / redo worked.
+- CHOP: PAD | TRACK now sits in the middle, under the middle button that switches it.
+- CHOP: an **EQ** page before MOD, for the pad and for the track: LOW, MID, HIGH (SHIFT: their frequencies), drawn as on the instruments' EQ page over the live spectrum. The track's EQ is the sample track's own eq_* (lockable on steps). Kits from 0.9.46 come in flat.
+- MOD: three more TYPEs, **LOW PASS, HIGH PASS, BAND PASS** (K1 CUTOFF 40 Hz-20 kHz, K2 RESONANCE, K3 AMOUNT), drawn as the filter's response.
+- PATTERNS: a tap on CHOP opens CHOP (CHOP + pad still copies a pattern). (The copy check was swallowing the tap.)
+- SAMPLE IN: a 32-band spectrum of what comes in (40 Hz-12 kHz, falling peak dots), and **KEY** and **BPM** chips with how sure they are. The engine listens on its own thread: the key from the notes of the last ~10 s (major / minor), the tempo from the hits of the last ~8 s (70-180, leaning to 85-160). A new input starts over. Test loop at 100 BPM in A minor: 100.3 BPM, A MIN.
+- Logs: only the newest 3 stop journals are kept (each Exit to Stock wrote one).
+- Engine with everything off: identical to 0.9.46.
+
 ## 0.9.46 — 29 Nov (pad design: effects in CHOP, undo / redo, pad map)
 - 0.9.45 test: Exit to Stock now hands back at once (EXIT_BY_RESTART_SIGNAL on every exit, no 20 s stop timeout). A 52-minute jam ran clean: no xruns, render max 2.2 ms of 5 ms.
 - CHOP: the middle button no longer plays the pad (hit the pad). It switches **PAD ↔ TRACK**. After ENV, TRIM and TUNE come **MOD** (chorus, flanger, phaser, tremolo, vibrato), **DELAY** (synced ping-pong) and **REVERB**, drawn like the instrument pages (title, live picture, three round knobs). K3 is AMOUNT on each, off until turned up; SHIFT + K3 is TYPE (MOD) and TONE (DELAY). PAD: this pad's effects (kept in the kit, kept when the pad gets a new sound). TRACK: the sample track's (all 16 pads), saved with the project and lockable on steps.

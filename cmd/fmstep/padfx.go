@@ -15,8 +15,10 @@ package main
 // (tfx_*), kept with the project and lockable on steps like any other.
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"fmstep/internal/gfx"
@@ -35,13 +37,32 @@ type padFx struct {
 	RSize  float64 `json:"rsize"`
 	RTone  float64 `json:"rtone"`
 	RAmt   float64 `json:"ramt"`
+	// 0.9.47 EQ (as the instruments': 0.5 = flat)
+	EqLow   float64 `json:"eql"`
+	EqMid   float64 `json:"eqm"`
+	EqHigh  float64 `json:"eqh"`
+	EqMidF  float64 `json:"eqmf"`
+	EqLowF  float64 `json:"eqlf"`
+	EqHighF float64 `json:"eqhf"`
 }
 
 func defaultPadFx() padFx {
-	return padFx{MRate: 0.3, MDepth: 0.5, DDiv: 4, DFb: 0.35, DTone: 0.6, RSize: 0.5, RTone: 0.6}
+	return padFx{MRate: 0.3, MDepth: 0.5, DDiv: 4, DFb: 0.35, DTone: 0.6, RSize: 0.5, RTone: 0.6,
+		EqLow: 0.5, EqMid: 0.5, EqHigh: 0.5, EqMidF: 0.5, EqLowF: 0.574, EqHighF: 0.5283}
 }
 
-func (f *padFx) on() bool { return f.MAmt > 0 || f.DAmt > 0 || f.RAmt > 0 }
+// UnmarshalJSON starts from the defaults, so a 0.9.46 kit (no EQ yet) comes in flat.
+func (f *padFx) UnmarshalJSON(b []byte) error {
+	type plain padFx
+	*f = defaultPadFx()
+	return json.Unmarshal(b, (*plain)(f))
+}
+
+func (f *padFx) eqOn() bool {
+	return math.Abs(f.EqLow-0.5) > 0.004 || math.Abs(f.EqMid-0.5) > 0.004 || math.Abs(f.EqHigh-0.5) > 0.004
+}
+
+func (f *padFx) on() bool { return f.MAmt > 0 || f.DAmt > 0 || f.RAmt > 0 || f.eqOn() }
 
 func (f *padFx) ptr(key string) *float64 {
 	switch key {
@@ -67,13 +88,29 @@ func (f *padFx) ptr(key string) *float64 {
 		return &f.RTone
 	case "ramt":
 		return &f.RAmt
+	case "eq_low":
+		return &f.EqLow
+	case "eq_mid":
+		return &f.EqMid
+	case "eq_high":
+		return &f.EqHigh
+	case "eq_mid_freq":
+		return &f.EqMidF
+	case "eq_low_freq":
+		return &f.EqLowF
+	case "eq_high_freq":
+		return &f.EqHighF
 	}
 	return nil
 }
 
 var fxKeys = []string{"mtype", "mrate", "mdepth", "mamt", "ddiv", "dfb", "dtone", "damt", "rsize", "rtone", "ramt"}
 
-var modTypes = []string{"CHORUS", "FLANGER", "PHASER", "TREMOLO", "VIBRATO"}
+var modTypes = []string{"CHORUS", "FLANGER", "PHASER", "TREMOLO", "VIBRATO", "LOW PASS", "HIGH PASS", "BAND PASS"}
+
+const modFilters = 5 // 0.9.47: types from here on are filters: K1 CUTOFF, K2 RESONANCE
+
+func filterHz(v float64) float64 { return 40 * math.Pow(500, v) } // as the engine: 40 Hz .. 20 kHz
 
 func fxAmtShow(v float64) string {
 	if v <= 0.004 {
@@ -88,7 +125,9 @@ var (
 	fxModRate  = param{key: "mrate", label: "RATE", max: 1, show: func(v float64) string { return hzRate(modHz(v)) }}
 	fxModDepth = param{key: "mdepth", label: "DEPTH", max: 1, show: pct}
 	fxModAmt   = param{key: "mamt", label: "AMOUNT", max: 1, show: fxAmtShow}
-	fxModType  = param{key: "mtype", label: "TYPE", max: 4, steps: 5, show: func(v float64) string { return modTypes[int(math.Round(v))] }}
+	fxModType  = param{key: "mtype", label: "TYPE", max: 7, steps: 8, show: func(v float64) string { return modTypes[int(math.Round(v))] }}
+	fxCutoff   = param{key: "mrate", label: "CUTOFF", max: 1, show: func(v float64) string { return hzShow(filterHz(v)) }}
+	fxRes      = param{key: "mdepth", label: "RESONANCE", max: 1, show: pct}
 	fxDlyTime  = param{key: "ddiv", label: "TIME", max: 10, steps: 11, show: func(v float64) string { return divNames[int(math.Round(v))] }}
 	fxDlyFb    = param{key: "dfb", label: "FEEDBACK", max: 1, show: pct}
 	fxDlyAmt   = param{key: "damt", label: "AMOUNT", max: 1, show: fxAmtShow}
@@ -108,18 +147,21 @@ func hzRate(hz float64) string {
 type fxPage struct {
 	name string
 	p    [3]param
-	alt  *param // SHIFT + K3
+	alt  [3]*param // SHIFT + knob
 	hint string
 }
 
-// the three effect pages, in CHOP's order (pageMod, pageDelay, pageReverb)
-var fxPages = [3]fxPage{
-	{"MOD", [3]param{fxModRate, fxModDepth, fxModAmt}, &fxModType, "SHIFT + K3: TYPE"},
-	{"DELAY", [3]param{fxDlyTime, fxDlyFb, fxDlyAmt}, &fxDlyTone, "SHIFT + K3: TONE"},
-	{"REVERB", [3]param{fxRvSize, fxRvTone, fxRvAmt}, nil, ""},
+// the effect pages, in CHOP's order (pageEQ, pageMod, pageDelay, pageReverb)
+var fxPages = [4]fxPage{
+	{"EQ", [3]param{pEqLow, pEqMid, pEqHigh}, [3]*param{&pEqLowFreq, &pEqFreq, &pEqHighFreq}, "SHIFT: FREQUENCIES"},
+	{"MOD", [3]param{fxModRate, fxModDepth, fxModAmt}, [3]*param{nil, nil, &fxModType}, "SHIFT + K3: TYPE"},
+	{"DELAY", [3]param{fxDlyTime, fxDlyFb, fxDlyAmt}, [3]*param{nil, nil, &fxDlyTone}, "SHIFT + K3: TONE"},
+	{"REVERB", [3]param{fxRvSize, fxRvTone, fxRvAmt}, [3]*param{}, ""},
 }
 
-func isFxPage(p int) bool { return p >= pageMod && p <= pageReverb }
+const nFxPages = len(fxPages)
+
+func isFxPage(p int) bool { return p >= pageEQ && p <= pageReverb }
 
 // the sample track CHOP is on (8 + bank)
 func (a *app) chopTrack() int { return 8 + a.pads.bank }
@@ -128,7 +170,7 @@ func (a *app) chopTrack() int { return 8 + a.pads.bank }
 func (a *app) fxGet(key string) float64 {
 	if a.pui.track {
 		p := a.proj.Tracks[a.chopTrack()].Sound.P
-		if v, ok := p["tfx_"+key]; ok {
+		if v, ok := p[trackFxKey(key)]; ok {
 			return v
 		}
 		d := defaultPadFx()
@@ -149,9 +191,9 @@ func (a *app) fxSet(key string, v float64) {
 		if p == nil {
 			return
 		}
-		p["tfx_"+key] = v
+		p[trackFxKey(key)] = v
 		a.sq.projDirty = true
-		a.dsp.send("T %d tfx_%s %g", t, key, v)
+		a.dsp.send("T %d %s %g", t, trackFxKey(key), v)
 		return
 	}
 	i := a.padSel()
@@ -165,6 +207,15 @@ func (a *app) fxSet(key string, v float64) {
 	a.padsChanged()
 }
 
+// trackFxKey: the sample track's parameter for an effect key (the EQ is the
+// track's own eq_*, as on the instruments; the rest are tfx_*)
+func trackFxKey(key string) string {
+	if strings.HasPrefix(key, "eq_") {
+		return key
+	}
+	return "tfx_" + key
+}
+
 // padSendFx: slot i's effects to the engine
 func (a *app) padSendFx(i int) {
 	if a.dsp == nil {
@@ -174,15 +225,24 @@ func (a *app) padSendFx(i int) {
 	if s := a.pslot(i); s.Fx != nil {
 		f = *s.Fx
 	}
-	a.dsp.send("PFX %d %d %.4f %.4f %.4f %d %.4f %.4f %.4f %.4f %.4f %.4f", i, int(math.Round(f.MType)), f.MRate, f.MDepth, f.MAmt,
-		int(math.Round(f.DDiv)), f.DFb, f.DTone, f.DAmt, f.RSize, f.RTone, f.RAmt)
+	a.dsp.send("PFX %d %d %.4f %.4f %.4f %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f", i, int(math.Round(f.MType)), f.MRate, f.MDepth, f.MAmt,
+		int(math.Round(f.DDiv)), f.DFb, f.DTone, f.DAmt, f.RSize, f.RTone, f.RAmt,
+		f.EqLow, f.EqMid, f.EqHigh, f.EqMidF, f.EqLowF, f.EqHighF)
 }
 
 // fxParam: what knob k does on this page (SHIFT + K3: the page's other knob)
 func (a *app) fxParam(k int) param {
-	pg := &fxPages[a.pui.page-pageMod]
-	if k == 2 && a.shift && pg.alt != nil {
-		return *pg.alt
+	pg := &fxPages[a.pui.page-pageEQ]
+	if a.shift && pg.alt[k] != nil {
+		return *pg.alt[k]
+	}
+	if a.pui.page == pageMod && int(math.Round(a.fxGet("mtype"))) >= modFilters { // 0.9.47: a filter
+		switch k {
+		case 0:
+			return fxCutoff
+		case 1:
+			return fxRes
+		}
 	}
 	return pg.p[k]
 }
@@ -206,6 +266,7 @@ func (a *app) fxKnob(k, delta int) {
 		return
 	}
 	a.fxSet(pr.key, v)
+	a.pui.fxKey = pr.key
 	if pr.key == "mtype" {
 		a.say("MOD: " + modTypes[int(v)])
 	}
@@ -217,7 +278,7 @@ func (a *app) fxToggle() {
 	a.pui.track = !a.pui.track
 	if a.pui.track {
 		if !isFxPage(a.pui.page) {
-			a.pui.page = pageMod
+			a.pui.page = pageEQ
 		}
 		a.say(fmt.Sprintf("TRACK %d EFFECTS  ·  ALL 16 PADS OF BANK %s  ·  MIDDLE: BACK TO THE PAD", a.chopTrack()+1, bankName(a.pads.bank)))
 	} else {
@@ -230,7 +291,7 @@ func (a *app) fxToggle() {
 // A pad goes round all six pages; the track round its three.
 func (a *app) fxStep(d int) {
 	if a.pui.track {
-		a.pui.page = pageMod + (a.pui.page-pageMod+d+3)%3
+		a.pui.page = pageEQ + (a.pui.page-pageEQ+d+nFxPages)%nFxPages
 	} else {
 		a.pui.page = (a.pui.page + d + len(pageNames)) % len(pageNames)
 	}
@@ -241,35 +302,45 @@ func (a *app) fxStep(d int) {
 // ---------------------------------------------------------------- drawing
 
 func (a *app) drawPadFx(c *gfx.Canvas) {
-	pi := a.pui.page - pageMod
+	pi := a.pui.page - pageEQ
 	pg := &fxPages[pi]
 	col := tcol(a.chopTrack())
-	title := pg.name
-	if pi == 0 {
-		title = "MOD · " + modTypes[int(math.Round(a.fxGet("mtype")))]
-	}
-	w := c.Text(10, 31, title, gfx.Big, uText, gfx.Left|gfx.Mid)
+	w := c.Text(10, 31, pg.name, gfx.Big, uText, gfx.Left|gfx.Mid)
 	who := slotName(a.padSel())
 	if a.pui.track {
 		who = fmt.Sprintf("T%d", a.chopTrack()+1)
 	}
 	c.Text(10+w+6, 32.5, who, gfx.Small, uFaint, gfx.Left|gfx.Mid)
+	// 0.9.47: PAD | TRACK under the middle button that switches it
 	sel := 0
 	if a.pui.track {
 		sel = 1
 	}
-	segTabs(c, 310, 31, []string{"PAD", "TRACK"}, sel, col)
+	tabs := []string{"PAD", "TRACK"}
+	tw := 0.0
+	for _, l := range tabs {
+		tw += gfx.Small.Width(l) + 12
+	}
+	segTabs(c, 160+tw/2, 31, tabs, sel, col)
 	c.RoundRect(8, 40, 304, 98, 10, uPanel, 1)
-	a.ambientDots(c)
+	if pi != 0 {
+		a.ambientDots(c)
+	}
 	switch pi {
 	case 0:
-		a.graphFxMod(c, col)
+		a.graphEQWith(c, col, a.fxGet, a.pui.fxKey)
 	case 1:
+		if int(math.Round(a.fxGet("mtype"))) >= modFilters {
+			a.graphFxFilter(c, col)
+		} else {
+			a.graphFxMod(c, col)
+		}
+	case 2:
 		a.graphFxDelay(c, col)
 	default:
 		a.graphFxReverb(c, col)
 	}
-	if a.fxGet(pg.p[2].key) <= 0.004 {
+	if pi > 0 && a.fxGet(pg.p[2].key) <= 0.004 {
 		c.Text(160, 112, "OFF  ·  TURN K3 (AMOUNT) UP", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	}
 	for k := 0; k < 3; k++ {
@@ -277,11 +348,19 @@ func (a *app) drawPadFx(c *gfx.Canvas) {
 		v := a.fxGet(pr.key)
 		x := 62 + float64(k)*98
 		active := a.ui.touchKey == fmt.Sprintf("smp%d", k) && time.Since(a.ui.touchAt) < 2*time.Second
-		uiKnob(c, x, 169, 18.5, v/pr.max, -1, pr.label, pr.show(v), col, active, k == 2 && a.shift && pg.alt != nil)
+		neutral := -1.0
+		if bipolarKeys[pr.key] {
+			neutral = 0.5
+		}
+		kc := col
+		if strings.HasPrefix(pr.key, "eq_") && !strings.HasSuffix(pr.key, "_freq") && eqDb(v) <= -35.5 {
+			kc = uRed
+		}
+		uiKnob(c, x, 169, 18.5, v/pr.max, neutral, pr.label, pr.show(v), kc, active, a.shift && pg.alt[k] != nil)
 		c.RoundRect(x-7, 204, 14, 2.6, 1.3, knobCols[k], 0.8)
 	}
 	if a.pui.track {
-		uiPageDots(c, pi, 3, 212)
+		uiPageDots(c, pi, nFxPages, 212)
 	} else {
 		uiPageDots(c, a.pui.page, len(pageNames), 212)
 	}
@@ -295,10 +374,57 @@ func (a *app) drawPadFx(c *gfx.Canvas) {
 	a.uiBottom(c, hint)
 }
 
+// FILTER (MOD, 0.9.47): the response, over the EQ page's frequency grid
+func (a *app) graphFxFilter(c *gfx.Canvas, col uint32) {
+	typ := int(math.Round(a.fxGet("mtype")))
+	fc := filterHz(a.fxGet("mrate"))
+	dep := a.fxGet("mdepth")
+	q := 0.6 + 9*dep*dep
+	amt := a.fxGet("mamt")
+	Y := func(db float64) float64 { return gy0 + (18-math.Max(-36, math.Min(18, db)))/54*(gy1-gy0) }
+	for _, f := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} {
+		x := logX(f, gx0, gx1)
+		for _, db := range []float64{12, 0, -12, -24} {
+			y := Y(db)
+			c.Line(x-1.5, y, x+1.5, y, 0.6, 0xFFFFFF, 0.10)
+			c.Line(x, y-1.5, x, y+1.5, 0.6, 0xFFFFFF, 0.10)
+		}
+	}
+	c.Line(gx0, Y(0), gx1, Y(0), 0.6, 0xFFFFFF, 0.14)
+	const n = 150
+	xs, ys := make([]float64, n), make([]float64, n)
+	for i := 0; i < n; i++ {
+		f := 20 * math.Pow(1000, float64(i)/(n-1))
+		w := f / fc
+		den := math.Sqrt((1-w*w)*(1-w*w) + (w/q)*(w/q))
+		h := 1 / den // low pass
+		switch typ {
+		case modFilters + 1:
+			h = w * w / den // high pass
+		case modFilters + 2:
+			h = (w / q) / den * q * 0.7 // band pass
+		}
+		g := 20 * math.Log10(math.Max(1e-6, (1-amt)+amt*h)) // what AMOUNT lets through
+		xs[i], ys[i] = logX(f, gx0, gx1), Y(g)
+	}
+	c.FillBetween(xs, ys, Y(-36), col, 0.10+0.25*amt)
+	c.Polyline(xs, ys, 1.6, col, 0.4+0.6*amt)
+	x := logX(fc, gx0, gx1)
+	c.Line(x, gy0+10, x, gy1, 0.8, uText, 0.3)
+	c.Text(gx0+6, gy0+6, modTypes[typ], gfx.Small, uDim, gfx.Left|gfx.Mid)
+	c.Text(gx1-4, gy0+6, hzShow(fc), gfx.Small, uDim, gfx.Right|gfx.Mid)
+	for _, l := range []struct {
+		f float64
+		t string
+	}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
+		c.Text(logX(l.f, gx0, gx1), gy1+5, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+	}
+}
+
 // MOD: the LFO's wave, moving at its rate; DEPTH is how tall, AMOUNT how bright
 func (a *app) graphFxMod(c *gfx.Canvas, col uint32) {
 	rate, dep, amt := modHz(a.fxGet("mrate")), a.fxGet("mdepth"), a.fxGet("mamt")
-	typ := int(math.Round(a.fxGet("mtype")))
+	typ := min(int(math.Round(a.fxGet("mtype"))), modFilters-1)
 	mid := (gy0 + gy1) / 2
 	h := (gy1 - gy0 - 18) / 2 * (0.15 + 0.85*dep)
 	ph := math.Mod(float64(time.Now().UnixNano())/1e9*rate, 1)

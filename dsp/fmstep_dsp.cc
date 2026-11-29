@@ -1115,6 +1115,7 @@ static void KillAll();
 #include "mixtape.h"  // 0.9.22: MIXTAPE recorder, LISTEN, mixer levels
 #include "padsampler.h"  // 0.9.27: every pad its own sound
 #include "audioin.h"     // 0.9.31: SAMPLE IN from the rear inputs, the mic, USB-C
+#include "inanalyze.h"   // 0.9.47: SAMPLE IN: spectrum, key, tempo
 
 // ---- RACK MASTER (0.9.27): a bus compressor and a limiter at the very end
 struct MasterParams { bool mc, lim; float thr, ratio, ca, cr, mk, ceil, lr; };
@@ -1559,6 +1560,10 @@ static void RenderBlock(float* out) {
       }
     }
     InMeterMix(mxl, mxr);  // 0.9.31: SAMPLE IN from MIX: its meter
+    if (g_in_act.load(std::memory_order_relaxed)) {  // 0.9.47: and its analysis (inanalyze.h)
+      if (g_in_src.load(std::memory_order_relaxed) == 0) InAnaPush(mxl, mxr);
+      else if (g_in_have) InAnaPush(g_in_l[n], g_in_r[n]);
+    }
     // 0.9.33: sampling from USB-C, the USB copy is the mix without that input
     // (else what the phone plays comes straight back to it: an echo loop)
     const bool usb_echo = g_in_have && g_in_src.load(std::memory_order_relaxed) == 3;
@@ -2224,6 +2229,7 @@ static void InitEngine() {
   g_reverb.Init(g_reverb_buf);
   SamplerInit();
   PadInit();
+  InAnaInit();  // 0.9.47
   MtFxInit();
 }
 

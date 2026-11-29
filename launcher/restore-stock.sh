@@ -24,6 +24,8 @@ if [ "$state" = stopping ]; then
     if [ -n "$SD" ] && [ -d "$SD/FMSTEP/logs" ] && [ ! -f "$SD/FMSTEP/state/stay_stock_once" ]; then
         J="$SD/FMSTEP/logs/stop-journal-$(date -u +%Y%m%d-%H%M%S 2>/dev/null).txt"
         { systemctl list-jobs --no-pager; journalctl -b --no-pager -o short-monotonic -n 300; } > "$J" 2>&1
+        # 0.9.47: keep the newest 3 (each restart wrote one; they piled up)
+        ls -1 "$SD"/FMSTEP/logs/stop-journal-*.txt 2>/dev/null | sort | awk -v n="$(ls -1 "$SD"/FMSTEP/logs/stop-journal-*.txt 2>/dev/null | wc -l)" 'NR <= n - 3' | while read -r old; do rm -f "$old"; done
         sync
         log "JOURNAL_SAVED $(basename "$J")"
     fi

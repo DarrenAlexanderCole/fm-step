@@ -88,16 +88,19 @@ PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO and − / + keep working
 
 ## CHOP: pad design (0.9.46)
 
-CHOP opens the pad picked. CHOP (or the right button) turns the pages: **ENV → TRIM → TUNE → MOD → DELAY → REVERB**, then CHOP leaves. Hit a pad to hear it and pick it.
+CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copies a pattern). CHOP (or the right button) turns the pages: **ENV → TRIM → TUNE → EQ → MOD → DELAY → REVERB**, then CHOP leaves. Hit a pad to hear it and pick it.
 
 | Control | Does |
 |---|---|
-| Middle button | **PAD ↔ TRACK**: the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
+| Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
+| EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
 | Left / right | ENV: ONE SHOT / GATE / LOOP · TRIM / TUNE: pages · effect pages: page before / after |
-| MOD | K1 RATE · K2 DEPTH · K3 AMOUNT · SHIFT + K3 TYPE (CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO) |
+| MOD | K1 RATE · K2 DEPTH · K3 AMOUNT · SHIFT + K3 TYPE (CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO, LOW PASS, HIGH PASS, BAND PASS; the filters: K1 CUTOFF, K2 RESONANCE) |
 | DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |
 | REVERB | K1 SIZE · K2 TONE · K3 AMOUNT |
 | SHIFT + LOOP | **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: back |
+
+SAMPLE IN shows the input's spectrum and the KEY and BPM it hears (with how sure, in %).
 
 AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The track's effects are its own settings, saved with the project and lockable on steps.
 

@@ -47,6 +47,7 @@ type seqUI struct {
 	knobAcc    [3]float64
 
 	eraseHeld, muteHeld, chopHeld bool
+	chopUsed                      bool         // 0.9.47: CHOP + pad copied a pattern (else a tap opens CHOP)
 	eraseArmAt, eraseUndoAt       time.Time    // SHIFT+ERASE: armed / just cleared
 	eraseUndo                     *seq.Pattern // what the last erase-all removed
 	eraseUndoPat                  int
@@ -513,6 +514,7 @@ func (a *app) onPatternPad(i int) {
 		a.dsp.lines(a.proj.PatternCmds(i))
 		a.say(fmt.Sprintf("PATTERN %d CLEARED", i+1))
 	case a.sq.chopHeld:
+		a.sq.chopUsed = true
 		a.proj.CopyPattern(a.proj.Sel, i)
 		a.dsp.lines(a.proj.PatternCmds(i))
 		a.say(fmt.Sprintf("PATTERN %d COPIED TO %d", a.proj.Sel+1, i+1))
@@ -606,6 +608,15 @@ func (a *app) seqHeldButton(note byte, down bool) bool {
 		}
 	case controls.BtnChop:
 		a.sq.chopHeld = down
+		if down {
+			a.sq.chopUsed = false
+		} else if a.mode == modePatterns && !a.sq.chopUsed && !a.sampOn() {
+			// 0.9.47: a tap on CHOP in PATTERNS opens CHOP (hold + pad still copies)
+			a.setMode(modePlay)
+			a.pui.page, a.pui.track = pageEnv, false
+			a.samplerOpen(smpShaper)
+			return true
+		}
 	case controls.BtnPadFX:
 		// 0.9.27: PAD FX = the pad effects (the fader effects): hold + pad 1-8
 		// = pick one, + pad 9-16 = switch one on/off; a plain tap opens them.

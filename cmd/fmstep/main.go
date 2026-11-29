@@ -274,6 +274,7 @@ type dsp struct {
 	inGap     float64   // 0.9.35: % of the input arriving as holes (USB-C from a phone)
 	inGapAt   time.Time // last time it was over 2 %
 	inSrcSeen int
+	ina       inaData // 0.9.47: SAMPLE IN analysis (sampin.go)
 	inState   int
 	inAt      time.Time
 
@@ -336,6 +337,10 @@ func startDSP(bin, dev string, logf func(string, ...any)) (*dsp, error) {
 			}
 			if strings.HasPrefix(line, "IL ") { // 0.9.31: SAMPLE IN meter, ~12 a second (not logged)
 				d.parseIL(line)
+				continue
+			}
+			if strings.HasPrefix(line, "INA ") { // 0.9.47: SAMPLE IN spectrum, key, tempo (not logged)
+				d.parseINA(line)
 				continue
 			}
 			if strings.HasPrefix(line, "UL ") { // 0.9.30: USB level, ~12 a second (not logged)

@@ -1,9 +1,11 @@
 // PAD + TRACK EFFECTS (0.9.46). Original FM-STEP code (GPL-3.0-or-later).
 // Included by padsampler.h.
 //
-// CHOP's effect pages: MOD (chorus, flanger, phaser, tremolo, vibrato), a
+// CHOP's effect pages: EQ (0.9.47: 3 bands, as the instruments'), MOD
+// (chorus, flanger, phaser, tremolo, vibrato; 0.9.47: low / high / band
+// pass filters, RATE = cutoff, DEPTH = resonance), a
 // tempo-synced ping-pong DELAY and a REVERB, for one pad (PAD) or for the
-// whole sample track (TRACK). Each chain runs MOD -> DELAY -> REVERB; the
+// whole sample track (TRACK). Each chain runs EQ -> MOD -> DELAY -> REVERB; the
 // AMOUNTs start at 0 (off), and a chain with every AMOUNT at 0 costs nothing.
 //
 // A pad borrows a unit from a pool of kPadFxUnits while it (or its tail)
@@ -12,14 +14,19 @@
 //
 // Command:
 //   PFX <slot> <mtype> <mrate> <mdepth> <mamt> <ddiv> <dfb> <dtone> <damt> <rsize> <rtone> <ramt>
-// Track effects are the sample track's T params tfx_* (lockable per step).
+//       [<eq_low> <eq_mid> <eq_high> <eq_mid_freq> <eq_low_freq> <eq_high_freq>]
+// Track effects are the sample track's T params tfx_* (lockable per step);
+// its EQ is the track's own eq_* (as on the instruments).
 
+static const int kModTypes = 8;
 struct FxSet {
-  int mtype = 0;  // 0 chorus, 1 flanger, 2 phaser, 3 tremolo, 4 vibrato
+  int mtype = 0;  // 0 chorus, 1 flanger, 2 phaser, 3 tremolo, 4 vibrato, 5 low pass, 6 high pass, 7 band pass
   float mrate = 0.3f, mdepth = 0.5f, mamt = 0;
   float ddiv = 4, dfb = 0.35f, dtone = 0.6f, damt = 0;
   float rsize = 0.5f, rtone = 0.6f, ramt = 0;
-  bool On() const { return mamt > 1e-4f || damt > 1e-4f || ramt > 1e-4f; }
+  float eq[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5740f, 0.5283f};  // low, mid, high gains; mid, low, high freqs
+  bool EqOn() const { return fabsf(eq[0] - 0.5f) > 0.004f || fabsf(eq[1] - 0.5f) > 0.004f || fabsf(eq[2] - 0.5f) > 0.004f; }
+  bool On() const { return mamt > 1e-4f || damt > 1e-4f || ramt > 1e-4f || EqOn(); }
 };
 static FxSet g_pfx[128];  // per pad slot (command thread writes, audio reads; a torn float is harmless)
 
@@ -45,6 +52,11 @@ struct FxUnit {
   clouds::ReverbF32 rv;
   float rvbuf[16384];
   float in_l[kBlock], in_r[kBlock];
+  Biquad eql[3], eqr[3];
+  float eq_set[6] = {-1, -1, -1, -1, -1, -1};
+  bool eq_was = false;
+  Svf fl_l, fl_r;
+  float fl_hz = 1000;
   int owner = -1;  // pad units: the slot using it
   bool need_reset = false;  // track units: STOP cleared the tails
   bool live = false;
@@ -61,6 +73,8 @@ struct FxUnit {
     memset(ml, 0, sizeof(ml)); memset(mr, 0, sizeof(mr));
     memset(apl, 0, sizeof(apl)); memset(apr, 0, sizeof(apr));
     mfbl = mfbr = 0;
+    for (int k = 0; k < 3; ++k) { eql[k].z1 = eql[k].z2 = eqr[k].z1 = eqr[k].z2 = 0; }
+    fl_l = Svf(); fl_r = Svf();
     if (dl && dly_used) { memset(dl, 0, kDlyLen * sizeof(float)); memset(dr, 0, kDlyLen * sizeof(float)); }
     if (rv_used) rv.Clear();
     dly_stale = rv_stale = dly_used = rv_used = false;
@@ -85,8 +99,46 @@ struct FxUnit {
     float in_pk = 0;
     for (size_t n = 0; n < kBlock; ++n) in_pk = std::max(in_pk, std::max(fabsf(l[n]), fabsf(r[n])));
     float wet_pk = 0;
+    // ---- EQ (0.9.47): low shelf 40-400 Hz, mid bell 200 Hz-5 kHz, high shelf 2-16 kHz
+    if (f.EqOn()) {
+      if (memcmp(f.eq, eq_set, sizeof(eq_set)) != 0) {
+        const float lf = 40.0f * powf(10.0f, f.eq[4]), mf = 200.0f * powf(25.0f, f.eq[3]), hf = 2000.0f * powf(8.0f, f.eq[5]);
+        eql[0].Set(0, lf, EqDb(f.eq[0]), 0.707f); eqr[0].Set(0, lf, EqDb(f.eq[0]), 0.707f);
+        eql[1].Set(1, mf, EqDb(f.eq[1]), 0.9f);   eqr[1].Set(1, mf, EqDb(f.eq[1]), 0.9f);
+        eql[2].Set(2, hf, EqDb(f.eq[2]), 0.707f); eqr[2].Set(2, hf, EqDb(f.eq[2]), 0.707f);
+        memcpy(eq_set, f.eq, sizeof(eq_set));
+      }
+      if (!eq_was) for (int k = 0; k < 3; ++k) { eql[k].z1 = eql[k].z2 = eqr[k].z1 = eqr[k].z2 = 0; }
+      for (size_t n = 0; n < kBlock; ++n) {
+        l[n] = eql[2].Run(eql[1].Run(eql[0].Run(l[n])));
+        r[n] = eqr[2].Run(eqr[1].Run(eqr[0].Run(r[n])));
+      }
+      eq_was = true;
+    } else {
+      eq_was = false;
+    }
     // ---- MOD
-    if (f.mamt > 1e-4f) {
+    if (f.mamt > 1e-4f && f.mtype >= 5) {  // 0.9.47: the filters. RATE: cutoff 40 Hz-20 kHz, DEPTH: resonance
+      const float amt = std::min(1.0f, f.mamt);
+      const float hz_t = 40.0f * powf(500.0f, std::max(0.0f, std::min(1.0f, f.mrate)));
+      const float dep = std::max(0.0f, std::min(1.0f, f.mdepth));
+      const float q = 0.6f + 9.0f * dep * dep, k = 1.0f / q;
+      fl_hz += (hz_t - fl_hz) * 0.2f;  // glide per block, no zipper
+      const float g = Svf::G(fl_hz);
+      for (size_t n = 0; n < kBlock; ++n) {
+        float ll, lh, rl, rh;
+        fl_l.Run(l[n], g, q, &ll, &lh);
+        fl_r.Run(r[n], g, q, &rl, &rh);
+        float yl, yr;
+        if (f.mtype == 5) { yl = ll; yr = rl; }
+        else if (f.mtype == 6) { yl = lh; yr = rh; }
+        else { yl = (l[n] - ll - lh) / k * 0.7f; yr = (r[n] - rl - rh) / k * 0.7f; }  // band pass
+        yl = l[n] * (1 - amt) + yl * amt;
+        yr = r[n] * (1 - amt) + yr * amt;
+        wet_pk = std::max(wet_pk, std::max(fabsf(yl - l[n]), fabsf(yr - r[n])));
+        l[n] = yl; r[n] = yr;
+      }
+    } else if (f.mamt > 1e-4f) {
       const float hz = 0.05f * powf(200.0f, std::max(0.0f, std::min(1.0f, f.mrate)));  // 0.05 .. 10 Hz
       const float dph = hz / kSR;
       const float ph0 = mph, ph1 = mph + dph * kBlock;
@@ -94,7 +146,7 @@ struct FxUnit {
       const float s0 = sinf(6.2831853f * ph0), s1 = sinf(6.2831853f * ph1);
       const float c0 = cosf(6.2831853f * ph0), c1 = cosf(6.2831853f * ph1);
       const float amt = std::min(1.0f, f.mamt), dep = std::max(0.0f, std::min(1.0f, f.mdepth));
-      const int type = std::max(0, std::min(4, f.mtype));
+      const int type = std::max(0, std::min(4, f.mtype));  // (5-7: the filters above)
       float a0l = 0, a1l = 0, a0r = 0, a1r = 0;
       if (type == 2) {  // phaser: the notches swept ~200 Hz .. 3.2 kHz, coefficients per block end
         auto coef = [](float m) { float fq = 200.0f * powf(16.0f, m); float t = tanf(3.14159265f * fq / kSR); return (1 - t) / (1 + t); };
@@ -238,23 +290,28 @@ static FxUnit* PadFxFor(int slot) {
 
 static FxSet TrackFx(int t) {
   FxSet f;
-  f.mtype = (int)lrintf(TP(t, T_TFX_MTYPE));
+  f.mtype = std::max(0, std::min(kModTypes - 1, (int)lrintf(TP(t, T_TFX_MTYPE))));
   f.mrate = TP(t, T_TFX_MRATE); f.mdepth = TP(t, T_TFX_MDEPTH); f.mamt = TP(t, T_TFX_MAMT);
   f.ddiv = TP(t, T_TFX_DDIV); f.dfb = TP(t, T_TFX_DFB); f.dtone = TP(t, T_TFX_DTONE); f.damt = TP(t, T_TFX_DAMT);
   f.rsize = TP(t, T_TFX_RSIZE); f.rtone = TP(t, T_TFX_RTONE); f.ramt = TP(t, T_TFX_RAMT);
+  f.eq[0] = TP(t, T_EQ_LOW); f.eq[1] = TP(t, T_EQ_MID); f.eq[2] = TP(t, T_EQ_HIGH);  // 0.9.47: the track's own EQ
+  f.eq[3] = TP(t, T_EQ_MID_FREQ); f.eq[4] = TP(t, T_EQ_LOW_FREQ); f.eq[5] = TP(t, T_EQ_HIGH_FREQ);
   return f;
 }
 
 static int PfxParse(const char* a) {
   int s, mt;
-  float v[10];
-  if (sscanf(a, "%d %d %f %f %f %f %f %f %f %f %f %f", &s, &mt, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) == 12 && s >= 0 && s < 128) {
+  float v[16];
+  int n = sscanf(a, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &s, &mt, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9],
+                 &v[10], &v[11], &v[12], &v[13], &v[14], &v[15]);
+  if (n >= 12 && s >= 0 && s < 128) {
     auto c = [](float x) { return std::max(0.0f, std::min(1.0f, x)); };
     FxSet& f = g_pfx[s];
-    f.mtype = std::max(0, std::min(4, mt));
+    f.mtype = std::max(0, std::min(kModTypes - 1, mt));
     f.mrate = c(v[0]); f.mdepth = c(v[1]); f.mamt = c(v[2]);
     f.ddiv = std::max(0.0f, std::min((float)(kNumDivs - 1), v[3])); f.dfb = c(v[4]); f.dtone = c(v[5]); f.damt = c(v[6]);
     f.rsize = c(v[7]); f.rtone = c(v[8]); f.ramt = c(v[9]);
+    if (n >= 18) for (int k = 0; k < 6; ++k) f.eq[k] = c(v[10 + k]);
   }
   return 0;
 }

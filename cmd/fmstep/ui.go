@@ -370,7 +370,10 @@ const gx0, gy0, gx1, gy1 = 14.0, 44.0, 306.0, 124.0 // graph area inside the car
 // graphEQ: the mix spectrum behind, each band's own shape filled in its
 // knob's colour (low shelf K1, mid bell K2, high shelf K3, layered like
 // watercolour), and the combined curve in white on top.
-func (a *app) graphEQ(c *gfx.Canvas, col uint32) {
+func (a *app) graphEQ(c *gfx.Canvas, col uint32) { a.graphEQWith(c, col, a.val, a.lastKey) }
+
+// graphEQWith (0.9.47): the same for any set of EQ values (CHOP's PAD and TRACK EQ)
+func (a *app) graphEQWith(c *gfx.Canvas, col uint32, val func(string) float64, lastKey string) {
 	a.updateSpec()
 	// grid: + marks at frequency / level crossings
 	Y := func(db float64) float64 { return gy0 + (18-math.Max(-36, math.Min(18, db)))/54*(gy1-gy0) }
@@ -394,8 +397,8 @@ func (a *app) graphEQ(c *gfx.Canvas, col uint32) {
 	c.FillBetween(sxs, sys, gy1, 0xFFFFFF, 0.07)
 	c.Polyline(sxs, sys, 0.8, 0xFFFFFF, 0.22)
 
-	lo, mi, hi := a.val("eq_low"), a.val("eq_mid"), a.val("eq_high")
-	fl, fm, fh := eqLowHz(a.val("eq_low_freq")), eqMidHz(a.val("eq_mid_freq")), eqHighHz(a.val("eq_high_freq"))
+	lo, mi, hi := val("eq_low"), val("eq_mid"), val("eq_high")
+	fl, fm, fh := eqLowHz(val("eq_low_freq")), eqMidHz(val("eq_mid_freq")), eqHighHz(val("eq_high_freq"))
 	bands := []struct {
 		kind int
 		f, q float64
@@ -419,7 +422,7 @@ func (a *app) graphEQ(c *gfx.Canvas, col uint32) {
 			ys[i] = Y(d)
 		}
 		al := 0.30
-		if a.lastKey == b.key || a.lastKey == b.key+"_freq" {
+		if lastKey == b.key || lastKey == b.key+"_freq" {
 			al = 0.42
 		}
 		c.FillBetween(xs, ys, Y(0), knobCols[k], al)
@@ -432,7 +435,7 @@ func (a *app) graphEQ(c *gfx.Canvas, col uint32) {
 	c.Polyline(xs, tys, 1.6, uText, 1)
 	for k, b := range bands {
 		x, y := logX(b.f, gx0, gx1), Y(b.db*boolF(b.kind == 1)+biquadDB(b.kind, b.f, b.db, b.q, b.f)*boolF(b.kind != 1))
-		act := a.lastKey == b.key || a.lastKey == b.key+"_freq"
+		act := lastKey == b.key || lastKey == b.key+"_freq"
 		if act {
 			c.Circle(x, y, 6.5, knobCols[k], 1)
 			c.Text(x, y, b.lab, gfx.Label, uBG, gfx.Center|gfx.Mid)
