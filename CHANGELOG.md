@@ -2,6 +2,10 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.44 — 28 Nov (starts from SampleBoot)
+- From SampleBoot's menu FM-STEP stayed stock ("STOCK_NOT_ACTIVE"): SampleBoot stops the stock app before it starts a system, and the launcher wanted it running. From autorun/mods/ it now goes ahead (logged STOCK_ALREADY_STOPPED by=boot_menu); started directly from autorun/ it still checks, as before.
+- Recovery test for SampleBoot now starts with stock stopped, as on the MPC.
+
 ## 0.9.43 — 28 Nov (SampleBoot, LFO cutoff, mute groups, MIX gain)
 - 0.9.42 test ran clean (no xruns, render max 2.4 ms, Exit to Stock by restart fine).
 - SampleBoot (pxcm's boot menu, MIT): FM-STEP runs as one of its systems from autorun/mods/FM-STEP (the launcher finds the card root from there) and ships its menu name and picture (sampleboot.txt / .png). The installer puts FM-STEP in mods/ when SampleBoot is on the card, instead of replacing its launcher. Exit to Stock by restart then lands in SampleBoot's menu.

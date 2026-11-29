@@ -192,12 +192,14 @@ def t_sampleboot(e):
     shutil.rmtree(dst, ignore_errors=True)
     shutil.copytree(ar, dst, ignore=shutil.ignore_patterns("mods"))
     e.stub("ok", "3s")
+    e.sysctl("stop", "ac50.service")  # SampleBoot stops stock before it starts a system (0.9.44)
     env = dict(e.env, SAMPLE_BASE_ASKED="1")
     subprocess.run(["sh", os.path.join(dst, "autorun.sh")], env=env, capture_output=True, text=True, timeout=60)
     try:
         check(e.wait_done() == 0, "supervisor exit code")
         ll = e.log("launcher.log")
         check("from=sampleboot" in ll and ("card=" + e.sd) in ll, "card root not found from mods/")
+        check("STOCK_NOT_ACTIVE" not in ll and "STOCK_ALREADY_STOPPED" in ll, "refused to start with stock stopped")
         check("APP_HEALTHY" in e.log(), "app did not run")
         check(e.stock_ok(), "stock not restored")
     finally:

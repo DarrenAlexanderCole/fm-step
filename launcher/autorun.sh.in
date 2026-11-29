@@ -163,7 +163,14 @@ printf '%s\n' "$LAUNCH_UP" > "$RUN/launch_uptime"
 log "PAYLOAD_OK"
 
 # --- stock must currently be healthy, so there is something to return to --
-systemctl is-active --quiet "$STOCK_UNIT" || stay_stock STOCK_NOT_ACTIVE
+# 0.9.44: except from SampleBoot's menu, which stops the stock app itself
+# before it starts a system (and starts it again if we never take over).
+case "$DIR" in
+    */autorun/mods/*)
+        systemctl is-active --quiet "$STOCK_UNIT" || log "STOCK_ALREADY_STOPPED by=boot_menu" ;;
+    *)
+        systemctl is-active --quiet "$STOCK_UNIT" || stay_stock STOCK_NOT_ACTIVE ;;
+esac
 
 # --- hand off to the supervisor in its own transient unit -----------------
 # Its own cgroup survives `systemctl stop ac50.service` even if this script is
