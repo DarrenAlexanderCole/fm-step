@@ -290,7 +290,7 @@ func (a *app) specShapes(c *gfx.Canvas, x0, y0, x1, y1 float64) {
 		fill := math.Max(0, math.Min(1, (v+72)/72))
 		lit := fill * float64(rows)
 		low := 1 - edge(f, 150, 1.2) // 1 in the deep lows, 0 from the mids up
-		round := low * fill           // circles as a low column fills
+		round := low * fill          // circles as a low column fills
 		colr := gfx.Mix(gfx.Mix(knobCols[0], knobCols[1], edge(f, 250, 1.6)), knobCols[2], edge(f, 3500, 1.6))
 		for r := 0; r < rows; r++ {
 			cy := y1 - (float64(r)+0.5)*pitch
