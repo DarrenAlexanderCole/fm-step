@@ -23,7 +23,7 @@ func TestVolumeTarget(t *testing.T) {
 	vi := len(faderTargets) - 1
 	a.selectFader(vi)
 	a.setMode(modeFX)
-	if !a.volOwnsData() {
+	if !a.fxOwnsData() {
 		t.Fatal("VOLUME in the EFFECTS view should own DATA")
 	}
 	a.volStep(1)

@@ -55,6 +55,7 @@ struct PadVoice {
   unsigned age = 0;
   float semi = 0;      // 0.9.49 KEY: played up / down the keys
   bool keyed = false;  // (a keyed voice is chocked only by its own key)
+  double s0 = -1, s1 = -1;  // 0.9.55: the IN / OUT it plays (trim moves reach it at the next hit / loop)
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
@@ -255,13 +256,26 @@ static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float*
   for (int b = 0; b < nb; ++b) {
     if (!used[b]) continue;
     int t = kSynthTracks + b;
-    float level = TP(t, T_LEVEL) / 0.8f * vol2 * (kPadGain / kBusGain);
+    float lv0, lv1;  // 0.9.55: the LEVEL glides (it ripped from the fader)
+    LevelGlide(t, TP(t, T_LEVEL), &lv0, &lv1);
+    const float lk = 1.0f / 0.8f * vol2 * (kPadGain / kBusGain);
+    float level = lv1 * lk;
+    const float level0 = lv0 * lk;
     float pan = std::max(0.0f, std::min(1.0f, TP(t, T_PAN)));
+    {  // 0.9.55: and the pan
+      static float ps[kTracks];
+      static bool pinit[kTracks];
+      if (!pinit[t]) { pinit[t] = true; ps[t] = pan; }
+      const float d = pan - ps[t];
+      ps[t] = fabsf(d) < 1e-6f ? pan : ps[t] + d * 0.05f;
+      pan = ps[t];
+    }
     float gl = 1.4142136f * cosf(pan * 1.5707963f), gr = 1.4142136f * sinf(pan * 1.5707963f);
     float ds = TP(t, T_DELAY_SEND), rs = TP(t, T_REVERB_SEND);
     float pk = 0;
     for (size_t n = 0; n < kBlock; ++n) {
-      float l = tl[b][n] * level * gl, r = tr[b][n] * level * gr;
+      const float lvn = level0 == level ? level : level0 + (level - level0) * (float)(n + 1) / kBlock;
+      float l = tl[b][n] * lvn * gl, r = tr[b][n] * lvn * gr;
       pl[n] += l; pr[n] += r;
       dly[n] += 0.5f * (l + r) * ds;
       sbl[n] += l * rs; sbr[n] += r * rs;
@@ -283,12 +297,16 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
     float* l = dl[k];
     float* r = dr[k];
     if (!l) continue;
-    double s0 = std::max(0.0, std::min(1.0, (double)p.in)) * (b.n - 2);
-    double s1 = std::max(s0 + 32, std::min(1.0, (double)p.out) * (b.n - 1));
+    const double n0 = std::max(0.0, std::min(1.0, (double)p.in)) * (b.n - 2);
+    const double n1 = std::max(n0 + 32, std::min(1.0, (double)p.out) * (b.n - 1));
+    // 0.9.55: a sounding voice keeps the IN / OUT it started with: K1 / K3
+    // turned while it played moved it inside the sample (a click per step)
+    if (v.s1 < 0 || v.s1 > b.n - 1) { v.s0 = n0; v.s1 = n1; }
+    double s0 = v.s0, s1 = v.s1;
     double span = s1 - s0;
     double rate = pow(2.0, (p.pitch + p.fine * 0.01 + v.semi) / 12.0);
     // 0.9.49: a looping pad crossfades its end into its start (no click at the seam)
-    const double xf = std::min(240.0, span / 8);
+    double xf = std::min(240.0, span / 8);
     auto at = [&](double pp, float* ol, float* orr) {
       double x = p.rev ? s1 - 1 - pp : s0 + pp;
       long i0 = std::max(0L, std::min(b.n - 2, (long)x));
@@ -299,10 +317,19 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
     };
     float pl = cosf(p.pan * 1.5707963f) * 1.4142136f, pr = sinf(p.pan * 1.5707963f) * 1.4142136f;
     float lv = p.level * v.vel;
-    float A = std::max(0.0005f, p.a) * kSR, D = p.d * kSR;
+    // 0.9.55: a trimmed start (mid-wave, usually) fades in over 1.5 ms (0.5 before)
+    float A = std::max(p.in > 0.0005f ? 0.0015f : 0.0005f, p.a) * kSR, D = p.d * kSR;
     for (size_t n = 0; n < kBlock; ++n) {
       if (v.pos >= span - 1) {
-        if ((v.mode == 2 || v.mode == 3) && v.held && v.rel == 0) v.pos = v.pos - (span - 1) + xf;
+        if ((v.mode == 2 || v.mode == 3) && v.held && v.rel == 0) {
+          v.pos = v.pos - (span - 1) + xf;
+          if (v.s0 != n0 || v.s1 != n1) {  // the loop comes round: the new trim from here
+            v.s0 = s0 = n0; v.s1 = s1 = n1;
+            span = s1 - s0;
+            xf = std::min(240.0, span / 8);
+            v.pos = std::min(v.pos, std::max(0.0, span - 2));
+          }
+        }
         else { v.on = false; break; }
       }
       if (v.rel == 0 && v.mode == 0 && p.r > 0.006f && (span - v.pos) / rate <= p.r * kSR) PadRelease(v, p.r);

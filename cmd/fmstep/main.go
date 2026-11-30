@@ -503,10 +503,11 @@ type app struct {
 	sawFader     bool
 	bank         int // sound bank 0..3 (slots bank*16+1 ..)
 	faderIdx     int
-	volSel       int        // 0.9.54 VOLUME: 0 = MASTER, n = track n (the fader sets its level)
-	volPicked    bool       // the fader has caught that track's level
-	faderVal     float64    // -1 until moved after picking an effect
-	fxNow        [8]float64 // each effect's value now (glides toward fxGoal)
+	volSel       int                // 0.9.54 VOLUME: 0 = MASTER, n = track n (the fader sets its level)
+	fxAltV       map[string]float64 // 0.9.55: the fader effects' second settings (DATA)
+	volPicked    bool               // the fader has caught that track's level
+	faderVal     float64            // -1 until moved after picking an effect
+	fxNow        [8]float64         // each effect's value now (glides toward fxGoal)
 	fxGoal       [8]float64
 	fxLast       [8]float64 // value before an effect was toggled off
 	faderMoved   bool
@@ -1228,12 +1229,6 @@ func (a *app) volAmount() string {
 	return fmt.Sprintf("%d%%", int(math.Round(a.trackLevel(a.volTarget())*100)))
 }
 
-// volOwnsData: DATA / PUSH work VOLUME's target in the EFFECTS view (or while
-// KNOB FX is held) when VOLUME is the fader's effect
-func (a *app) volOwnsData() bool {
-	return faderTargets[a.faderIdx].key == "fx_vol" && (a.mode == modeFX || a.sq.fxHeld) && a.smp.view == smpOff && !a.mt.view
-}
-
 // glideFader runs every UI loop (~5 ms): every effect follows its goal in
 // steps of 0.05 (~0.1 s for a full sweep) so nothing jumps.
 func (a *app) glideFader() {
@@ -1412,10 +1407,10 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 		case a.sq.eraseHeld && !a.tourDone:
 			a.tourIdx++
 			a.dirty = true
+		case a.fxOwnsData() && (!a.shift || faderTargets[a.faderIdx].key == "fx_space"): // 0.9.55: the picked effect's setting back (VOLUME: MASTER)
+			a.fxPush()
 		case a.shift:
 			a.resetPress()
-		case a.volOwnsData(): // 0.9.54: VOLUME back to MASTER
-			a.volSet(-1)
 		case a.mode == modeRack: // 0.9.27: master comp / limiter on / off
 			a.rackPush()
 		case a.mode == modeTracks && a.ui.mixer: // 0.9.25: K3 switches between send A and B
@@ -1855,14 +1850,11 @@ func main() {
 					a.mtDataTurn(d2)
 				case st == 0xB0 && d1 == controls.CCData && a.smp.view != smpOff:
 					a.smpData(d2)
-				case st == 0xB0 && d1 == controls.CCData && a.volOwnsData(): // 0.9.54
-					if a.sq.fxHeld {
-						a.sq.fxUsed = true
-					}
+				case st == 0xB0 && d1 == controls.CCData && a.fxOwnsData(): // 0.9.54 VOLUME; 0.9.55 every effect
 					if d2 == 1 {
-						a.volStep(1)
+						a.fxData(1)
 					} else if d2 == 127 {
-						a.volStep(-1)
+						a.fxData(-1)
 					}
 				case st == 0xB0 && d1 == controls.CCData && a.seqData(d2):
 				case st == 0xB0 && d1 == controls.CCData && a.shift:

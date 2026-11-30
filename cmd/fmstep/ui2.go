@@ -368,26 +368,46 @@ func (a *app) drawFXV2(c *gfx.Canvas) {
 		if i == a.faderIdx {
 			c.RoundRectLine(x-3, y-3, w+6, h+6, 14, 1.6, uText, 1)
 		}
+		if ft.key == "fx_wash" { // 0.9.55: REVERB's layers: rings that grow with SIZE, lit by the amount
+			sz := a.fxAltVal(fxAlts["fx_wash"])
+			rings := 2 + int(math.Round(sz*4))
+			for k := 0; k < rings; k++ {
+				r := 5 + float64(k)*4.2
+				al := (0.18 + 0.6*v) * (1 - float64(k)/float64(rings+1))
+				c.Ring(x+w-18, y+44, r, 1, ink, al)
+			}
+		}
 		c.Text(x+8, y+11, fmt.Sprintf("PAD %d", i+1), gfx.Small, sub, gfx.Left|gfx.Mid)
 		c.Text(x+w-8, y+11, fmt.Sprintf("%d", i+9), gfx.Small, sub, gfx.Right|gfx.Mid)
 		l1, l2 := splitName(ft.label, 7)
+		l2c := ink
 		if ft.key == "fx_vol" { // 0.9.54: whose volume
 			l2 = "MASTER"
 			if volT {
-				l2 = fmt.Sprintf("T%d", a.volTarget()+1)
+				t := a.volTarget()
+				l2 = fmt.Sprintf("T%d", t+1)
+				// 0.9.55: coloured while the track sends sound
+				if lv, _ := a.mixLevel(t); lv > 0.02 && !a.proj.Tracks[t].Muted {
+					l2c = gfx.Mix(tcol(t), uBG, 0.15)
+					c.Circle(x+w-12, y+37, 3, tcol(t), 1)
+				}
+				a.animate(time.Now().Add(120 * time.Millisecond))
 			}
 		}
 		if l2 == "" {
 			c.Text(x+8, y+32, l1, gfx.Label, ink, gfx.Left|gfx.Mid)
 		} else {
 			c.Text(x+8, y+27, l1, gfx.Label, ink, gfx.Left|gfx.Mid)
-			c.Text(x+8, y+37, l2, gfx.Label, ink, gfx.Left|gfx.Mid)
+			c.Text(x+8, y+37, l2, gfx.Label, l2c, gfx.Left|gfx.Mid)
 		}
 		amt := fxAmount(i, v)
 		if volT {
 			amt = fmt.Sprintf("%d%%", int(math.Round(v*100)))
 		}
 		c.Text(x+8, y+51, amt, gfx.Body, ink, gfx.Left|gfx.Mid)
+		if al := a.fxAltLine(i); al != "" { // 0.9.55: its second setting (DATA)
+			c.Text(x+w-7, y+24, al, gfx.Small, sub, gfx.Right|gfx.Mid)
+		}
 		// amount bar from where the effect is off
 		bx, bw, by := x+8, w-16, y+64
 		track := uint32(uBG)
@@ -410,9 +430,22 @@ func (a *app) drawFXV2(c *gfx.Canvas) {
 			c.Poly([]float64{bx + bw*fader - 3, bx + bw*fader + 3, bx + bw*fader}, []float64{by + 9, by + 9, by + 5}, uText, 1)
 		}
 	}
-	if faderTargets[a.faderIdx].key == "fx_vol" {
+	switch ft := faderTargets[a.faderIdx]; ft.key {
+	case "fx_vol":
 		a.uiBottom(c, "VOLUME: "+a.volName()+"  ·  DATA: MASTER / T1-T16  ·  PUSH: MASTER")
 		return
+	case "fx_pan":
+		a.uiBottom(c, "PAN: THE FADER OR DATA  ·  PUSH: CENTRE")
+		return
+	case "fx_space":
+		al := fxAlts["fx_space"]
+		a.uiBottom(c, "DATA: REPEATS "+fxAltShow(al, a.fxAltVal(al))+"  ·  SHIFT + DATA: TIME "+fxAltShow(dlyTime, a.fxAltVal(dlyTime))+"  ·  PUSH: BACK")
+		return
+	default:
+		if al, ok := fxAlts[ft.key]; ok {
+			a.uiBottom(c, ft.label+"  ·  DATA: "+al.label+" "+fxAltShow(al, a.fxAltVal(al))+"  ·  PUSH: BACK")
+			return
+		}
 	}
 	a.uiBottom(c, "PADS 1-8  PICK  ·  9-16  ON / OFF  ·  SHIFT + PAD  ALL OFF")
 }

@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.55 — 30 Nov (DATA on every fader effect, clean track volume, trim without pops, SAMPLE IN hears its EQ)
+- 0.9.54 test: clean (26 min, no xruns, no crashes).
+- **VOLUME on a track ripped** (the master didn't): a track's LEVEL stepped every block. It now glides (~4 ms, sample by sample), for the synths and the sample tracks; a sample track's pan glides too.
+- **Trim pops**: K1 / K3 turned while a pad played moved the sound inside the sample (a click per step). A sounding pad now keeps the IN / OUT it started with (a looping pad takes the new trim when it comes round), and a trimmed start fades in over 1.5 ms (0.5 before).
+- **SAMPLE IN from MIX** now lets you hear its EQ: what you monitor is what records (the EQ shaped only the take before, so flattening it sounded different with no way to hear it).
+- **DATA on every fader effect** (EFFECTS view, or KNOB FX held), PUSH puts it back: LOW / HIGH PASS RESONANCE; SLICER RATE and STUTTER LENGTH (AUTO = the fader picks, or 1/4 .. 1/32); DELAY REPEATS and SHIFT + DATA TIME (1/16 .. 1/2); REVERB SIZE (as set → ROOM → HALL → the old WASH, as the fader comes up), drawn as rings that grow with it; PAN on DATA as well as the fader (PUSH: centre). The tiles show the setting.
+- VOLUME: the track number **lights in the track's colour while it sounds**.
+
 ## 0.9.54 — 30 Nov (clean EQ, fader DELAY / REVERB, VOLUME per track, faster visualizer)
 - 0.9.53 test: clean (38 min, render max 4.2 ms once, else under 2 of 5; no xruns, no crashes).
 - **EQ ripping** on sampled audio fixed (pads, sample tracks and SAMPLE IN's EQ). The EQ was textbook biquads whose settings jumped every time a knob moved, and it switched itself in and out (clearing its state) as a band passed the centre: on full-range audio that tore. It is now three state-variable bands (low shelf, mid bell, high shelf) whose gain and frequency **glide** to the knob in ~3 ms and which keep running until they have glided back to flat. Measured on bass-heavy material with knob-step sweeps: ~9 dB less tearing, half the worst jump. A boost no longer hits the hard edge at full scale (the master LIMITER is off by default): after a boost a **headroom guard** leaves everything up to -3 dB untouched and rounds off what goes past.

@@ -115,6 +115,8 @@ enum GParam {  // global
   G_MC_ON, G_MC_THRESH, G_MC_RATIO, G_MC_ATTACK, G_MC_RELEASE, G_MC_MAKEUP, G_LIM_ON, G_LIM_CEIL, G_LIM_RELEASE,  // 0.9.27 master
   G_DELAY_AMT, G_REVERB_AMT, G_WARMTH_AMT, G_TAPE_AMT,  // 0.9.42: how much of each reaches the master (the app starts them at 0)
   G_BUS_LEVEL,  // 0.9.41 MASTER LEVEL: the whole bus, before the comp / limiter (and what SAMPLE IN from MIX takes)
+  // 0.9.55: the fader effects' second settings (DATA in the EFFECTS view); the defaults are the sound before
+  G_FX_LP_RES, G_FX_HP_RES, G_FX_DLY_REP, G_FX_DLY_DIV, G_FX_RV_SIZE, G_FX_SLICE_RATE, G_FX_STUT_LEN,
   G_COUNT
 };
 static const char* kGNames[G_COUNT] = {
@@ -128,6 +130,7 @@ static const char* kGNames[G_COUNT] = {
   "mc_on", "mc_thresh", "mc_ratio", "mc_attack", "mc_release", "mc_makeup", "lim_on", "lim_ceiling", "lim_release",
   "delay_amt", "reverb_amt", "warmth_amt", "tape_amt",
   "bus_level",
+  "fx_lp_res", "fx_hp_res", "fx_dly_rep", "fx_dly_div", "fx_rv_size", "fx_slice_rate", "fx_stut_len",
 };
 static const float kGDefault[G_COUNT] = {
   5, 0.45f, 0.5f, 0.5f, 0.5f,
@@ -140,6 +143,7 @@ static const float kGDefault[G_COUNT] = {
   0, 0.6f, 0.12f, 0.3f, 0.2f, 0.2f, 0, 0.95f, 0.15f,
   1, 1, 1, 1,  // full (as before 0.9.42) unless the app says otherwise
   0.8f,  // 0 dB (-24..+6)
+  0, 0, 0.5f, 2, 0, 0, 0,  // resonance as before, repeats x1, dotted 1/8, reverb as set, slicer / stutter by the fader
 };
 
 static std::atomic<float> g_gp[G_COUNT];
@@ -1272,10 +1276,11 @@ struct Stutter {
     len[slot] = n;
     pos[slot] = 0;
   }
-  void Process(float* l, float* r, float amount, float beat_s) {
+  void Process(float* l, float* r, float amount, float beat_s, int fixed = 0) {
     hist[0][w] = *l; hist[1][w] = *r;
     w = (w + 1) % kHist;
     int z = amount < 0.06f ? -1 : amount < 0.3f ? 0 : amount < 0.55f ? 1 : amount < 0.8f ? 2 : 3;
+    if (fixed > 0 && z >= 0) z = std::min(3, fixed - 1);  // 0.9.55 LENGTH: 1/4 .. 1/32 whatever the fader
     if (z != zone) {
       if (z >= 0) { cur ^= 1; Capture(cur, z, beat_s); }
       zone = z;
@@ -1310,10 +1315,11 @@ struct Stutter {
 // chops without clicks.
 struct Slicer {
   float g = 1, amt = 0;
-  float Gain(double steps, float amount) {
+  float Gain(double steps, float amount, int fixed = 0) {
     amt += (amount - amt) * 0.002f;
     if (amt < 0.02f && g > 0.999f) { g = 1; return 1; }
     float rate = amt < 0.4f ? 2.0f : amt < 0.75f ? 1.0f : 0.5f;  // steps per slice
+    if (fixed > 0) rate = 8.0f / (float)(1 << std::min(4, fixed));  // 0.9.55 RATE: 1/4 1/8 1/16 1/32
     double ph = steps / rate;
     ph -= floor(ph);
     float depth = std::min(1.0f, amt * 3.0f);
@@ -1347,8 +1353,8 @@ struct FaderDelay {
     int j = i + 1 >= kLen ? 0 : i + 1;
     return b[i] + (b[j] - b[i]) * f;
   }
-  void Process(float in, float amount, float beat_s, float* l, float* r) {
-    const float target = std::min(0.75f * beat_s * kSR, (float)kLen - 4);
+  void Process(float in, float amount, float beat_s, float* l, float* r, float rep = 0.5f, float beats = 0.75f) {
+    const float target = std::min(beats * beat_s * kSR, (float)kLen - 4);
     if (amount < 0.002f && tail < 1e-4f) {
       bl[w] = br[w] = 0; w = (w + 1) % kLen; *l = *r = 0;
       if (!idle) { idle = true; hl = hr = ll = lr = 0; }
@@ -1360,7 +1366,7 @@ struct FaderDelay {
     static const float ah = 1 - expf(-2 * 3.14159265f * 140.0f / kSR), al = 1 - expf(-2 * 3.14159265f * 5500.0f / kSR);
     hl += ah * (dl - hl); hr += ah * (dr - hr);
     ll += al * ((dl - hl) - ll); lr += al * ((dr - hr) - lr);
-    const float fb = 0.25f + 0.5f * std::min(1.0f, amount);
+    const float fb = std::min(0.92f, (0.25f + 0.5f * std::min(1.0f, amount)) * (0.4f + 1.2f * rep));  // 0.9.55 REPEATS (DATA)
     bl[w] = FaderClip(in * amount + fb * lr);  // ping-pong: in on the left, each side feeds the other
     br[w] = FaderClip(fb * ll);
     w = (w + 1) % kLen;
@@ -1373,6 +1379,11 @@ struct FaderDelay {
   }
 };
 static FaderDelay* g_fdly;
+// 0.9.55 TIME (SHIFT + DATA): 1/16, 1/8, dotted 1/8, 1/4, dotted 1/4, 1/2
+static inline float DlyBeats(int i) {
+  static const float b[6] = {0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
+  return b[std::max(0, std::min(5, i))];
+}
 static SpaceEcho* g_space;
 static Stutter* g_stutter;
 static float g_fx_lp = 1, g_fx_hp = 0, g_fx_pan = 0.5f, g_fx_vol = 1, g_fx_space = 0;
@@ -1389,6 +1400,7 @@ static float g_bus_s = 1.0f;  // 0.9.41 MASTER LEVEL (smoothed)
 static float g_throw_smooth = 0;
 static float g_pan_s[kTracks];
 
+
 static float m_lad[kTracks], m_bus = 0, m_out = 0; static long m_hot = 0, m_tot = 0;
 
 static float* g_usb_dst = nullptr;  // where RenderBlock puts the USB copy (audio thread)
@@ -1398,6 +1410,19 @@ static float g_usb_smooth = 0.5f;
 static int g_kill = 0;  // 0 run, 1 fading out, 2 silent: clear, 3 fading in
 static float g_kill_g = 1;
 static void KillAll();
+
+// 0.9.55: a track's LEVEL glides (~4 ms, and sample by sample inside a
+// block): set from the fader (VOLUME on a track, the mixer) it stepped every
+// block and ripped. Returns the level at the start and end of this block.
+static float g_lvl_s[kTracks];
+static bool g_lvl_init[kTracks];
+static inline void LevelGlide(int t, float target, float* l0, float* l1) {
+  if (!g_lvl_init[t]) { g_lvl_init[t] = true; g_lvl_s[t] = target; }
+  *l0 = g_lvl_s[t];
+  const float d = target - g_lvl_s[t];
+  g_lvl_s[t] = fabsf(d) < 1e-6f ? target : g_lvl_s[t] + d * 0.06f;
+  *l1 = g_lvl_s[t];
+}
 
 #include "sampler.h"  // FLUX part 2: tape, GRAB, slices, scrub
 #include "mixtape.h"  // 0.9.22: MIXTAPE recorder, LISTEN, mixer levels
@@ -1633,8 +1658,12 @@ static void RenderBlock(float* out) {
     tr.cut_smooth += (TP(t, T_CUTOFF) * cut_scale - tr.cut_smooth) * 0.024f;
     tr.ladder.SetCutoff(25.0f * powf(720.0f, tr.cut_smooth) * powf(2.0f, -depth * 6.0f * (1.0f - lfo01)));
     float res = TP(t, T_RESONANCE), drive = TP(t, T_DRIVE);
-    float level = TP(t, T_LEVEL) * kTrackGain * vol2;
+    float lv0, lv1;
+    if (t < kSynthTracks) LevelGlide(t, TP(t, T_LEVEL), &lv0, &lv1);
+    else lv0 = lv1 = TP(t, T_LEVEL);  // (sample tracks glide in PadsMix)
+    float level = lv1 * kTrackGain * vol2;
     if (ltarget == 3) level *= 1.0f - depth * (1.0f - tr.lfo01);  // tremolo
+    const float level0 = lv0 == lv1 ? level : (lv1 > 0 ? level * lv0 / lv1 : lv0 * kTrackGain * vol2);  // where the block starts
     float dsend = TP(t, T_DELAY_SEND);
     if (t == ui) dsend = std::max(dsend, g_throw_smooth);
     float rsend = TP(t, T_REVERB_SEND);
@@ -1659,7 +1688,7 @@ static void RenderBlock(float* out) {
 
     // sub oscillator follows the track's lowest held note
     float sub_level = TP(t, T_SUB_LEVEL);
-    const float sub_lvl = TP(t, T_LEVEL) / 0.8f;  // the default LEVEL (0.8) keeps the old balance
+    const float sub_lvl = lv1 / 0.8f;  // the default LEVEL (0.8) keeps the old balance
     bool sub = sub_level > 0.001f || tr.sub_amp > 1e-5f;
     int sub_oct = TP(t, T_SUB_OCT) > 1.5f ? 2 : 1;
     float sub_target = tr.held_low >= 0 ? NoteHz((float)tr.held_low - 12.0f * sub_oct) : tr.sub_freq;
@@ -1676,8 +1705,9 @@ static void RenderBlock(float* out) {
     float lpk = 0;  // this track's peak this block (mixer dots)
     TrackGainComp(t, tr);
     for (size_t n = 0; n < kBlock; ++n) {
-      m_lad[t] = std::max(m_lad[t], fabsf(tr.buf[n] * level * (1 + drive * 4)));
-      float y = tr.ladder.Process(tr.buf[n] * level, res, drive);
+      const float lvn = level0 == level ? level : level0 + (level - level0) * (float)(n + 1) / kBlock;
+      m_lad[t] = std::max(m_lad[t], fabsf(tr.buf[n] * lvn * (1 + drive * 4)));
+      float y = tr.ladder.Process(tr.buf[n] * lvn, res, drive);
       if (tr.eq_on) y = tr.eq[2].Run(tr.eq[1].Run(tr.eq[0].Run(y)));
       lpk = std::max(lpk, fabsf(y) * std::max(gl, gr));
       bl[n] += y * gl;
@@ -1714,6 +1744,8 @@ static void RenderBlock(float* out) {
   float beat_s = 60.0f / Bpm();
   float fx_lp_t = G(G_FX_LP), fx_hp_t = G(G_FX_HP), fx_pan_t = G(G_FX_PAN);
   float fx_space_t = G(G_FX_SPACE), fx_stutter = G(G_FX_STUTTER), fx_slicer = G(G_FX_SLICER), fx_wash = G(G_FX_WASH);
+  const int slice_rate = (int)lrintf(G(G_FX_SLICE_RATE)), stut_len = (int)lrintf(G(G_FX_STUT_LEN));  // 0.9.55
+  const float dly_rep = G(G_FX_DLY_REP), dly_beats = DlyBeats((int)lrintf(G(G_FX_DLY_DIV)));
   double sps = Bpm() * 4.0 / 60.0 / kSR;  // steps per sample
   if (g_seq.playing) g_clock = g_seq.pos - sps * kBlock;
   g_fx_pan += (fx_pan_t - g_fx_pan) * 0.035f;
@@ -1760,14 +1792,16 @@ static void RenderBlock(float* out) {
       g_space->Process(space_sent ? sbl[n] * 2.0f : 0.0f, space_sent ? space_amt : 0.0f, beat_s, &sl, &sr);
     }
     float fdl, fdr;  // 0.9.54: the fader's DELAY throws the whole mix in
-    g_fdly->Process(sp_in[n], g_fx_space, beat_s, &fdl, &fdr);
+    g_fdly->Process(sp_in[n], g_fx_space, beat_s, &fdl, &fdr, dly_rep, dly_beats);
     out[2 * n] = cl + dl + sl + fdl + xfl[n];
     out[2 * n + 1] = cr + dr + sr + fdr + xfr[n];
   }
   g_reverb.set_amount(1.0f);
   g_reverb.set_input_gain(0.3f);
   float rtime = 0.5f + 0.48f * G(G_REVERB_SIZE);
-  g_reverb.set_time(rtime);  // 0.9.54: the fader's REVERB is the reverb as set (no longer stretched to a wash)
+  // 0.9.54: the fader's REVERB is the reverb as set; 0.9.55 SIZE (DATA) takes
+  // it from there to the old endless WASH as the fader comes up
+  g_reverb.set_time(rtime + (0.985f - rtime) * g_wash * G(G_FX_RV_SIZE));
   g_reverb.set_diffusion(0.7f);
   g_reverb.set_lp(0.3f + 0.65f * G(G_REVERB_TONE));
   for (size_t n = 0; n < kBlock; ++n) Sec().rvin = std::max(Sec().rvin, std::max(fabsf(rv[n].l), fabsf(rv[n].r)));
@@ -1781,6 +1815,11 @@ static void RenderBlock(float* out) {
   float usb_gain = powf(10.0f, -40.0f * (1.0f - G(G_USB_LEVEL)) / 20.0f);  // -40..0 dB (0.9.30; was -24)
   float g_lp = Svf::G(40.0f * powf(500.0f, g_fx_lp));
   float g_hp = Svf::G(12.0f * powf(250.0f, g_fx_hp));
+  // 0.9.55 RESONANCE (DATA): 0 = as before (Q 1.1 / 0.9), up to ~7x; glides
+  static float s_lpr = 0, s_hpr = 0;
+  s_lpr += (G(G_FX_LP_RES) - s_lpr) * 0.05f; if (fabsf(G(G_FX_LP_RES) - s_lpr) < 1e-5f) s_lpr = G(G_FX_LP_RES);
+  s_hpr += (G(G_FX_HP_RES) - s_hpr) * 0.05f; if (fabsf(G(G_FX_HP_RES) - s_hpr) < 1e-5f) s_hpr = G(G_FX_HP_RES);
+  const float q_lp = s_lpr == 0 ? 1.1f : 1.1f * powf(6.5f, s_lpr), q_hp = s_hpr == 0 ? 0.9f : 0.9f * powf(7.5f, s_hpr);
   MasterParams mcp = MasterPrep();
   const float bus_db = -24.0f + 30.0f * G(G_BUS_LEVEL);
   const float bus_t = fabsf(bus_db) < 0.01f ? 1.0f : powf(10.0f, bus_db / 20.0f);  // 0.9.41 MASTER LEVEL
@@ -1802,8 +1841,8 @@ static void RenderBlock(float* out) {
     rr *= kBusGain;
     l += smp_l[n];  // slices and scrub join the mix here (so the fader fx and tape colour them)
     rr += smp_r[n];
-    g_stutter->Process(&l, &rr, fx_stutter, beat_s);
-    float sg = g_slicer.Gain(g_clock, fx_slicer);
+    g_stutter->Process(&l, &rr, fx_stutter, beat_s, stut_len);
+    float sg = g_slicer.Gain(g_clock, fx_slicer, slice_rate);
     g_clock += sps;
     TapeBarCheck(g_clock, g_seq.playing);
     l *= sg;
@@ -1818,10 +1857,10 @@ static void RenderBlock(float* out) {
     }
     {
       float a, b;
-      g_djf[0].Run(l, g_lp, 1.1f, &a, &b); l = a;
-      g_djf[1].Run(rr, g_lp, 1.1f, &a, &b); rr = a;
-      g_djh[0].Run(l, g_hp, 0.9f, &a, &b); l = b;
-      g_djh[1].Run(rr, g_hp, 0.9f, &a, &b); rr = b;
+      g_djf[0].Run(l, g_lp, q_lp, &a, &b); l = a;
+      g_djf[1].Run(rr, g_lp, q_lp, &a, &b); rr = a;
+      g_djh[0].Run(l, g_hp, q_hp, &a, &b); l = b;
+      g_djh[1].Run(rr, g_hp, q_hp, &a, &b); rr = b;
     }
     // performance PAN (fader): balance of the whole mix, effects included
     l *= pan_l;
@@ -1839,10 +1878,12 @@ static void RenderBlock(float* out) {
     // 0.9.43: SAMPLE IN's GAIN works on MIX too (it was only applied to the
     // inputs): the meter and the recording take the mix times the gain
     // (clamped at full scale); what you hear is not changed.
+    // 0.9.55: SAMPLE IN on MIX: its EQ is heard too (it shaped only the take,
+    // so what was recorded was never what was monitored)
+    if (g_in_src.load(std::memory_order_relaxed) == 0 && g_in_act.load(std::memory_order_relaxed)) InEq(&l, &rr);
     float mxl = l, mxr = rr;
     if (g_in_src.load(std::memory_order_relaxed) == 0) {
       const float g = g_in_gain.load(std::memory_order_relaxed);
-      if (g_in_act.load(std::memory_order_relaxed)) InEq(&mxl, &mxr);  // 0.9.49: SAMPLE IN's EQ
       if (g != 1.0f) {
         mxl = std::max(-1.0f, std::min(1.0f, mxl * g));
         mxr = std::max(-1.0f, std::min(1.0f, mxr * g));
