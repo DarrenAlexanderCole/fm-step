@@ -635,7 +635,7 @@ func (a *app) pickTarget(k int) (string, float64, bool) {
 	if a.tapHeld || (a.mt.view && a.smp.view == smpOff) || a.smp.view != smpOff {
 		return "", 0, false
 	}
-	if a.mode == modeStep && (a.sq.face == faceGrid || a.sq.held > 0) {
+	if a.mode == modeStep && (a.sq.face != faceSteps || a.sq.held > 0) {
 		return "", 0, false
 	}
 	if a.mode != modePlay && a.mode != modeStep && a.mode != modeTracks && a.mode != modeRack {

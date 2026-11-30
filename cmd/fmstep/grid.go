@@ -104,7 +104,12 @@ func (a *app) setFace(f int) {
 			a.say("GRID  ·  PADS: STEPS OF THE BAR  ·  DATA: PITCH  ·  PAD BANK: BAR")
 		}
 	case faceSong:
-		a.say("SONG  ·  COMING LATER")
+		a.songClampSel()
+		if len(a.proj.Song) == 0 {
+			a.say("SONG  ·  PADS: DROP PATTERNS IN, IN THE ORDER THEY PLAY")
+		} else {
+			a.say(fmt.Sprintf("SONG  ·  %d SECTIONS  ·  PLAY: FROM THE PICKED ONE", len(a.proj.Song)))
+		}
 	}
 	a.paintPads()
 	a.dirty = true
@@ -294,19 +299,10 @@ func (a *app) drawSeqFaces(c *gfx.Canvas) {
 	case faceGrid:
 		a.drawGrid(c)
 	case faceSong:
-		a.drawSongSoon(c)
+		a.drawSong(c)
 	default:
 		a.drawStepsV2(c)
 	}
-}
-
-func (a *app) drawSongSoon(c *gfx.Canvas) {
-	glass(c, 8, 46, 304, 132, 10, uOrange)
-	c.Text(160, 92, "SONG", gfx.Big, uText, gfx.Center|gfx.Mid)
-	c.Text(160, 114, "LAY OUT PATTERNS INTO A WHOLE SONG,", gfx.Small, uDim, gfx.Center|gfx.Mid)
-	c.Text(160, 126, "THEN RECORD IT TO THE MIXTAPE IN ONE GO", gfx.Small, uDim, gfx.Center|gfx.Mid)
-	c.Text(160, 148, "COMING LATER", gfx.Label, uOrange, gfx.Center|gfx.Mid)
-	a.uiBottom(c, "LEFT: STEPS  ·  MIDDLE: GRID")
 }
 
 // gridWindow: the two bars on screen (the pair holding the pads' bar)

@@ -177,6 +177,7 @@ enum Op {
   OP_REC_ON, OP_REC_OFF, OP_REC_LOCK, OP_KILL,
   OP_NR_ON, OP_NR_OFF, OP_NR_STOP,  // 0.9.48 NOTE REPEAT
   OP_STEP_EXT,                      // 0.9.49 SX
+  OP_SONG_SET, OP_SONG_LEN, OP_SONG_ON,  // 0.9.57 SONG
 };
 struct Cmd { int op; int i[10]; float f[4]; };
 
@@ -208,6 +209,8 @@ static Ring<Cmd, 1024> g_cmds;
 struct Rep { char kind; int pat, trk, step, a; float x, y; };
 static Ring<Rep, 256> g_reps;
 static std::atomic<int> g_pos{-1};  // pat*64+step of the playing step, -1 stopped
+static std::atomic<int> g_song_pos{-1};  // 0.9.57: section*100 + repeat playing, -1 not in a song
+static std::atomic<int> g_song_end{0};   // 0.9.57: the song came to its end (reported once)
 static Scope g_scope;               // visualizer tap (mix before MAIN VOLUME)
 static std::atomic<bool> g_spec_on{false};  // "SPEC 1": stream band levels
 static std::atomic<int> g_spec_track{-1};   // "SPEC 1 t": analyse track t (post EQ, with its sub); -1 = the mix
@@ -661,6 +664,12 @@ struct Seq {
   long cur_k = 0;
   int sel_pat = 0, queued = -1;
   int chain[16], chain_len = 0, chain_idx = 0;
+  // 0.9.57 SONG: sections of (pattern, repeats), played in order; stops at the end
+  static const int kSongMax = 64;
+  int song_pat[kSongMax], song_reps[kSongMax], song_len = 0;
+  bool song_on = false;
+  int song_start = 0, song_idx = 0, song_rep = 0, enq_sec = -1;
+  long song_end_k = -1;
   struct Held { bool on; int pat, step; double start; } rec[128];
 };
 static Seq g_seq;
@@ -675,15 +684,25 @@ static float SwingOffset(int step) {
 
 static void Enqueue(long k) {
   int p = g_seq.enq_pat, s = g_seq.enq_step;
-  PushEv({true, (double)k, EV_POS, 0, p, s, 0, k, 0});
+  PushEv({true, (double)k, EV_POS, g_seq.enq_sec, p, s, 0, k, 0});  // (track: the song section*100+repeat, 0.9.57)
   for (int t = 0; t < kTracks; ++t) {
     double when = k + SwingOffset(s) + g_pat[p].s[t][s].micro;
     PushEv({true, std::max(when, g_seq.pos), EV_STEP, t, p, s, 0, k, 0});
   }
   if (++g_seq.enq_step >= g_pat[p].len) {
     g_seq.enq_step = 0;
-    if (g_seq.queued >= 0) { g_seq.enq_pat = g_seq.queued; g_seq.queued = -1; }
-    else if (g_seq.chain_len > 0) {
+    if (g_seq.queued >= 0) { g_seq.enq_pat = g_seq.queued; g_seq.queued = -1; g_seq.enq_sec = -1; }
+    else if (g_seq.song_on && g_seq.song_len > 0) {  // 0.9.57 SONG: the next repeat / section
+      if (++g_seq.song_rep >= g_seq.song_reps[g_seq.song_idx]) {
+        g_seq.song_rep = 0;
+        if (++g_seq.song_idx >= g_seq.song_len) {  // the end: stop when this step is done
+          g_seq.song_idx = g_seq.song_len - 1;
+          g_seq.song_end_k = k + 1;
+        }
+      }
+      g_seq.enq_pat = g_seq.song_pat[g_seq.song_idx];
+      g_seq.enq_sec = g_seq.song_idx * 100 + g_seq.song_rep;
+    } else if (g_seq.chain_len > 0) {
       g_seq.chain_idx = (g_seq.chain_idx + 1) % g_seq.chain_len;
       g_seq.enq_pat = g_seq.chain[g_seq.chain_idx];
     }
@@ -743,6 +762,8 @@ static void SeqStop() {
   for (int t = 0; t < kTracks; ++t) { ClearLocks(t); g_trk[t].skip_k = -1; }
   for (auto& h : g_seq.rec) h.on = false;
   g_pos.store(-1);
+  g_song_pos.store(-1);
+  g_seq.song_end_k = -1;
 }
 
 static void SeqPlay() {
@@ -752,6 +773,14 @@ static void SeqPlay() {
   g_seq.next_k = 0;
   g_seq.chain_idx = 0;
   g_seq.enq_pat = g_seq.chain_len > 0 ? g_seq.chain[0] : g_seq.sel_pat;
+  g_seq.enq_sec = -1;
+  g_seq.song_end_k = -1;
+  if (g_seq.song_on && g_seq.song_len > 0) {  // 0.9.57: from the section asked for
+    g_seq.song_idx = std::max(0, std::min(g_seq.song_len - 1, g_seq.song_start));
+    g_seq.song_rep = 0;
+    g_seq.enq_pat = g_seq.song_pat[g_seq.song_idx];
+    g_seq.enq_sec = g_seq.song_idx * 100;
+  }
   g_seq.enq_step = 0;
   g_seq.queued = -1;
   g_seq.cur_pat = g_seq.enq_pat;
@@ -764,16 +793,20 @@ static void SeqBlock() {
   if (!g_seq.playing) return;
   double steps_per_sample = Bpm() * 4.0 / 60.0 / kSR;
   double end = g_seq.pos + steps_per_sample * kBlock;
-  while (g_seq.next_k <= end + 1.0) Enqueue(g_seq.next_k++);  // schedule one step ahead
+  while (g_seq.next_k <= end + 1.0 && (g_seq.song_end_k < 0 || g_seq.next_k < g_seq.song_end_k)) Enqueue(g_seq.next_k++);  // schedule one step ahead (0.9.57: not past a song's end)
   for (int kind = EV_OFF; kind >= EV_POS; --kind)  // offs, then steps, then playhead
     for (auto& e : g_ev) {
       if (!e.used || e.kind != kind || e.t >= end) continue;
       e.used = false;
       if (kind == EV_OFF) VoiceOff(e.voice, e.stamp);
       else if (kind == EV_STEP) FireStep(e);
-      else { g_seq.cur_pat = e.pat; g_seq.cur_step = e.step; g_seq.cur_k = e.k; g_pos.store(e.pat * 64 + e.step); }
+      else { g_seq.cur_pat = e.pat; g_seq.cur_step = e.step; g_seq.cur_k = e.k; g_pos.store(e.pat * 64 + e.step); g_song_pos.store(e.track); }
     }
   g_seq.pos = end;
+  if (g_seq.song_end_k >= 0 && g_seq.pos >= (double)g_seq.song_end_k) {  // 0.9.57: the song is over
+    SeqStop();
+    g_song_end.store(1);
+  }
 }
 
 static void SetLock(Step& st, int p, float v, int* slot_out) {
@@ -2050,6 +2083,14 @@ static void Handle(const Cmd& c) {
       for (int i = 0; i < c.i[9] && i < 8; ++i)
         if (c.i[i] >= 0 && c.i[i] < kPatterns) g_seq.chain[g_seq.chain_len++] = c.i[i];
       break;
+    case OP_SONG_SET:  // 0.9.57: SONGSET i pat reps
+      if (c.i[0] >= 0 && c.i[0] < Seq::kSongMax && c.i[1] >= 0 && c.i[1] < kPatterns) {
+        g_seq.song_pat[c.i[0]] = c.i[1];
+        g_seq.song_reps[c.i[0]] = std::max(1, std::min(64, c.i[2]));
+      }
+      break;
+    case OP_SONG_LEN: g_seq.song_len = std::max(0, std::min(Seq::kSongMax, c.i[0])); break;
+    case OP_SONG_ON: g_seq.song_on = c.i[0] != 0; g_seq.song_start = c.i[1]; break;
     case OP_PLAY: SeqPlay(); break;
     case OP_STOP: SeqStop(); break;
     case OP_KILL: if (g_kill == 0) g_kill = 1; break;
@@ -2153,6 +2194,9 @@ static int Parse(const char* line, Cmd* c) {
     c->i[9] = k > 0 ? k : 0;
     return 1;
   }
+  if (!strcmp(op, "SONGSET")) { c->op = OP_SONG_SET; return sscanf(a, "%d %d %d", &c->i[0], &c->i[1], &c->i[2]) == 3; }
+  if (!strcmp(op, "SONGLEN")) { c->op = OP_SONG_LEN; return sscanf(a, "%d", &c->i[0]) == 1; }
+  if (!strcmp(op, "SONGON")) { c->op = OP_SONG_ON; c->i[1] = 0; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) >= 1; }
   if (!strcmp(op, "PLAY")) { c->op = OP_PLAY; return 1; }
   if (!strcmp(op, "STOP")) { c->op = OP_STOP; return 1; }
   if (!strcmp(op, "KILL")) { c->op = OP_KILL; return 1; }
@@ -2465,6 +2509,12 @@ static void* OutThread(void*) {
   long last_stats = NowUs();
   while (!g_quit.load()) {
     usleep(4000);
+    {  // 0.9.57: where in the song, and its end
+      static int last_song = -2;
+      const int sp = g_song_pos.load();
+      if (sp != last_song) { printf("SONGPOS %d %d\n", sp < 0 ? -1 : sp / 100, sp < 0 ? -1 : sp % 100); last_song = sp; }
+      if (g_song_end.exchange(0)) printf("SONGEND\n");
+    }
     int p = g_pos.load();
     if (p != last_pos) {
       if (p < 0) printf("POS -1 -1\n");

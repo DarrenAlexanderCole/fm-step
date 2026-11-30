@@ -45,7 +45,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 
 ## SEQ: STEPS | GRID | SONG (0.9.49)
 
-The screen buttons pick the face: left **STEPS**, middle **GRID**, right **SONG** (coming later). SHIFT + PAD BANK holds the bar (no following).
+The screen buttons pick the face: left **STEPS**, middle **GRID**, right **SONG** (0.9.57). SHIFT + PAD BANK holds the bar (no following).
 
 | GRID | Synth track (piano roll) | Sample track (drum grid) |
 |---|---|---|
@@ -57,6 +57,17 @@ The screen buttons pick the face: left **STEPS**, middle **GRID**, right **SONG*
 | ERASE + pad | clear the step | clear the step |
 
 A step holds up to 7 notes (a chord, or several pads); they share its length and timing.
+
+**SONG** (0.9.57): the arranger. The song is a row of sections, each a pattern played a number of times (up to 64 sections); the lanes under it show what each track plays in each section.
+
+| SONG | Does |
+|---|---|
+| Pads | drop the bank's pattern in after the picked section (lit: in the song; green: playing) |
+| PAD BANK | the next pattern bank (A–H) |
+| DATA | pick a section |
+| K1 · K2 · K3 | the picked section's PATTERN · REPEATS (×1–16) · MOVE it earlier / later |
+| ERASE | take the picked section out |
+| PLAY | the song from the picked section; it **stops at the end** (arm the MIXTAPE to record the whole song in one take). PLAY in STEPS / GRID plays the patterns as before |
 
 ## EQ page
 

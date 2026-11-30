@@ -344,6 +344,10 @@ func (a *app) paintSeqPads() {
 			a.paintGridPads()
 			return
 		}
+		if a.sq.face == faceSong { // 0.9.57
+			a.paintSongPads()
+			return
+		}
 		p := a.pat()
 		tails := noteTails(p, t)
 		for i := 0; i < 16; i++ {
@@ -428,7 +432,7 @@ func (a *app) onSeqPad(idx int, vel byte, on bool) {
 			a.gridPad(idx, vel, on)
 		case faceSong:
 			if on {
-				a.say("SONG IS COMING LATER  ·  LEFT: STEPS  ·  MIDDLE: GRID")
+				a.songPad(idx)
 			}
 		default:
 			a.onStepPad(idx, vel, on)
@@ -619,6 +623,8 @@ func (a *app) seqHeldButton(note byte, down bool) bool {
 		a.sq.eraseHeld = down
 		if down && a.shift {
 			a.eraseAllPress()
+		} else if down && a.songFace() { // 0.9.57: the picked section out
+			a.songErase()
 		}
 	case controls.BtnMute: // 0.9.28: TRACK MUTES -> PAD MUTES -> SOLO -> off; SHIFT: all clear
 		if down {
@@ -786,6 +792,9 @@ func (a *app) toggleMode(m mode) {
 func (a *app) onSeqButton(note byte) bool {
 	switch note {
 	case controls.BtnPlay:
+		if a.songPlay() { // 0.9.57: in SONG, the song (elsewhere it is switched off)
+			break
+		}
 		a.dsp.send("PLAY")
 		a.sq.playing, a.sq.posPat = true, -1
 		a.sq.tPlayed = true
@@ -866,7 +875,7 @@ func (a *app) onSeqButton(note byte) bool {
 			return false
 		}
 	case controls.BtnPadBank:
-		if a.mode == modePatterns { // 0.9.48: the next pattern bank
+		if a.mode == modePatterns || a.songFace() { // 0.9.48: the next pattern bank (0.9.57: SONG too)
 			a.patBankStep(1)
 			return true
 		}
@@ -958,6 +967,12 @@ func (a *app) seqData(d2 byte) bool {
 		dir = 1
 	} else if d2 == 127 {
 		dir = -1
+	}
+	if a.sq.face == faceSong { // 0.9.57: DATA picks the section
+		if dir != 0 {
+			a.songData(dir)
+		}
+		return true
 	}
 	if a.sq.face == faceGrid { // 0.9.49: DATA moves the row
 		if dir != 0 {
@@ -1087,6 +1102,9 @@ func (a *app) seqTick() {
 }
 
 func (a *app) onEngineLine(l string) {
+	if a.songLine(l) { // 0.9.57
+		return
+	}
 	if strings.HasPrefix(l, "POS ") {
 		var p, s int
 		if _, err := fmt.Sscanf(l, "POS %d %d", &p, &s); err != nil {

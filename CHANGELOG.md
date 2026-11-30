@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.57 — 30 Nov (SONG mode)
+- 0.9.56 test: clean (14 min, no xruns, no crashes).
+- **SONG** (SEQ, right screen button): the arranger. Pads drop the bank's patterns in, in the order they play (PAD BANK: the next bank); DATA picks a section; K1 its PATTERN, K2 its REPEATS (x1-16), K3 MOVES it; ERASE takes it out. Lanes under the sections show what each track plays in each, a ruler counts the bars, and the bottom line the bar, time and length.
+- PLAY in SONG plays the song from the picked section and **stops at its end**, so a whole song records to the MIXTAPE in one take (the engine steps through up to 64 sections at each pattern's end; the playhead follows). PLAY in STEPS or GRID plays patterns as before. The song is saved with the project.
+
 ## 0.9.56 — 30 Nov (no pop leaving SAMPLE IN, cleaner pad EQ, TRIM draws the real wave)
 - 0.9.55 test: clean (16 min, no xruns, no crashes).
 - SAMPLE IN on MIX popped going in and out (BACK and back): the EQ that 0.9.55 let you hear switched in and out at once. It now crossfades (~15 ms), as the monitor does.

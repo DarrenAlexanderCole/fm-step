@@ -231,8 +231,9 @@ type Project struct {
 	G      map[string]float64
 	Pat    [Patterns]Pattern
 	Chain  []int
-	Sel    int // selected pattern
-	Track  int // selected track
+	Song   []Section // 0.9.57: the arrangement (SEQ: SONG)
+	Sel    int       // selected pattern
+	Track  int       // selected track
 }
 
 // ---- JSON (sparse: only steps that hold something are written) ----
@@ -254,6 +255,24 @@ type patJSON struct {
 	Steps []stepJSON `json:"steps"`
 }
 
+// Section (0.9.57): a part of the song: a pattern played Reps times.
+type Section struct {
+	Pat  int `json:"pat"`
+	Reps int `json:"reps"`
+}
+
+// SongMax: sections in a song (the engine's limit)
+const SongMax = 64
+
+// SongCmds: the song for the engine
+func (p *Project) SongCmds() []string {
+	out := make([]string, 0, len(p.Song)+1)
+	for i, s := range p.Song {
+		out = append(out, fmt.Sprintf("SONGSET %d %d %d", i, s.Pat, s.Reps))
+	}
+	return append(out, fmt.Sprintf("SONGLEN %d", len(p.Song)))
+}
+
 type projJSON struct {
 	Version  int                `json:"version"`
 	Name     string             `json:"name"`
@@ -261,12 +280,13 @@ type projJSON struct {
 	G        map[string]float64 `json:"g"`
 	Patterns []patJSON          `json:"patterns"`
 	Chain    []int              `json:"chain"`
+	Song     []Section          `json:"song,omitempty"`
 	Sel      int                `json:"sel"`
 	Track    int                `json:"track"`
 }
 
 func (p *Project) MarshalJSON() ([]byte, error) {
-	j := projJSON{Version: 1, Name: p.Name, Tracks: p.Tracks[:], G: p.G, Chain: p.Chain, Sel: p.Sel, Track: p.Track}
+	j := projJSON{Version: 1, Name: p.Name, Tracks: p.Tracks[:], G: p.G, Chain: p.Chain, Song: p.Song, Sel: p.Sel, Track: p.Track}
 	if j.Chain == nil {
 		j.Chain = []int{}
 	}
@@ -346,6 +366,11 @@ func (p *Project) UnmarshalJSON(b []byte) error {
 	for _, c := range j.Chain {
 		if c >= 0 && c < Patterns && len(p.Chain) < 8 {
 			p.Chain = append(p.Chain, c)
+		}
+	}
+	for _, s := range j.Song {
+		if s.Pat >= 0 && s.Pat < Patterns && len(p.Song) < SongMax {
+			p.Song = append(p.Song, Section{s.Pat, clampInt(s.Reps, 1, 64)})
 		}
 	}
 	p.Sel = clampInt(j.Sel, 0, Patterns-1)
@@ -567,6 +592,7 @@ func (p *Project) Commands() []string {
 	for i := range p.Pat {
 		out = append(out, p.PatternCmds(i)...)
 	}
+	out = append(out, p.SongCmds()...)
 	out = append(out, ChainCmd(p.Chain), fmt.Sprintf("PAT %d", p.Sel), fmt.Sprintf("U %d", p.Track))
 	return out
 }

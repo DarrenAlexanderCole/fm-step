@@ -367,7 +367,7 @@ func startDSP(bin, dev string, logf func(string, ...any)) (*dsp, error) {
 			if d.mt.parse(line, logf) { // MTR / MTP / MTDONE / LV ...
 				continue
 			}
-			if strings.HasPrefix(line, "POS ") || strings.HasPrefix(line, "REC") {
+			if strings.HasPrefix(line, "POS ") || strings.HasPrefix(line, "REC") || strings.HasPrefix(line, "SONG") {
 				if !strings.HasPrefix(line, "POS ") {
 					logf("DSP %s", line)
 				}
@@ -452,6 +452,7 @@ type app struct {
 	in          inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
 	nr          nrState     // 0.9.48 NOTE REPEAT (noterepeat.go)
 	grid        gridState   // 0.9.49 GRID (grid.go)
+	sng         songUI      // 0.9.57 SONG (song.go)
 	pcopy       padCopy     // 0.9.48 SHIFT + ERASE: copy a pad (padcopy.go)
 	usbHold     float64     // 0.9.30 USB meter peak hold (GLOBAL page)
 	usbHoldAt   time.Time
@@ -984,6 +985,10 @@ func (a *app) onKnob(k, value int) {
 	}
 	if a.mode == modeStep && a.sq.face == faceGrid { // 0.9.49
 		a.gridKnob(k, delta)
+		return
+	}
+	if a.songFace() { // 0.9.57
+		a.songKnob(k, delta)
 		return
 	}
 	if a.mode == modeStep && a.sq.held > 0 {
