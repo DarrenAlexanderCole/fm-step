@@ -838,19 +838,20 @@ func (a *app) onSeqButton(note byte) bool {
 		}
 		a.setMode(modePlay)
 		a.paintPads()
-	case controls.Btn16Levels: // 0.9.27: visualizers only: SPECTRUM -> FLOW -> DOTS -> MELT -> COLLAGE (SAMPLE: the pages)
+	case controls.Btn16Levels: // 0.9.51: one visualizer, the SPECTRUM (FLOW, DOTS, MELT, COLLAGE are put away); again: the pages
 		if a.sampOn() {
 			a.smpLeave()
 		}
 		a.mt.view = false
 		if a.mode == modePlay && a.ui.scope > 0 {
-			a.ui.scope = a.ui.scope%5 + 1
+			a.ui.scope = 0
+			a.say("THE PAGES")
 		} else {
 			a.setMode(modePlay)
 			a.ui.scope = 1
+			a.say("SPECTRUM  ·  KEY, BPM AND LEVEL OF WHAT PLAYS  ·  16 LEVELS: BACK")
 		}
 		a.paintPads()
-		a.say([]string{"", "SPECTRUM", "FLOW", "DOTS", "MELT", "COLLAGE"}[a.ui.scope] + "  ·  16 LEVELS: NEXT  ·  SAMPLE: THE PAGES")
 	case controls.BtnSampleSelect:
 		switch {
 		case a.shift: // 0.9.26: SHIFT + SAMPLE SELECT = the sound slots (SAMPLE SELECT alone: the card)
@@ -1710,10 +1711,7 @@ func (a *app) flipFace() {
 			return
 		}
 		if a.ui.scope == 0 {
-			a.ui.scope = a.ui.lastScope
-			if a.ui.scope == 0 {
-				a.ui.scope = 1
-			}
+			a.ui.scope = 1 // 0.9.51: the one visualizer
 		} else {
 			a.ui.lastScope, a.ui.scope = a.ui.scope, 0
 		}

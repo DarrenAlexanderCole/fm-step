@@ -21,6 +21,7 @@ static const unsigned kAnaRing = 1u << 18;  // ~10.9 s at 24 kHz
 static float* g_ana_ring = nullptr;
 static std::atomic<unsigned> g_ana_w{0};
 static float g_ana_acc = 0;  // decimation: two 48 kHz frames -> one
+
 static int g_ana_ph = 0;
 
 // audio thread, per frame
@@ -220,7 +221,7 @@ static void InAnaThread() {
   int tick = 0;
   for (;;) {  // runs until the process ends
     usleep(20000);
-    const bool act = g_in_act.load();
+    const bool act = g_in_act.load() || g_ana_mix.load();
     const unsigned w = g_ana_w.load(std::memory_order_acquire);
     if (!act) { was = false; continue; }
     if (!was || g_ana_reset.exchange(0)) { an.Reset(w); was = true; tick = 0; continue; }

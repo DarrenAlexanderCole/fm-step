@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.51 — 30 Nov (one visualizer, with KEY / BPM / level)
+- 0.9.49 test: clean (render max 0.9 ms of 5, no xruns).
+- 16 LEVELS shows one visualizer now, the SPECTRUM; press it again for the pages. FLOW, DOTS, MELT and COLLAGE are put away to be redone (the code stays).
+- The SPECTRUM shows what is playing the way SAMPLE IN shows an input: the KEY and BPM it hears (with how sure, in %) and the level in dB. The engine listens to the mix only while the visualizer is up.
+- GRID: the bottom line says how to take notes off: tap a note that is there (on the row picked with DATA); ERASE + pad clears the whole step.
+- Includes everything in 0.9.50.
+
 ## 0.9.50 — 29 Nov (SAMPLE IN EQ and pad record, clean loops, FILTER, KEY)
 - 0.9.48 test: one crash (the app restarted itself): SAMPLE opened CHOP's ENV page while TRACK was on, and the effect page drawing looked up page -3. TRACK now always lands on an effect page; regression test.
 - SAMPLE IN: **the pad you are sampling onto records** (hit it again to stop); another pad picks the target. The middle button is now **INPUT EQ** (LOW / MID / HIGH, SHIFT: their frequencies), over the input's spectrum, usable while recording; flip back and forth. BACK stays on the left. The EQ is on what is recorded, metered and monitored, from any input.

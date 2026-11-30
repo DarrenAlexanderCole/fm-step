@@ -236,3 +236,31 @@ func TestMutePadsDark(t *testing.T) {
 	a.paintMutePads()
 	_ = a
 }
+
+// 0.9.51: 16 LEVELS: the SPECTRUM only (again: the pages); it asks the engine
+// for the mix's KEY / BPM and shows them with the level.
+func TestOneVisualizer(t *testing.T) {
+	a, w := chopApp(t)
+	a.smpLeave()
+	a.setMode(modePlay)
+	w.Reset()
+	a.onButton(controls.Btn16Levels, true)
+	if a.ui.scope != 1 {
+		t.Fatal("spectrum")
+	}
+	a.draw()
+	if !sentHas(w, "ANAMIX 1") {
+		t.Fatalf("anamix: %q", w.String())
+	}
+	a.dsp.parseINA("INA " + strings.Repeat("80", 64) + " 14 72 940 66 -9.5")
+	a.ui.spec.lvlPk = [2]float64{0.4, 0.35}
+	shotPNG(t, a, "v0951-spectrum")
+	a.onButton(controls.Btn16Levels, true)
+	if a.ui.scope != 0 {
+		t.Fatal("again: the pages")
+	}
+	a.draw()
+	if !sentHas(w, "ANAMIX 0") {
+		t.Fatal("anamix off")
+	}
+}

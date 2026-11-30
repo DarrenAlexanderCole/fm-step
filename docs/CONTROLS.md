@@ -25,7 +25,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SHIFT + LOOP | **PATTERNS** (banks A–H, 128 patterns) from anywhere · again: the **PAD MAP** of that bank · again: PATTERNS |
 | ERASE + LOOP | clear the chain |
 | SHIFT + ERASE (twice) | erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes · in CHOP / SAMPLE: **copy a pad** (hit the pad to copy, then where it goes; PAD BANK in between for another bank; ERASE cancels) |
-| 16 LEVELS | play view faces: pages → SPECTRUM → FLOW → pages (knobs keep working; the page and knobs are shown at the bottom) |
+| 16 LEVELS | the SPECTRUM (with the KEY, BPM and level of what plays) ↔ the pages (knobs keep working) |
 | PAD FX | **Sampler**: from any view opens the LIBRARY · in the LIBRARY = load the pick and CHOP it · in CHOP / SLICE = back to the LIBRARY |
 | SAMPLE RECORD (tap) | **MIXTAPE**: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · SAVE on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project) |
 | MAIN VOLUME | output level |
@@ -52,6 +52,7 @@ The screen buttons pick the face: left **STEPS**, middle **GRID**, right **SONG*
 | DATA · SHIFT + DATA | row up / down · an octave | row · pads 1-8 / 9-16 |
 | Pads | the 16 steps of the bar (PAD BANK: next bar): put the row's note there; a tap on it takes it off | the same, for the row's pad |
 | K1 · K2 · K3 | NOTE · VELOCITY · LENGTH of the picked note | VELOCITY · TIMING · LENGTH |
+| Take a note off | tap it again (the row's note on that step) | tap it again |
 | ERASE + pad | clear the step | clear the step |
 
 A step holds up to 7 notes (a chord, or several pads); they share its length and timing.

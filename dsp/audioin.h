@@ -31,6 +31,7 @@ static InDev* g_in_dev[4] = {nullptr, nullptr, nullptr, nullptr};  // [1] codec,
 static std::atomic<int> g_in_src{0};
 static std::atomic<int> g_in_act{0};
 static std::atomic<int> g_ana_reset{1};  // 0.9.47: SAMPLE IN analysis starts over (inanalyze.h)
+static std::atomic<int> g_ana_mix{0};  // 0.9.51: the visualizer asks for the mix's KEY / BPM (ANAMIX 1 / 0)
 static std::atomic<float> g_in_gain{1.0f};
 static std::atomic<float> g_in_mon{0.0f};
 static std::atomic<float> g_in_pk[2];
@@ -243,6 +244,12 @@ static int InParse(const char* op, const char* a) {
     return 0;
   }
   if (!strcmp(op, "INGAIN")) { float db = 0; sscanf(a, "%f", &db); db = std::max(-24.0f, std::min(36.0f, db)); g_in_gain.store(powf(10.0f, db / 20.0f)); return 0; }
+  if (!strcmp(op, "ANAMIX")) {  // 0.9.51: the visualizer's KEY / BPM (inanalyze.h)
+    int on = 0;
+    sscanf(a, "%d", &on);
+    if (on != g_ana_mix.exchange(on ? 1 : 0)) g_ana_reset.store(1);
+    return 0;
+  }
   if (!strcmp(op, "INEQ")) {  // 0.9.49: low mid high gains; low, mid, high freqs
     float v[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};
     sscanf(a, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);

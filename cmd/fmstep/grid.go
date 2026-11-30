@@ -521,9 +521,9 @@ func (a *app) drawGrid(c *gfx.Canvas) {
 	if a.sq.playing {
 		a.animate(time.Now().Add(120 * time.Millisecond))
 	}
-	hint := "PADS: STEPS OF BAR " + fmt.Sprint(a.sq.stepPage+1) + "  ·  DATA: PITCH  ·  SHIFT+DATA: OCTAVE"
+	hint := "PAD: NOTE ON / TAP AGAIN: OFF  ·  ERASE + PAD: CLEAR STEP  ·  DATA: PITCH"
 	if drum {
-		hint = "PADS: STEPS OF BAR " + fmt.Sprint(a.sq.stepPage+1) + "  ·  DATA: PAD ROW  ·  SHIFT+DATA: 1-8 / 9-16"
+		hint = "PAD: HIT ON / TAP AGAIN: OFF  ·  ERASE + PAD: CLEAR STEP  ·  DATA: ROW"
 	}
 	a.uiBottom(c, hint)
 }

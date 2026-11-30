@@ -32,6 +32,7 @@ const (
 
 // uiState: animation and timing for the new screens.
 type uiState struct {
+	anaMix    bool    // 0.9.51: the engine analyses the mix for the visualizer
 	eqInput   bool    // 0.9.49: graphEQWith draws SAMPLE IN's input, not the mix
 	juice     float64 // 0.9.25: the curve's breath (follows the output level)
 	rackSlot  int     // 0.9.25 RACK; 0.9.41: the row on MASTER
@@ -1128,16 +1129,11 @@ func (a *app) drawV2Page() bool {
 	case modeStep:
 		a.drawSeqFaces(c) // 0.9.49: STEPS | GRID | SONG
 	case modePlay:
+		if a.ui.scope > 1 { // 0.9.51: FLOW, DOTS, MELT, COLLAGE are put away (to be redone)
+			a.ui.scope = 1
+		}
 		if a.ui.scope == 1 {
 			a.drawScopeV2(c)
-		} else if a.ui.scope == 2 {
-			a.drawFlowV2(c)
-		} else if a.ui.scope == 4 {
-			a.drawMeltV2(c)
-		} else if a.ui.scope == 5 {
-			a.drawCollageV2(c)
-		} else if a.ui.scope == 3 {
-			a.drawDotsV2(c)
 		} else if seq.IsSample(a.proj.Track) {
 			a.drawSampleTrack(c)
 		} else {

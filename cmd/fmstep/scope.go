@@ -33,6 +33,15 @@ type specState struct {
 // specSource tells the DSP what to analyse: the selected track on the
 // parameter pages (so its EQ and sub show), the whole mix elsewhere.
 func (a *app) specSource() {
+	// 0.9.51: the visualizer also asks for the KEY / BPM of what plays
+	ana := a.mode == modePlay && a.ui.scope == 1 && a.smp.view == smpOff && !a.mt.view
+	if a.dsp != nil && ana != a.ui.anaMix {
+		a.ui.anaMix = ana
+		a.dsp.send("ANAMIX %d", b2i(ana))
+		a.dsp.inMu.Lock()
+		a.dsp.ina = inaData{} // what was heard belongs to the one asking
+		a.dsp.inMu.Unlock()
+	}
 	want := -1
 	if a.mode == modePlay && a.ui.scope == 0 {
 		want = a.proj.Track
@@ -192,6 +201,7 @@ func (a *app) drawScopeV2(c *gfx.Canvas) {
 	a.knobFlag(c, x0, y0, x1, y1)
 	c.Polyline(xs, ys, 3, col, 0.25)
 	c.Polyline(xs, ys, 1.3, uText, 1)
+	a.scopeReadout(c)
 
 	// L / R meters
 	for i := 0; i < 2; i++ {
@@ -251,7 +261,7 @@ func (a *app) drawScopeV2(c *gfx.Canvas) {
 		x += w + 4
 	}
 	a.knobBars(c, 199)
-	a.uiBottom(c, "16 LEVELS: FLOW  ·  TURN K1-K3 AND WATCH")
+	a.uiBottom(c, "16 LEVELS: BACK TO THE PAGES  ·  TURN K1-K3 AND WATCH")
 }
 
 // zoneFill fills under the spectrum in the three knob colours by frequency
@@ -482,4 +492,60 @@ func (a *app) knobBars(c *gfx.Canvas, y float64) {
 		lo, hi := math.Min(from, n), math.Max(from, n)
 		c.RoundRect(bx+bw*lo, by-h/2, math.Max(h, bw*(hi-lo)), h, h/2, knobCols[k], 0.55+0.45*boolF(act))
 	}
+}
+
+// scopeReadout (0.9.51): KEY, BPM and the level of what plays, as SAMPLE IN
+// shows them for an input, in the spectrum's top right corner
+func (a *app) scopeReadout(c *gfx.Canvas) {
+	var ina inaData
+	if a.dsp != nil {
+		a.dsp.inMu.Lock()
+		ina = a.dsp.ina
+		a.dsp.inMu.Unlock()
+	}
+	live := time.Since(ina.at) < 1500*time.Millisecond
+	chip := func(xr, y float64, big, small string, sure bool) float64 {
+		w := gfx.Label.Width(big) + gfx.Small.Width(small) + 20
+		col := uint32(uText)
+		if !sure {
+			col = uDim
+		}
+		c.RoundRect(xr-w, y-8, w, 16, 8, uBG, 0.85)
+		c.RoundRectLine(xr-w, y-8, w, 16, 8, 1, col, 0.6)
+		wb := c.Text(xr-w+8, y, big, gfx.Label, col, gfx.Left|gfx.Mid)
+		c.Text(xr-w+12+wb, y+0.5, small, gfx.Small, uDim, gfx.Left|gfx.Mid)
+		return w
+	}
+	kt, ks, ksure := "KEY", "LISTENING", false
+	bt, bs, bsure := "BPM", "-", false
+	if live {
+		if ina.key >= 0 {
+			kt, ks, ksure = keyText(ina.key), fmt.Sprintf("%d%%", ina.keyConf), ina.keyConf >= 40
+		}
+		if ina.bpm > 0 {
+			bt, bs, bsure = fmt.Sprintf("%.0f BPM", ina.bpm), fmt.Sprintf("%d%%", ina.bpmConf), ina.bpmConf >= 25
+		}
+	} else if !a.sq.playing {
+		ks = "PLAY SOMETHING"
+	}
+	x := 282.0
+	x -= chip(x, 52, kt, ks, ksure) + 4
+	chip(x, 52, bt, bs, bsure)
+	// the level, in dB, as the meters show it
+	sp := &a.ui.spec
+	pk := math.Max(sp.lvlPk[0], sp.lvlPk[1])
+	db := 20 * math.Log10(pk+1e-6)
+	lab := "-INF"
+	if db > -90 {
+		lab = fmt.Sprintf("%.1f", db)
+	}
+	dc := uint32(uDim)
+	if db > -6 {
+		dc = uOrange
+	}
+	if db > -1 {
+		dc = uRed
+	}
+	w := c.Text(282, 70, " DB", gfx.Small, uDim, gfx.Right|gfx.Mid)
+	c.Text(282-w, 69.5, lab, gfx.Label, dc, gfx.Right|gfx.Mid)
 }

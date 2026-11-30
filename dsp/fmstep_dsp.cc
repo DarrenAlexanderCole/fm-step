@@ -1685,7 +1685,9 @@ static void RenderBlock(float* out) {
       }
     }
     InMeterMix(mxl, mxr);  // 0.9.31: SAMPLE IN from MIX: its meter
-    if (g_in_act.load(std::memory_order_relaxed)) {  // 0.9.47: and its analysis (inanalyze.h)
+    if (g_ana_mix.load(std::memory_order_relaxed)) {  // 0.9.51: the visualizer: what FM-STEP plays
+      InAnaPush(l, rr);
+    } else if (g_in_act.load(std::memory_order_relaxed)) {  // 0.9.47: and its analysis (inanalyze.h)
       if (g_in_src.load(std::memory_order_relaxed) == 0) InAnaPush(mxl, mxr);
       else if (g_in_have) InAnaPush(g_in_l[n], g_in_r[n]);
     }
