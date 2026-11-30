@@ -148,6 +148,15 @@ func (a *app) drawTracksV2(c *gfx.Canvas) {
 			c.Glow(fx, fy1-h, 14, knobCols[0], 0.6*env)
 		}
 		c.RoundRect(fx-5, fy1-h-2.5, 10, 5, 2.5, uText, 1)
+		if sel { // 0.9.53: the pick-up shows the knobs on this track's fader, sends and pan
+			if a.shift {
+				markAt[0] = markLine{x + 6, 187, x + 29, 187, true}
+			} else {
+				markAt[0] = markLine{fx, fy1, fx, fy0, true}
+			}
+			markAt[1] = markLine{x + 6, 171, x + 29, 171, true}
+			markAt[2] = markLine{x + 6, 177, x + 29, 177, true}
+		}
 		// sends A (K2) and B (K3), both shown (0.9.27)
 		for i, key := range []string{"delay_send", "reverb_send"} {
 			sv := tr.Sound.P[key]

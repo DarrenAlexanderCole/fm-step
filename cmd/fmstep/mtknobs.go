@@ -608,48 +608,136 @@ type knobPickState struct {
 	at     time.Time
 }
 
-// drawPickup: where a knob is that hasn't picked its value up yet (a hollow
-// tick on the knob bars; on screens without them a word in the bottom line)
+// knobTarget (0.9.53): what knob k is on in this frame, for a screen that
+// isn't one of the knob pages (they work it out from knobParam)
+type knobTarget struct {
+	key string
+	n   float64
+	ok  bool
+}
+
+var knobShow [3]knobTarget
+
+// markLine (0.9.53): a fader or bar a screen drew for knob k: value 0 at
+// (x0,y0), 1 at (x1,y1). The pick-up shows the knob on it.
+type markLine struct {
+	x0, y0, x1, y1 float64
+	ok             bool
+}
+
+var markAt [3]markLine
+
+// pickTarget: the key and value knob k would set right now
+func (a *app) pickTarget(k int) (string, float64, bool) {
+	if t := knobShow[k]; t.ok {
+		return t.key, t.n, true
+	}
+	if a.tapHeld || (a.mt.view && a.smp.view == smpOff) || a.smp.view != smpOff {
+		return "", 0, false
+	}
+	if a.mode == modeStep && (a.sq.face == faceGrid || a.sq.held > 0) {
+		return "", 0, false
+	}
+	if a.mode != modePlay && a.mode != modeStep && a.mode != modeTracks && a.mode != modeRack {
+		return "", 0, false
+	}
+	pr := a.knobParam(k)
+	if pr.key == "" {
+		return "", 0, false
+	}
+	return fmt.Sprintf("%d:%s", a.proj.Track, pr.key), pr.norm(a.val(pr.key)), true
+}
+
+// drawPickup: where a knob is that hasn't picked its value up yet. Right
+// after a turn it shows wherever the knob is; since 0.9.53 it also stays on
+// every dial, fader and bar whose knob sits away from the value (until the
+// knob comes to it), so a knob never jumps a value the wrong way.
 func (a *app) drawPickup(c *gfx.Canvas) {
 	for k := 0; k < 3; k++ {
 		p := a.kp[k]
-		if p.picked || p.key == "" || time.Since(p.at) > 2500*time.Millisecond {
+		if !p.picked && p.key != "" && time.Since(p.at) <= 2500*time.Millisecond {
+			if t, _, ok := a.pickTarget(k); !ok || t == p.key {
+				a.drawPickOne(c, k, p.pos, p.n, 1, true)
+				a.animate(time.Now().Add(200 * time.Millisecond))
+				continue
+			}
+		}
+		key, n, ok := a.pickTarget(k)
+		if !ok || !a.ccKnown[controls.CCK1+k] {
 			continue
 		}
-		if d := dialAt[k]; d.ok { // 0.9.52: on the dial: where the knob really is, and the way to the value
-			pa := (135 + 270*math.Max(0, math.Min(1, p.pos))) * math.Pi / 180
-			va := (135 + 270*math.Max(0, math.Min(1, p.n))) * math.Pi / 180
-			rr := d.r + 7
-			lo, hi := math.Min(pa, va), math.Max(pa, va)
-			for t := lo; t <= hi; t += 0.11 { // the path: dots from the knob to the value
-				c.Circle(d.x+rr*math.Cos(t), d.y+rr*math.Sin(t), 1.0, uText, 0.75)
-			}
-			px, py := d.x+rr*math.Cos(pa), d.y+rr*math.Sin(pa)
-			c.Circle(px, py, 3.6, uBG, 1)
-			c.Ring(px, py, 3.6, 1.3, uText, 1)
-			// an arrow at the knob, pointing the way to turn
-			dir := 1.0
-			if va < pa {
-				dir = -1
-			}
-			ta := pa + dir*0.22
-			tx, ty := d.x+rr*math.Cos(ta), d.y+rr*math.Sin(ta)
-			nx, ny := -math.Sin(ta)*dir, math.Cos(ta)*dir // along the arc
-			ox, oy := math.Cos(ta), math.Sin(ta)          // outward
-			c.Poly([]float64{tx + nx*4, tx - nx*1.5 + ox*3, tx - nx*1.5 - ox*3}, []float64{ty + ny*4, ty - ny*1.5 + oy*3, ty - ny*1.5 - oy*3}, uText, 0.95)
-		} else if mockKnobsDrawn {
-			bx, bw, y := 10+float64(k)*101, 96.0, 196.0
-			kx := bx + bw*p.pos
-			c.Line(bx+bw*p.n, y+8, kx, y+8, 1, uText, 0.3)
-			c.RoundRectLine(kx-2.5, y+3, 5, 10, 2, 1, uText, 0.95)
-		} else {
-			dir := "UP"
-			if p.pos > p.n {
-				dir = "DOWN"
-			}
-			c.RoundRect(60, 222, 200, 14, 7, uBG, 1)
-			c.Text(160, 229, fmt.Sprintf("K%d: TURN %s TO PICK IT UP", k+1, dir), gfx.Small, uText, gfx.Center|gfx.Mid)
+		if p.key == key && p.picked {
+			continue // the knob is the value
 		}
-		a.animate(time.Now().Add(200 * time.Millisecond))
+		pos := float64(a.lastCC[controls.CCK1+k]) / 127
+		if math.Abs(pos-n) < 0.03 || (n <= 0.001 && pos <= 0.01) || (n >= 0.999 && pos >= 0.99) {
+			continue
+		}
+		a.drawPickOne(c, k, pos, n, 0.7, false)
+	}
+}
+
+// drawPickOne: knob k at pos, its value at n (alpha al); words only right
+// after a turn (a standing line of them would be noise)
+func (a *app) drawPickOne(c *gfx.Canvas, k int, pos, n, al float64, words bool) {
+	arrow := func(tx, ty, nx, ny, ox, oy float64) {
+		c.Poly([]float64{tx + nx*4, tx - nx*1.5 + ox*3, tx - nx*1.5 - ox*3}, []float64{ty + ny*4, ty - ny*1.5 + oy*3, ty - ny*1.5 - oy*3}, uText, 0.95*al)
+	}
+	if d := dialAt[k]; d.ok { // 0.9.52: on the dial: where the knob really is, and the way to the value
+		pa := (135 + 270*math.Max(0, math.Min(1, pos))) * math.Pi / 180
+		va := (135 + 270*math.Max(0, math.Min(1, n))) * math.Pi / 180
+		rr := d.r + 7
+		lo, hi := math.Min(pa, va), math.Max(pa, va)
+		for t := lo; t <= hi; t += 0.11 { // the path: dots from the knob to the value
+			c.Circle(d.x+rr*math.Cos(t), d.y+rr*math.Sin(t), 1.0, uText, 0.75*al)
+		}
+		px, py := d.x+rr*math.Cos(pa), d.y+rr*math.Sin(pa)
+		c.Circle(px, py, 3.6, uBG, 1)
+		c.Ring(px, py, 3.6, 1.3, uText, al)
+		dir := 1.0 // an arrow at the knob, pointing the way to turn
+		if va < pa {
+			dir = -1
+		}
+		ta := pa + dir*0.22
+		tx, ty := d.x+rr*math.Cos(ta), d.y+rr*math.Sin(ta)
+		arrow(tx, ty, -math.Sin(ta)*dir, math.Cos(ta)*dir, math.Cos(ta), math.Sin(ta))
+		return
+	}
+	if m := markAt[k]; m.ok { // 0.9.53: on the fader / bar
+		cl := func(v float64) float64 { return math.Max(0, math.Min(1, v)) }
+		kx, ky := m.x0+(m.x1-m.x0)*cl(pos), m.y0+(m.y1-m.y0)*cl(pos)
+		vx, vy := m.x0+(m.x1-m.x0)*cl(n), m.y0+(m.y1-m.y0)*cl(n)
+		L := math.Hypot(vx-kx, vy-ky)
+		ux, uy := (vx-kx)/math.Max(L, 0.01), (vy-ky)/math.Max(L, 0.01)
+		for t := 6.0; t < L-4; t += 3.2 {
+			c.Circle(kx+ux*t, ky+uy*t, 0.9, uText, 0.75*al)
+		}
+		vert := math.Abs(m.y1-m.y0) > math.Abs(m.x1-m.x0)
+		if vert {
+			c.RoundRect(kx-5, ky-2.5, 10, 5, 2.5, uBG, 1)
+			c.RoundRectLine(kx-5, ky-2.5, 10, 5, 2.5, 1.2, uText, al)
+		} else {
+			c.Circle(kx, ky, 3.2, uBG, 1)
+			c.Ring(kx, ky, 3.2, 1.2, uText, al)
+		}
+		if L > 9 {
+			arrow(kx+ux*7, ky+uy*7, ux, uy, -uy, ux)
+		}
+		return
+	}
+	if mockKnobsDrawn {
+		bx, bw, y := 10+float64(k)*101, 96.0, 196.0
+		kx := bx + bw*pos
+		c.Line(bx+bw*n, y+8, kx, y+8, 1, uText, 0.3*al)
+		c.RoundRectLine(kx-2.5, y+3, 5, 10, 2, 1, uText, 0.95*al)
+		return
+	}
+	if words {
+		dir := "UP"
+		if pos > n {
+			dir = "DOWN"
+		}
+		c.RoundRect(60, 222, 200, 14, 7, uBG, 1)
+		c.Text(160, 229, fmt.Sprintf("K%d: TURN %s TO PICK IT UP", k+1, dir), gfx.Small, uText, gfx.Center|gfx.Mid)
 	}
 }

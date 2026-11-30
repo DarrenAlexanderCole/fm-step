@@ -268,14 +268,18 @@ func (a *app) fxParam(k int) param {
 	return pg.p[k]
 }
 
+// fxWho: whose effects the knobs set (a pad's, or the chopped track's)
+func (a *app) fxWho() string {
+	if a.pui.track {
+		return fmt.Sprintf("tfx%d", a.chopTrack())
+	}
+	return fmt.Sprintf("pfx%d", a.padSel())
+}
+
 func (a *app) fxKnob(k, delta int) {
 	pr := a.fxParam(k)
 	cur := a.fxGet(pr.key)
-	who := fmt.Sprintf("pfx%d", a.padSel())
-	if a.pui.track {
-		who = fmt.Sprintf("tfx%d", a.chopTrack())
-	}
-	n, ok := a.knobPick(k, delta, who+":"+pr.key, cur/pr.max)
+	n, ok := a.knobPick(k, delta, a.fxWho()+":"+pr.key, cur/pr.max)
 	if !ok {
 		return
 	}
@@ -288,13 +292,14 @@ func (a *app) fxKnob(k, delta int) {
 	}
 	a.fxSet(pr.key, v)
 	a.pui.fxKey = pr.key
-	// 0.9.52: MOD's TYPE and RATE did nothing to hear while its AMOUNT sat at
-	// zero: the first turn brings the amount in
-	if (pr.key == "mtype" || pr.key == "mrate") && a.fxGet("mamt") <= 0.004 {
-		a.fxSet("mamt", 0.4)
-	}
-	if pr.key == "mtype" {
-		a.say("MOD: " + modTypes[int(v)] + "  ·  AMOUNT " + pct(a.fxGet("mamt")) + " (SHIFT + K3)")
+	// 0.9.53: nothing turns an effect on by itself; with AMOUNT at zero the
+	// line says where it is
+	if pr.key == "mtype" || pr.key == "mrate" {
+		if a.fxGet("mamt") <= 0.004 {
+			a.say("MOD: " + modTypes[int(math.Round(a.fxGet("mtype")))] + "  ·  AMOUNT IS 0: SHIFT + K3 BRINGS IT IN")
+		} else if pr.key == "mtype" {
+			a.say("MOD: " + modTypes[int(v)] + "  ·  AMOUNT " + pct(a.fxGet("mamt")) + " (SHIFT + K3)")
+		}
 	}
 	a.dirty = true
 }
@@ -383,6 +388,7 @@ func (a *app) drawPadFx(c *gfx.Canvas) {
 		}
 		uiKnob(c, x, 169, 18.5, v/pr.max, neutral, pr.label, pr.show(v), kc, active, a.shift && pg.alt[k] != nil)
 		dialAt[k] = dialPos{x, 169, 18.5, true}
+		knobShow[k] = knobTarget{a.fxWho() + ":" + pr.key, v / pr.max, true}
 		c.RoundRect(x-7, 204, 14, 2.6, 1.3, knobCols[k], 0.8)
 	}
 	if a.pui.track {

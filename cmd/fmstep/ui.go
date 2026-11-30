@@ -1094,6 +1094,7 @@ func lockShortShow(l seq.Lock) string {
 func (a *app) drawV2() bool {
 	mockKnobsDrawn = false
 	dialAt = [3]dialPos{}
+	knobShow, markAt = [3]knobTarget{}, [3]markLine{}
 	var ok bool
 	if a.sq.muteMode != muteOff && a.mode != modeConfirmExit {
 		a.scr.C.Clear(uBG)

@@ -54,7 +54,10 @@ type padUI struct {
 	inLock   bool
 	outLock  bool
 	fine     bool
-	zoom     float64 // TRIM: part of the pad shown (1 = all)
+	zoom     float64   // TRIM: part of the pad shown (1 = all)
+	follow   bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
+	followV  float64   // where the playhead was last (the view stays there between hits)
+	markAt   time.Time // a marker moved: the view holds on it a moment, even when following
 	height   float64
 	snap     bool
 	dataAt   time.Time
@@ -338,7 +341,23 @@ func (a *app) smpPush() {
 	case smpBanks, smpMap:
 		a.samplerOpen(smpShaper)
 	case smpShaper:
-		if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
+		if a.pui.page == pageTrim && a.shift { // 0.9.53: SHIFT + PUSH: FOLLOW THE PLAYHEAD
+			a.util.shiftUsed = true
+			a.pui.follow = !a.pui.follow
+			if a.pui.follow {
+				s := a.pslot(a.padSel())
+				a.pui.followV = s.In
+				if p := a.padPlaying(a.smp.sel); p >= 0 {
+					a.pui.followV = a.trimPlayV(p)
+				}
+				if a.trimZoom() > 0.25 { // following the whole sound shows nothing new: come in
+					a.pui.zoom = 0.08
+				}
+				a.say("FOLLOW: THE VIEW RIDES THE PLAYHEAD  ·  DATA ZOOMS ON IT  ·  SHIFT + PUSH: OFF")
+			} else {
+				a.say("FOLLOW OFF  ·  DATA ZOOMS ON " + map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut])
+			}
+		} else if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
 			a.pui.zoom = 1
 			a.say("ZOOM: ALL")
 		}
@@ -675,6 +694,7 @@ func (a *app) trimMarker(out bool, clicks int, fine bool) {
 	i := a.padSel()
 	s := a.pslot(i)
 	a.pui.trimOut, a.pui.trimSet = out, true
+	a.pui.markAt = time.Now()
 	step := a.trimZoom() / 60
 	if fine {
 		step = a.trimZoom() / 1200
@@ -1189,10 +1209,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
 	taken := a.padTaken(i)
 	z := a.trimZoom()
-	focus := s.In
-	if a.pui.trimOut {
-		focus = s.Out
-	}
+	focus := a.trimFocus()
 	v0 := math.Max(0, math.Min(1-z, focus-z/2))
 	cols := int(w - 16)
 	var wave []float64
@@ -1231,13 +1248,15 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		c.Line(xo, y0+8, xo, y0+h-12, map[bool]float64{true: 2.2, false: 1.4}[a.pui.trimOut], knobCols[2], 0.95)
 	}
 	if p := a.padPlaying(a.smp.sel); p >= 0 {
-		pv := s.In + p*(s.Out-s.In)
-		if s.Rev {
-			pv = s.Out - p*(s.Out-s.In)
-		}
+		pv := a.trimPlayV(p)
 		if x := ex(pv); x >= x0+8 && x <= x0+w-8 {
 			c.Line(x, y0+12, x, y0+h-12, 1, shLime, 0.9)
 		}
+		a.animate(time.Now().Add(30 * time.Millisecond))
+	}
+	if a.pui.follow { // 0.9.53: the FOLLOW chip
+		c.RoundRect(x0+w-62, y0+6, 54, 13, 6.5, shLime, 0.9)
+		c.Text(x0+w-35, y0+12.5, "FOLLOW", gfx.Small, uBG, gfx.Center|gfx.Mid)
 	}
 	c.Text(x0+10, y0+h-6, "IN "+clockFine(s.In*taken), gfx.Small, uDim, gfx.Left|gfx.Mid)
 	c.Text(x0+w-10, y0+h-6, "OUT "+clockFine(s.Out*taken), gfx.Small, uDim, gfx.Right|gfx.Mid)
@@ -1252,7 +1271,41 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	}
 	mockKnobs(c, [3]string{"IN", k2l, "OUT"}, [3]string{clockFine(s.In * taken), k2v, clockFine(s.Out * taken)},
 		[3]float64{s.In, k2n, s.Out}, a.smpHot())
-	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]+")  ·  PUSH: ALL")
+	on := map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]
+	if a.pui.follow && time.Since(a.pui.markAt) > trimMarkHold {
+		on = "PLAYHEAD"
+	}
+	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+on+")  ·  PUSH: ALL  ·  SHIFT + PUSH: FOLLOW")
+}
+
+// a moved marker holds a following view this long
+const trimMarkHold = 1500 * time.Millisecond
+
+// trimPlayV: the playhead (0..1 of the pad's played part) on the whole sound
+func (a *app) trimPlayV(p float64) float64 {
+	s := a.pslot(a.padSel())
+	if s.Rev {
+		return s.Out - p*(s.Out-s.In)
+	}
+	return s.In + p*(s.Out-s.In)
+}
+
+// trimFocus: what the TRIM view centres on: the marker moved last, or with
+// FOLLOW on (0.9.53) the playhead (where it was last, between hits) unless a
+// marker has just been moved
+func (a *app) trimFocus() float64 {
+	s := a.pslot(a.padSel())
+	mark := s.In
+	if a.pui.trimOut {
+		mark = s.Out
+	}
+	if !a.pui.follow || time.Since(a.pui.markAt) < trimMarkHold {
+		return mark
+	}
+	if p := a.padPlaying(a.smp.sel); p >= 0 {
+		a.pui.followV = a.trimPlayV(p)
+	}
+	return a.pui.followV
 }
 
 func b2f(b bool) float64 {

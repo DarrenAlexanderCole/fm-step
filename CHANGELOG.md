@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.53 — 30 Nov (pick-up always shown, faders too · TRIM FOLLOW · MOD stays off)
+- 0.9.52 test: clean (55 min, render max 1.2 ms of 5, no xruns, no crashes).
+- FILTER: turning MOD's TYPE or RATE no longer brings its AMOUNT in. Effects come on only when you turn them up; with AMOUNT at zero the bottom line says so.
+- **Knob pick-up, all the time**: wherever a knob sits away from the value it would set, its dial shows the hollow ring, dotted path and arrow (until the knob reaches the value), not only for a moment after a turn. On the **MIXER** the selected track's fader, SEND A / B bars and pan (SHIFT + K1) show it too, so changing track never jumps a level the wrong way.
+- CHOP TRIM: **SHIFT + PUSH: FOLLOW**. The view rides the playhead (and stays where it got to between hits), DATA zooms in on it, and a marker you move holds the view for a moment. It comes in close when turned on from the whole sound. PUSH still shows the whole sound.
+
 ## 0.9.52 — 30 Nov (KEY on the track and recorded, pick-up path, SAMPLE IN dot matrix)
 - KEY now plays through the bank's track: **SEQ RECORD records the keys** and the pattern plays them back (a sample track's notes 52 and up are its key pad, pitched; chords too). Recording keys makes the bank keep them.
 - KEY: **PUSH keeps the keys on the bank**: the track's pads play that sound as keys everywhere (the play view, recording, the pattern) until PUSH again. The kit remembers it.

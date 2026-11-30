@@ -7,6 +7,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | Control | Does |
 |---|---|
 | Screen buttons (top) | **left** page down · **right** page up · **middle** the other face of this view (a page ↔ its visualizer, tracks notes ↔ mixer, step view follow ↔ hold bar; elsewhere back to the play view) |
+| K1 · K2 · K3 | **pick-up**: a knob changes nothing until it reaches the value, then the value follows it. Wherever the knob sits away from the value, its dial, fader or bar shows a hollow mark where the knob is, a dotted path and an arrow the way to turn (0.9.53: all the time, the mixer's faders too) |
 | DATA encoder | turn: page (play view), length (step view), notes ↔ mixer (tracks) · SHIFT + turn: fine-tune the last knob · SHIFT + push: reset the last knob to neutral (twice quickly: the whole page) |
 | K1 · K2 · K3 | the three settings shown (colours: K1 cyan, K2 orange, K3 magenta); SHIFT for the alternates shown in orange |
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
@@ -110,8 +111,9 @@ CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copi
 | Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
 | Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
+| TRIM | K1 IN · K2 HEIGHT (SHIFT: SNAP to zero crossings) · K3 OUT · DATA zooms on the marker moved last · PUSH: the whole sound · **SHIFT + PUSH: FOLLOW** (0.9.53): the view rides the playhead and DATA zooms on it; a marker you move holds the view for a moment |
 | KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the bank** (its track's pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
-| FILTER (0.9.50) | K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT) |
+| FILTER (0.9.50) | K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT; MOD is heard only once you turn AMOUNT up) |
 | DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |
 | REVERB | K1 SIZE · K2 TONE · K3 AMOUNT |
 | SHIFT + LOOP | **PATTERNS**; from PATTERNS, SHIFT + LOOP opens the **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: PATTERNS |
