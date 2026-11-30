@@ -2,6 +2,9 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.58 — 30 Nov (visualizer shapes)
+- The SPECTRUM is drawn as columns of small shapes (a cell's side less 60%), coloured low / mid / high. Mids and highs are squares; in the very low end (under ~150 Hz) a column's shapes round into circles as it fills, so a heavy kick or 808 shows as a stack of dots. The line and peak hold stay on top.
+
 ## 0.9.57 — 30 Nov (SONG mode)
 - 0.9.56 test: clean (14 min, no xruns, no crashes).
 - **SONG** (SEQ, right screen button): the arranger. Pads drop the bank's patterns in, in the order they play (PAD BANK: the next bank); DATA picks a section; K1 its PATTERN, K2 its REPEATS (x1-16), K3 MOVES it; ERASE takes it out. Lanes under the sections show what each track plays in each, a ruler counts the bars, and the bottom line the bar, time and length.

@@ -191,7 +191,7 @@ func (a *app) drawScopeV2(c *gfx.Canvas) {
 	pxs, pys := a.specCurve(&sp.peak, x0, y0, x1, y1, -72, 0)
 	c.Polyline(pxs, pys, 0.8, uText, 0.25)
 	xs, ys := a.specCurve(&sp.show, x0, y0, x1, y1, -72, 0)
-	zoneFill(c, xs, ys, y1, x0, x1)
+	a.specShapes(c, x0, y0, x1, y1)
 	// a knob being turned washes the spectrum in its colour, and a knob that
 	// sets a frequency marks it on the spectrum
 	kk, env := a.turning()
@@ -262,6 +262,47 @@ func (a *app) drawScopeV2(c *gfx.Canvas) {
 	}
 	a.knobBars(c, 199)
 	a.uiBottom(c, "16 LEVELS: BACK TO THE PAGES  ·  TURN K1-K3 AND WATCH")
+}
+
+// specShapes (0.9.58): the spectrum as columns of small shapes, coloured by
+// zone (lows, mids, highs). Mids and highs stay square; in the very low end
+// (under ~150 Hz) a column's shapes round toward circles as it fills up.
+// The shapes are 40% of their cell (a cell's side less 60%).
+func (a *app) specShapes(c *gfx.Canvas, x0, y0, x1, y1 float64) {
+	sp := &a.ui.spec
+	const cols, pitch = 24, 11.5
+	rows := int((y1 - y0) / pitch)
+	side := pitch * 0.4
+	edge := func(f, at, width float64) float64 {
+		t := (math.Log2(f) - math.Log2(at)) / width
+		t = math.Max(0, math.Min(1, t+0.5))
+		return t * t * (3 - 2*t)
+	}
+	for k := 0; k < cols; k++ {
+		cx := x0 + (float64(k)+0.5)*(x1-x0)/cols
+		f := 20 * math.Pow(1000, (cx-x0)/(x1-x0))
+		bf := math.Log(f/35)/math.Log(16000.0/35)*specBands - 0.5
+		b := max(0, min(specBands-1, int(math.Round(bf))))
+		v := sp.show[b]
+		if f > 17000 {
+			v -= (f - 17000) / 3000 * 30
+		}
+		fill := math.Max(0, math.Min(1, (v+72)/72))
+		lit := fill * float64(rows)
+		low := 1 - edge(f, 150, 1.2) // 1 in the deep lows, 0 from the mids up
+		round := low * fill           // circles as a low column fills
+		colr := gfx.Mix(gfx.Mix(knobCols[0], knobCols[1], edge(f, 250, 1.6)), knobCols[2], edge(f, 3500, 1.6))
+		for r := 0; r < rows; r++ {
+			cy := y1 - (float64(r)+0.5)*pitch
+			on := math.Min(1, lit-float64(r))
+			if on <= 0 {
+				c.Circle(cx, cy, 0.6, uLine, 0.8)
+				continue
+			}
+			sz := side * (0.75 + 0.25*on)
+			c.RoundRect(cx-sz/2, cy-sz/2, sz, sz, sz/2*round, colr, 0.35+0.6*on)
+		}
+	}
 }
 
 // zoneFill fills under the spectrum in the three knob colours by frequency
