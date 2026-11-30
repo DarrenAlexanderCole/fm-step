@@ -111,7 +111,7 @@ CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copi
 | Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
 | Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
-| TRIM | K1 IN · K2 HEIGHT (SHIFT: SNAP to zero crossings) · K3 OUT · DATA zooms on the marker moved last · PUSH: the whole sound · **SHIFT + PUSH: FOLLOW** (0.9.53): the view rides the playhead and DATA zooms on it; a marker you move holds the view for a moment |
+| TRIM | K1 IN · K2 HEIGHT (SHIFT: SNAP to zero crossings) · K3 OUT · DATA zooms on the marker moved last (close up you see the samples themselves, 0.9.56) · PUSH: the whole sound · **SHIFT + PUSH: FOLLOW** (0.9.53): the view rides the playhead and DATA zooms on it; a marker you move holds the view for a moment |
 | KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the bank** (its track's pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
 | FILTER (0.9.50) | K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT; MOD is heard only once you turn AMOUNT up) |
 | DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |

@@ -91,15 +91,20 @@ func TestPadAudioPeaks(t *testing.T) {
 		pa = cio.Audio(p, 0, 1)
 		time.Sleep(2 * time.Millisecond)
 	}
-	if pa == nil || len(pa.abs) != 48000 {
+	if pa == nil || len(pa.sig) != 48000 {
 		t.Fatalf("audio not read")
 	}
-	all := pa.peaks(0, 1, 100)
-	zoom := pa.peaks(0.98, 0.02, 100)
+	_, all, _, _, _ := pa.span(0, 1, 100)
+	_, zoom, _, _, _ := pa.span(0.98, 0.02, 100)
 	if all[99] < 0.95 || zoom[99] < 0.95 || zoom[0] > all[99] {
 		t.Fatalf("heights: all end %.2f, zoom end %.2f start %.2f", all[99], zoom[99], zoom[0])
 	}
-	if mid := pa.peaks(0.4, 0.2, 10); mid[5] > 0.6 { // zoomed into the middle: stays at its real height
+	if _, mid, _, _, _ := pa.span(0.4, 0.2, 10); mid[5] > 0.6 { // zoomed into the middle: stays at its real height
 		t.Fatalf("zoom rescaled the middle to %.2f", mid[5])
+	}
+	// 0.9.56: zoomed past a sample per column: the samples themselves, in order
+	_, _, line, pos, vals := pa.span(0.5, 0.0005, 100)
+	if !line || len(vals) < 20 || vals[len(vals)-1] <= vals[0] || pos[1] <= pos[0] {
+		t.Fatalf("close up: line %t, %d samples", line, len(vals))
 	}
 }

@@ -64,20 +64,20 @@ type padUI struct {
 	clearArm time.Time
 	clearPad int
 	// SAMPLE SELECT
-	bdir     string
-	bents    []browseEnt
-	bidx     int
-	bscan    time.Time
-	bstart   float64 // seconds into the file
-	bwin     float64 // seconds taken
-	bfor     string
-	bwait    bool      // 0.9.30: the folder is still being read
-	lastWave []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
-	bwant    string    // 0.9.30: select this name once the folder is read
-	bpend    string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
-	bpath    string    // the file bpend is for
-	acc      [3]float64
-	recPath  string
+	bdir           string
+	bents          []browseEnt
+	bidx           int
+	bscan          time.Time
+	bstart         float64 // seconds into the file
+	bwin           float64 // seconds taken
+	bfor           string
+	bwait          bool      // 0.9.30: the folder is still being read
+	lastLo, lastHi []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
+	bwant          string    // 0.9.30: select this name once the folder is read
+	bpend          string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
+	bpath          string    // the file bpend is for
+	acc            [3]float64
+	recPath        string
 }
 
 type browseEnt struct {
@@ -1212,30 +1212,56 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	focus := a.trimFocus()
 	v0 := math.Max(0, math.Min(1-z, focus-z/2))
 	cols := int(w - 16)
-	var wave []float64
+	var lo, hi, pos, vals []float64
+	line := false
 	if !s.empty() && taken > 0 {
 		// 0.9.33: from the pad's audio in memory: every zoom step draws at
 		// once (0.9.32 read the card per step: blank frames, jumping height)
-		if pa := cio.Audio(s.Path, s.Start, taken); pa != nil && len(pa.abs) > 0 {
-			wave = pa.peaks(v0, z, cols)
-			a.pui.lastWave = wave
-		} else {
-			wave = a.pui.lastWave // until it is in memory: the last picture
-			if len(wave) != cols {
-				wave = nil
+		if pa := cio.Audio(s.Path, s.Start, taken); pa != nil && len(pa.sig) > 0 {
+			lo, hi, line, pos, vals = pa.span(v0, z, cols)
+			if !line {
+				a.pui.lastLo, a.pui.lastHi = lo, hi
 			}
+		} else if len(a.pui.lastHi) == cols { // until it is in memory: the last picture
+			lo, hi = a.pui.lastLo, a.pui.lastHi
 		}
 	}
 	mid, amp := y0+h/2, (h/2-14)*math.Min(1, 0.6*a.trimHeight())
+	A := amp * a.trimHeight() / math.Max(1, a.trimHeight()*0.6)
+	yv := func(v float64) float64 { return math.Max(y0+6, math.Min(y0+h-6, mid-v*A)) }
 	ex := func(v float64) float64 { return x0 + 8 + (v-v0)/z*(w-16) }
-	for k := range wave {
-		v := v0 + z*float64(k)/float64(cols-1)
-		col := uint32(uDim)
+	colAt := func(v float64) uint32 {
 		if v >= s.In && v <= s.Out {
-			col = cvCol(16 + (v-s.In)/math.Max(1e-6, s.Out-s.In)*288)
+			return cvCol(16 + (v-s.In)/math.Max(1e-6, s.Out-s.In)*288)
 		}
-		hgt := math.Min(h/2-6, wave[k]*amp*a.trimHeight()/math.Max(1, a.trimHeight()*0.6))
-		c.Line(ex(v), mid-hgt, ex(v), mid+hgt*0.9, 1, col, 0.6)
+		return uDim
+	}
+	c.Line(x0+8, mid, x0+w-8, mid, 0.6, uLine, 0.6) // the zero line
+	if line {                                       // 0.9.56: close up, the wave itself: a line through the samples (dots once they are far apart)
+		dots := len(pos) > 1 && ex(pos[1])-ex(pos[0]) >= 4
+		for k := 1; k < len(pos); k++ {
+			xa, xb := ex(pos[k-1]), ex(pos[k])
+			if xb < x0+8 || xa > x0+w-8 {
+				continue
+			}
+			c.Line(math.Max(x0+8, xa), yv(vals[k-1]), math.Min(x0+w-8, xb), yv(vals[k]), 1.3, colAt(pos[k]), 0.9)
+		}
+		if dots {
+			for k := range pos {
+				if x := ex(pos[k]); x >= x0+8 && x <= x0+w-8 {
+					c.Circle(x, yv(vals[k]), 1.8, colAt(pos[k]), 1)
+				}
+			}
+		}
+	} else {
+		for k := range hi {
+			v := v0 + z*float64(k)/float64(cols-1)
+			ya, yb := yv(hi[k]), yv(lo[k])
+			if yb-ya < 1 {
+				yb = ya + 1
+			}
+			c.Line(ex(v), ya, ex(v), yb, 1, colAt(v), 0.6)
+		}
 	}
 	xi, xo := ex(s.In), ex(s.Out)
 	clip := func(x float64) float64 { return math.Max(x0+8, math.Min(x0+w-8, x)) }

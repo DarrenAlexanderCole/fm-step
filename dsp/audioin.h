@@ -60,6 +60,7 @@ static std::atomic<int> g_ineq_dirty{1};
 static SmoothEq3 g_ineq_eq;  // 0.9.54: smoothed (clean while the knobs move)
 static float g_ineq_v[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
 static void InEqUpdate() {  // audio thread, per block
+  g_ineq_eq.guard = true;  // goes straight to the take (int16): round off a boost instead of clipping it
   if (!g_ineq_dirty.exchange(0, std::memory_order_acq_rel)) return;
   for (int k = 0; k < 6; ++k) g_ineq_v[k] = g_ineq[k].load(std::memory_order_relaxed);
   g_ineq_eq.Target(g_ineq_v, g_ineq_v[3], g_ineq_v[4], g_ineq_v[5]);

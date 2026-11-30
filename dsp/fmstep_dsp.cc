@@ -1110,13 +1110,14 @@ struct SmoothEq3 {
   float db[3] = {0, 0, 0}, lhz[3] = {0, 0, 0};  // current (gliding) gain and log2 frequency
   float tdb[3] = {0, 0, 0}, tlhz[3] = {0, 0, 0};
   bool primed = false, running = false, settled = false;
+  bool guard = false;  // 0.9.56: the headroom guard only where the signal goes straight to a file (SAMPLE IN)
   // v: the 0..1 knobs: low, mid, high gains, then low, mid, high frequencies
   void Target(const float* gains, float lowf, float midf, float highf) {
     for (int b = 0; b < 3; ++b) tdb[b] = EqDb(gains[b]);
     tlhz[0] = log2f(40.0f * powf(10.0f, lowf));
     tlhz[1] = log2f(200.0f * powf(25.0f, midf));
     tlhz[2] = log2f(2000.0f * powf(8.0f, highf));
-    if (!primed) { for (int b = 0; b < 3; ++b) lhz[b] = tlhz[b]; primed = true; }
+    if (!primed) { for (int b = 0; b < 3; ++b) { lhz[b] = tlhz[b]; db[b] = tdb[b]; } primed = true; }  // 0.9.56: a new owner starts at the setting
     settled = false;
   }
   bool Boosting() const { for (int b = 0; b < 3; ++b) if (db[b] > 0.5f) return true; return false; }
@@ -1133,7 +1134,8 @@ struct SmoothEq3 {
     for (int b = 0; b < 3; ++b) if (fabsf(db[b]) > 0.01f || fabsf(tdb[b]) > 0.01f) return false;
     return true;
   }
-  void Reset() { for (int b = 0; b < 3; ++b) { l[b].ic1 = l[b].ic2 = r[b].ic1 = r[b].ic2 = 0; db[b] = 0; } running = settled = false; }
+  void Rest() { for (int b = 0; b < 3; ++b) { l[b].ic1 = l[b].ic2 = r[b].ic1 = r[b].ic2 = 0; db[b] = 0; } running = settled = false; }
+  void Reset() { Rest(); primed = false; }  // a new owner (pad FX unit)
   static void Coefs(Band& o, int type, float hz, float gdb) {
     const float A = powf(10.0f, gdb / 40.0f);
     const float t = tanf(3.14159265f * std::min(hz, 0.45f * kSR) / kSR);
@@ -1148,7 +1150,7 @@ struct SmoothEq3 {
   // one block (n frames, in place); false when flat and resting (nothing done)
   bool Process(float* L, float* R, int n) {
     if (Flat()) {
-      if (running) Reset();
+      if (running) Rest();
       return false;
     }
     if (!running) { for (int b = 0; b < 3; ++b) { l[b].ic1 = l[b].ic2 = r[b].ic1 = r[b].ic2 = 0; } running = true; settled = false; }
@@ -1166,7 +1168,7 @@ struct SmoothEq3 {
       r[b].g = l[b].g; r[b].k = l[b].k; r[b].m0 = l[b].m0; r[b].m1 = l[b].m1; r[b].m2 = l[b].m2;
     }
     if (!settled && done) settled = true;
-    if (Boosting()) {
+    if (guard && Boosting()) {
       for (int i = 0; i < n; ++i) {
         L[i] = Guard(l[2].Run(l[1].Run(l[0].Run(L[i]))));
         R[i] = Guard(r[2].Run(r[1].Run(r[0].Run(R[i]))));
@@ -1880,7 +1882,20 @@ static void RenderBlock(float* out) {
     // (clamped at full scale); what you hear is not changed.
     // 0.9.55: SAMPLE IN on MIX: its EQ is heard too (it shaped only the take,
     // so what was recorded was never what was monitored)
-    if (g_in_src.load(std::memory_order_relaxed) == 0 && g_in_act.load(std::memory_order_relaxed)) InEq(&l, &rr);
+    // 0.9.56: crossfaded in and out (~15 ms): it switched with SAMPLE IN and popped
+    {
+      static float s_eqmix = 0;
+      const bool want = g_in_src.load(std::memory_order_relaxed) == 0 && g_in_act.load(std::memory_order_relaxed);
+      s_eqmix += ((want ? 1.0f : 0.0f) - s_eqmix) * 0.0015f;
+      if (want || s_eqmix > 1e-4f) {
+        float el = l, er = rr;
+        InEq(&el, &er);
+        l += (el - l) * s_eqmix;
+        rr += (er - rr) * s_eqmix;
+      } else {
+        s_eqmix = 0;
+      }
+    }
     float mxl = l, mxr = rr;
     if (g_in_src.load(std::memory_order_relaxed) == 0) {
       const float g = g_in_gain.load(std::memory_order_relaxed);

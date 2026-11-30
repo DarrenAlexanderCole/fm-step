@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.56 — 30 Nov (no pop leaving SAMPLE IN, cleaner pad EQ, TRIM draws the real wave)
+- 0.9.55 test: clean (16 min, no xruns, no crashes).
+- SAMPLE IN on MIX popped going in and out (BACK and back): the EQ that 0.9.55 let you hear switched in and out at once. It now crossfades (~15 ms), as the monitor does.
+- **Pad EQ ripping during playback**: the headroom guard 0.9.54 put after an EQ boost sat before the pad's own gain, so a boosted (bass) sound was rounded off where there was plenty of room: that was the tearing. It is gone from the pads and tracks (it stays only on SAMPLE IN, which goes straight to the file). And a pad's EQ now starts at its setting on every hit (it glided in from flat over the first 3 ms).
+- **TRIM draws the real wave**: the memory copy kept only each sample's level, so close up it could draw only blocks. It keeps the signed samples now: each column shows its true low and high, and zoomed in past a sample per column TRIM draws the wave itself, a line through the samples (dots once they are far apart), with a zero line, for cutting at the right spot.
+
 ## 0.9.55 — 30 Nov (DATA on every fader effect, clean track volume, trim without pops, SAMPLE IN hears its EQ)
 - 0.9.54 test: clean (26 min, no xruns, no crashes).
 - **VOLUME on a track ripped** (the master didn't): a track's LEVEL stepped every block. It now glides (~4 ms, sample by sample), for the synths and the sample tracks; a sample track's pan glides too.

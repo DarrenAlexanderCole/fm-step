@@ -306,12 +306,13 @@ func writeAtomic(path string, data []byte, sync bool) error {
 
 // ---------------------------------------------------------------- 0.9.33: a pad's audio in memory
 
-// padAudio: a stretch of a WAV as one level per frame (|L+R|, like wavPeaks),
-// for drawing TRIM at any zoom without reading the card.
+// padAudio: a stretch of a WAV as one signed value per frame ((L+R)/2),
+// for drawing TRIM at any zoom without reading the card. 0.9.56: signed
+// (it was the level only, so close up TRIM could draw blocks, not the wave).
 type padAudio struct {
 	rate float64
-	abs  []uint16
-	peak uint16
+	sig  []int16
+	peak uint16 // the largest |value|
 }
 
 // Audio: the stretch [start, start+length) s of a WAV (at most 30 s), read in
@@ -358,7 +359,7 @@ func readPadAudio(path string, start, length float64) *padAudio {
 		return &padAudio{rate: h.rate}
 	}
 	fb := int64(h.ch * h.bits / 8)
-	p := &padAudio{rate: h.rate, abs: make([]uint16, n)}
+	p := &padAudio{rate: h.rate, sig: make([]int16, n)}
 	buf := make([]byte, 8192*fb)
 	for at := int64(0); at < n; {
 		want := min(int64(8192), n-at)
@@ -368,25 +369,37 @@ func readPadAudio(path string, start, length float64) *padAudio {
 			break
 		}
 		for i := int64(0); i < fr; i++ {
-			m := math.Abs(h.sample(buf, int(i))) // L+R, like wavPeaks (up to 2)
-			v := uint16(math.Min(65535, m*32767))
-			p.abs[at+i] = v
-			p.peak = max(p.peak, v)
+			m := math.Max(-1, math.Min(1, h.sample(buf, int(i))/2)) // (L+R)/2
+			v := int16(math.Round(m * 32767))
+			p.sig[at+i] = v
+			p.peak = max(p.peak, uint16(math.Abs(float64(v))))
 		}
 		at += fr
 	}
 	return p
 }
 
-// peaks: one level per column for the view [v0, v0+z) of the stretch (0..1),
-// scaled by the whole stretch's peak so zooming never changes the height.
-func (p *padAudio) peaks(v0, z float64, cols int) []float64 {
-	n := len(p.abs)
+// span (0.9.56): what to draw for the view [v0, v0+z) of the stretch (0..1)
+// in cols columns, scaled by the whole stretch's peak (zooming never changes
+// the height): each column's lowest and highest value; or, zoomed in past a
+// sample per column, the samples themselves (line true: vals, at positions
+// pos 0..1 of the stretch).
+func (p *padAudio) span(v0, z float64, cols int) (lo, hi []float64, line bool, pos, vals []float64) {
+	n := len(p.sig)
 	if n == 0 || cols <= 0 {
-		return nil
+		return
 	}
-	out := make([]float64, cols)
 	pk := math.Max(1, float64(p.peak))
+	if z*float64(n) < float64(cols)*1.2 {
+		a := max(0, int(v0*float64(n))-1)
+		b := min(n-1, int((v0+z)*float64(n))+1)
+		for i := a; i <= b; i++ {
+			pos = append(pos, (float64(i)+0.5)/float64(n))
+			vals = append(vals, float64(p.sig[i])/pk)
+		}
+		return nil, nil, true, pos, vals
+	}
+	lo, hi = make([]float64, cols), make([]float64, cols)
 	for c := 0; c < cols; c++ {
 		a := int((v0 + z*float64(c)/float64(cols)) * float64(n))
 		b := int((v0 + z*float64(c+1)/float64(cols)) * float64(n))
@@ -394,12 +407,12 @@ func (p *padAudio) peaks(v0, z float64, cols int) []float64 {
 		if b <= a {
 			b = a + 1
 		}
-		m := uint16(0)
+		mn, mx := int16(32767), int16(-32768)
 		step := max(1, (b-a)/512) // at most 512 looks per column: steady time at any zoom
 		for i := a; i < b; i += step {
-			m = max(m, p.abs[i])
+			mn, mx = min(mn, p.sig[i]), max(mx, p.sig[i])
 		}
-		out[c] = float64(m) / pk
+		lo[c], hi[c] = float64(mn)/pk, float64(mx)/pk
 	}
-	return out
+	return lo, hi, false, nil, nil
 }
