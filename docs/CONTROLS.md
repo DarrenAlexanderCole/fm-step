@@ -110,13 +110,13 @@ CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copi
 | Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
 | Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
-| KEY (0.9.50) | the pad's sound across the 16 pads as keys (chords too) · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
+| KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the bank** (its track's pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
 | FILTER (0.9.50) | K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT) |
 | DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |
 | REVERB | K1 SIZE · K2 TONE · K3 AMOUNT |
 | SHIFT + LOOP | **PATTERNS**; from PATTERNS, SHIFT + LOOP opens the **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: PATTERNS |
 
-SAMPLE IN (0.9.50): **the pad being sampled onto records** (again: stop; another pad picks the target) · middle: **INPUT EQ** (K1 LOW · K2 MID · K3 HIGH, SHIFT: frequencies; also while recording) · left: BACK · DATA / right: INPUT · **PUSH: MONITOR on / off** (off each time SAMPLE IN opens; it fades in) · **SHIFT + PUSH: MONITOR stays on** outside SAMPLE IN · K1 GAIN (the marker under the meters) · K2 MONITOR level · **K3 LENGTH**: FREE (up to 5 minutes) or 1 / 2 BEATS, 1 / 2 / 4 / 8 / 16 BARS (in the BPM heard on an input when sure, else the tempo; starts on the first hit, stops exactly on length). It shows the level on a dB scale, the spectrum, and the KEY and BPM it hears.
+SAMPLE IN (0.9.50): **the pad being sampled onto records** (again: stop; another pad picks the target) · middle: **INPUT EQ** (K1 LOW · K2 MID · K3 HIGH, SHIFT: frequencies, ERASE: flat; also while recording) · left: BACK · DATA / right: INPUT · **PUSH: MONITOR on / off** (off each time SAMPLE IN opens; it fades in) · **SHIFT + PUSH: MONITOR stays on** outside SAMPLE IN · K1 GAIN (the marker under the meters) · K2 MONITOR level · **K3 LENGTH**: FREE (up to 5 minutes) or 1 / 2 BEATS, 1 / 2 / 4 / 8 / 16 BARS (in the BPM heard on an input when sure, else the tempo; starts on the first hit, stops exactly on length). It shows the level on a dB scale, the spectrum, and the KEY and BPM it hears.
 
 AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The track's effects are its own settings, saved with the project and lockable on steps.
 

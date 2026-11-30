@@ -421,6 +421,11 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
     return 0;
   }
   if (!strcmp(op, "PCLR")) { int s; if (sscanf(a, "%d", &s) == 1 && s >= 0 && s < kSlots) PadInstall(s, nullptr, 0); return 0; }
+  if (!strcmp(op, "PKEYS")) {  // 0.9.52: PKEYS <track> <slot | -1>: the pad a sample track plays as keys
+    int t = -1, sl = -1;
+    if (sscanf(a, "%d %d", &t, &sl) == 2 && t >= 0 && t < kTracks) g_keyslot[t].store(sl >= 0 && sl < kSlots ? sl + 1 : 0);
+    return 0;
+  }
   if (!strcmp(op, "PTRK")) { int t = -1; sscanf(a, "%d", &t); g_pad_track.store(t >= 0 && t < kTracks ? t : -1); return 0; }
   if (!strcmp(op, "PREC")) {
     int s = -1, trig = 0;

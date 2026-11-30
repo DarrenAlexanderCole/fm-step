@@ -288,8 +288,13 @@ func (a *app) fxKnob(k, delta int) {
 	}
 	a.fxSet(pr.key, v)
 	a.pui.fxKey = pr.key
+	// 0.9.52: MOD's TYPE and RATE did nothing to hear while its AMOUNT sat at
+	// zero: the first turn brings the amount in
+	if (pr.key == "mtype" || pr.key == "mrate") && a.fxGet("mamt") <= 0.004 {
+		a.fxSet("mamt", 0.4)
+	}
 	if pr.key == "mtype" {
-		a.say("MOD: " + modTypes[int(v)])
+		a.say("MOD: " + modTypes[int(v)] + "  ·  AMOUNT " + pct(a.fxGet("mamt")) + " (SHIFT + K3)")
 	}
 	a.dirty = true
 }
@@ -377,6 +382,7 @@ func (a *app) drawPadFx(c *gfx.Canvas) {
 			kc = uRed
 		}
 		uiKnob(c, x, 169, 18.5, v/pr.max, neutral, pr.label, pr.show(v), kc, active, a.shift && pg.alt[k] != nil)
+		dialAt[k] = dialPos{x, 169, 18.5, true}
 		c.RoundRect(x-7, 204, 14, 2.6, 1.3, knobCols[k], 0.8)
 	}
 	if a.pui.track {

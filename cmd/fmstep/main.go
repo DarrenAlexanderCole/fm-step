@@ -232,6 +232,9 @@ var pages = []page{
 	// track's own sends stay on the mixer.
 }
 
+// tapPanelAfter (0.9.52): how long TAP TEMPO is held before its panel shows
+const tapPanelAfter = 400 * time.Millisecond
+
 // tapParams (0.9.40): K1-K3 while TAP TEMPO is held: the project's own settings.
 var tapParams = [3]param{pSwing, pQuant, pUsbLevel}
 
@@ -477,7 +480,8 @@ type app struct {
 	octave      int
 	shift       bool
 	recHeld     bool
-	tapHeld     bool    // TAP TEMPO held: DATA sets an exact BPM
+	tapHeld     bool // TAP TEMPO held: DATA sets an exact BPM
+	tapDownAt   time.Time
 	oscLayerSel [16]int // 0.9.41: the OSCILLATOR layer showing, per track
 	lfoFilter   bool    // 0.9.43: the LFO page's other side (middle button): CUTOFF, RESONANCE, DEPTH
 	tapTurned   bool
@@ -617,6 +621,9 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 		}
 		return
 	}
+	if a.shift && a.smp.view == smpShaper && a.pui.page == pageKey && a.keyPad(idx, vel, on) { // 0.9.52: SHIFT + pad on KEY tunes the pad
+		return
+	}
 	if a.utilPadPress(idx, on) || (a.util.menu && on) {
 		return
 	}
@@ -685,6 +692,9 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 	note := a.padNote(idx)
 	if seq.IsSample(a.proj.Track) { // a sample track: the pads play its bank
 		note = 36 + idx
+		if n, ok := a.keyedNote(idx); ok { // 0.9.52: its bank keeps KEY: the pads are keys
+			note = n
+		}
 	}
 	rec := a.sq.recArm && a.sq.playing
 	if on && vel > 0 {
@@ -1224,6 +1234,10 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 		return
 	case controls.BtnTapTempo:
 		a.tapHeld = down
+		if down { // 0.9.52: the tempo panel waits for a hold (tapping flashed it on every tap)
+			a.tapDownAt = time.Now()
+			a.animate(a.tapDownAt.Add(tapPanelAfter + 20*time.Millisecond))
+		}
 		if !down {
 			if a.tapTurned {
 				a.tapTurned = false
@@ -1368,7 +1382,7 @@ func (a *app) draw() {
 		if a.loopShown() {
 			a.overlayLength(s.C)
 		}
-		if a.tapHeld {
+		if a.tapHeld && (a.tapTurned || time.Since(a.tapDownAt) >= tapPanelAfter) {
 			a.overlayTempo(s.C)
 		}
 		d := time.Since(t0)

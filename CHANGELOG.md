@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.52 — 30 Nov (KEY on the track and recorded, pick-up path, SAMPLE IN dot matrix)
+- KEY now plays through the bank's track: **SEQ RECORD records the keys** and the pattern plays them back (a sample track's notes 52 and up are its key pad, pitched; chords too). Recording keys makes the bank keep them.
+- KEY: **PUSH keeps the keys on the bank**: the track's pads play that sound as keys everywhere (the play view, recording, the pattern) until PUSH again. The kit remembers it.
+- KEY: **SHIFT + pad tunes the pad itself** to that key (its TUNE), for when you want the sample at that note for good.
+- KEY's OCTAVE is -1 .. +3 now (the keys' note range).
+- **Knob pick-up path**: a knob that hasn't caught its value yet shows on its dial a ring where the knob really is, a dotted path to the value and an arrow the way to turn (the parameter pages and CHOP's effect pages; the bars elsewhere as before).
+- CHOP: an empty pad on an effect page: its SAMPLE IN / SAMPLE SELECT buttons turned the page instead. They ask first now.
+- FILTER: turning MOD's TYPE or RATE (SHIFT) with its AMOUNT at zero did nothing to hear; the first turn brings the amount in (40%).
+- SPACE ECHO popped on the way out: it went quiet the moment the fader reached zero, cutting the last repeats. It now rests only once its echoes have died away.
+- TAP TEMPO: the tempo panel flashed on every tap. It shows once TAP TEMPO is held (0.4 s) or DATA / a knob is turned.
+- SAMPLE IN: the spectrum is a **dot matrix** (a column per band, coloured low to high, the peak a brighter dot). Its EQ has a **reset: ERASE on the EQ face** (gains and frequencies flat).
+
 ## 0.9.51 — 30 Nov (one visualizer, with KEY / BPM / level)
 - 0.9.49 test: clean (render max 0.9 ms of 5, no xruns).
 - 16 LEVELS shows one visualizer now, the SPECTRUM; press it again for the pages. FLOW, DOTS, MELT and COLLAGE are put away to be redone (the code stays).

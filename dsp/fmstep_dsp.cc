@@ -514,7 +514,21 @@ static std::atomic<uint16_t> g_psolo[8];  // 0.9.29 PSOLO: soloed pads, a bit pe
 static void PadOn(int slot, float vel);
 static void PadOff(int slot);
 
+// 0.9.52 KEY: a sample track can play one of its pads up and down the keys.
+// Its notes 52 and up are that pad at (note - 64) semitones (PKEYS t slot).
+static std::atomic<int> g_keyslot[kTracks];  // the slot + 1 (0: none)
+static void PadOnKey(int slot, float vel, float semi);  // padsampler.h
+static void PadOffKey(int slot, float semi);
+static const int kKeyNote0 = 52, kKeyRoot = 64;
+static inline int KeyedCode(int slot, int semi) { return -100000 - slot * 256 - (semi + 64); }
+
 static int NoteOn(int t, int note, float vel) {
+  if (t >= kSynthTracks && note >= kKeyNote0) {
+    const int slot = g_keyslot[t].load(std::memory_order_relaxed) - 1;
+    if (slot < 0) return -99999;  // (no pad keyed: a harmless pad off later)
+    PadOnKey(slot, vel, (float)(note - kKeyRoot));
+    return KeyedCode(slot, note - kKeyRoot);
+  }
   if (t >= kSynthTracks) {  // a sample track: note 36 + pad of its bank
     int slot = (t - kSynthTracks) * 16 + std::max(0, std::min(15, note - 36));
     PadOn(slot, vel);
@@ -585,6 +599,11 @@ static int NoteOn(int t, int note, float vel) {
 }
 
 static void NoteOff(int t, int note) {
+  if (t >= kSynthTracks && note >= kKeyNote0) {
+    const int slot = g_keyslot[t].load(std::memory_order_relaxed) - 1;
+    if (slot >= 0) PadOffKey(slot, (float)(note - kKeyRoot));
+    return;
+  }
   if (t >= kSynthTracks) { PadOff((t - kSynthTracks) * 16 + std::max(0, std::min(15, note - 36))); return; }
   if (t == g_pad_track.load(std::memory_order_relaxed)) { PadOff(note); return; }
   if (t == g_chop_track.load(std::memory_order_relaxed)) { SliceOff(note - 36); return; }
@@ -594,6 +613,7 @@ static void NoteOff(int t, int note) {
 }
 
 static void VoiceOff(int idx, unsigned stamp) {
+  if (idx <= -100000) { const int c = -100000 - idx; PadOffKey(c / 256, (float)(c % 256 - 64)); return; }  // 0.9.52 a keyed pad
   if (idx <= -1000) { PadOff(-1000 - idx); return; }  // a sequenced pad ends
   if (idx <= -100) { SliceOff(-100 - idx); return; }  // a sequenced slice ends
   if (idx < 0 || idx >= kMaxVoices) return;
@@ -1097,8 +1117,11 @@ struct SpaceEcho {
   }
   bool idle = true;
   float fade = 0;  // 0.9.49: comes back in over ~10 ms
+  float tail = 0;  // 0.9.52: how loud the echoes still are
   void Process(float in, float amount, float beat_s, float* l, float* r) {
-    if (amount < 0.002f && fb_state < 1e-5f) {
+    // 0.9.52: rest only once the echoes have died away (it popped on the
+    // way out: the last repeats were cut off mid-swing)
+    if (amount < 0.002f && fb_state < 1e-5f && tail < 1e-4f) {
       buf[w] = 0; w = (w + 1) % kLen; *l = *r = 0;
       if (!idle) { idle = true; fade = 0; }
       return;
@@ -1124,6 +1147,7 @@ struct SpaceEcho {
     float spring = Diffuse(h1 + h2 + h3) * 0.35f;
     *l = (0.8f * h1 + 0.5f * h2 + 0.2f * h3 + spring) * fade;
     *r = (0.2f * h1 + 0.5f * h2 + 0.8f * h3 + spring) * fade;
+    tail = std::max(std::max(fabsf(*l), fabsf(*r)), tail * 0.9995f);
   }
 };
 

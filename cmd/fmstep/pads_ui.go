@@ -164,6 +164,10 @@ func (a *app) smpButton(note byte, down bool) bool {
 		return false // transport and recording keep working
 	case controls.BtnErase:
 		a.sq.eraseHeld = down
+		if down && a.smp.view == smpRecIn && a.in.eqView { // 0.9.52: the input EQ back to flat
+			a.inEqFlat()
+			return true
+		}
 		if down && a.shift && a.smp.view != smpRecIn && a.smp.view != smpTape { // 0.9.48: copy a pad
 			a.padCopyStart()
 		} else if down && a.pcopy.on {
@@ -254,23 +258,23 @@ func (a *app) smpScreen(b int) {
 			a.fxToggle()
 			return
 		}
+		if a.smp.ask >= 0 && !a.pui.track { // 0.9.52: an empty pad asks first (on an effect page the buttons turned the page instead)
+			switch b {
+			case 0:
+				a.smp.ask = -1
+				a.smpEnter(smpRecIn)
+				a.say("SAMPLE IN  ·  HIT " + slotName(i) + " TO RECORD WHAT YOU HEAR")
+			case 2:
+				a.smp.ask = -1
+				a.samplerOpen(smpTape)
+			}
+			return
+		}
 		if a.pui.track || isFxPage(a.pui.page) { // the effect pages: left / right turn the page
 			if b == 0 {
 				a.fxStep(-1)
 			} else {
 				a.fxStep(1)
-			}
-			return
-		}
-		if a.smp.ask >= 0 {
-			switch b {
-			case 0:
-				a.smp.ask = -1
-				a.smpEnter(smpRecIn)
-				a.say("SAMPLE IN  ·  MIDDLE: RECORD WHAT YOU HEAR ONTO " + slotName(i))
-			case 2:
-				a.smp.ask = -1
-				a.samplerOpen(smpTape)
 			}
 			return
 		}
@@ -322,6 +326,12 @@ func (a *app) smpScreen(b int) {
 }
 
 func (a *app) smpPush() {
+	if a.smp.view == smpShaper && a.pui.page == pageKey && !a.pui.track && a.smp.ask < 0 { // 0.9.52 KEY: keep as keys
+		if !a.pslot(a.padSel()).empty() {
+			a.keyKeep()
+		}
+		return
+	}
 	switch a.smp.view {
 	case smpTape:
 		a.browseLoad(a.shift)

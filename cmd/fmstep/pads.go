@@ -67,6 +67,8 @@ func (s *padSlot) secs() float64 {
 
 type padsState struct {
 	s         [padSlots]padSlot
+	keys      [8]int // 0.9.52 KEY: per bank, the pad its track plays as keys (slot + 1; 0: the pads as pads)
+	keySent   [8]int // what the engine has (slot + 1, -1 unknown)
 	bank      int
 	track     int
 	inited    bool
@@ -148,15 +150,40 @@ func (a *app) padsInit() {
 	for i := range a.pads.s {
 		a.padLoad(i)
 	}
+	a.pads.keySent = [8]int{-1, -1, -1, -1, -1, -1, -1, -1}
+	for b := 0; b < 8; b++ {
+		a.keySend(b, a.pads.keys[b]-1)
+	}
+}
+
+// keySend (0.9.52): tell the engine which pad bank b's track plays as keys
+func (a *app) keySend(b, slot int) {
+	if a.dsp == nil || b < 0 || b > 7 || a.pads.keySent[b] == slot+1 {
+		return
+	}
+	a.pads.keySent[b] = slot + 1
+	a.dsp.send("PKEYS %d %d", 8+b, slot)
 }
 
 func (a *app) kitApply(b []byte) bool {
 	var k struct {
 		Pads map[string]padSlot `json:"pads"`
+		Keys map[string]string  `json:"keys"`
 	}
 	if json.Unmarshal(b, &k) != nil {
 		return false
 	}
+	a.pads.keys = [8]int{}
+	for bank := 0; bank < 8; bank++ {
+		if name, ok := k.Keys[bankName(bank)]; ok {
+			for i := 0; i < padSlots; i++ {
+				if slotName(i) == name {
+					a.pads.keys[bank] = i + 1
+				}
+			}
+		}
+	}
+	a.pads.keySent = [8]int{-1, -1, -1, -1, -1, -1, -1, -1}
 	for i := range a.pads.s {
 		a.pads.s[i] = newSlot()
 	}
@@ -186,7 +213,13 @@ func (a *app) kitJSON() []byte {
 	k := struct {
 		Version string             `json:"version"`
 		Pads    map[string]padSlot `json:"pads"`
-	}{appVersion, map[string]padSlot{}}
+		Keys    map[string]string  `json:"keys,omitempty"` // 0.9.52: bank -> the pad played as keys
+	}{appVersion, map[string]padSlot{}, map[string]string{}}
+	for b, ks := range a.pads.keys {
+		if ks > 0 {
+			k.Keys[bankName(b)] = slotName(ks - 1)
+		}
+	}
 	for i, s := range a.pads.s {
 		if !s.empty() {
 			k.Pads[slotName(i)] = s

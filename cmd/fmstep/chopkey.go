@@ -50,7 +50,35 @@ func (a *app) keyNoteName(semi float64) string {
 	return noteName(max(0, min(127, n)))
 }
 
+// keyNote (0.9.52): the sample track's note for a key: 64 + semitones
+// (the engine plays its notes 52 and up as the bank's key pad, pitched)
+func keyNote(semi float64) int { return max(52, min(127, 64+int(math.Round(semi)))) }
+
+// keyPlay (0.9.52): a key down / up on bank b's track, through the sequencer
+// path, so SEQ RECORD records it and the pattern plays it back
+func (a *app) keyPlay(b, idx int, vel float64, on bool) {
+	t := 8 + b
+	note := keyNote(a.keySemis(idx))
+	rec := a.sq.recArm && a.sq.playing
+	cur := a.proj.Track
+	switch {
+	case on && rec:
+		a.dsp.lines([]string{fmt.Sprintf("U %d", t), fmt.Sprintf("R %d %.3f", note, vel), fmt.Sprintf("U %d", cur)})
+	case on:
+		a.dsp.send("N %d %.3f %d", note, vel, t)
+	case rec:
+		a.dsp.lines([]string{fmt.Sprintf("U %d", t), fmt.Sprintf("r %d", note), fmt.Sprintf("U %d", cur)})
+	default:
+		a.dsp.lines([]string{fmt.Sprintf("U %d", t), fmt.Sprintf("O %d", note), fmt.Sprintf("U %d", cur)})
+	}
+	if on {
+		a.addHit(t, note, vel, max(0, a.sq.posStep), 16)
+	}
+}
+
 // keyPad: a pad on the KEY page. true: taken.
+// 0.9.52: it plays through the bank's track (SEQ RECORD records it; the bank
+// then keeps its keys); SHIFT + pad tunes the pad to that key for good.
 func (a *app) keyPad(idx int, vel byte, on bool) bool {
 	if a.smp.view != smpShaper || a.pui.page != pageKey || a.pui.track || a.smp.ask >= 0 {
 		return false
@@ -59,24 +87,73 @@ func (a *app) keyPad(idx int, vel byte, on bool) bool {
 	if a.pslot(i).empty() {
 		return false
 	}
+	b := a.pads.bank
 	semi := a.keySemis(idx)
+	if on && a.shift { // apply: the pad itself is tuned to this key
+		a.util.shiftUsed = true
+		s := a.pslot(i)
+		s.Pitch = math.Max(-24, math.Min(24, s.Pitch+math.Round(semi)))
+		a.padSend(i)
+		a.padsChanged()
+		a.say(fmt.Sprintf("%s TUNED %+d ST  ·  NOW %+d (TUNE)", slotName(i), int(math.Round(semi)), int(s.Pitch)))
+		return true
+	}
 	if !on {
-		a.dsp.send("PNKO %d %.2f", i, semi)
+		if a.pui.keyDown[idx] {
+			a.keyPlay(b, idx, 0, false)
+		}
 		a.pui.keyDown[idx] = false
 		a.paintPads()
 		return true
 	}
+	if a.pads.keys[b] != 0 && a.pads.keys[b] != i+1 { // the kept keys follow the pad on this page
+		a.pads.keys[b] = i + 1
+		a.padsChanged()
+	}
+	if a.sq.recArm && a.sq.playing && a.pads.keys[b] == 0 { // recorded keys need the bank to keep them
+		a.pads.keys[b] = i + 1
+		a.padsChanged()
+		a.say("RECORDING KEYS  ·  BANK " + bankName(b) + " NOW PLAYS " + a.pslot(i).Name + " AS KEYS (PUSH: BACK TO PADS)")
+	}
+	a.keySend(b, i)
 	v := float64(vel) / 127
-	a.dsp.send("PNK %d %.3f %.2f", i, v, semi)
+	a.keyPlay(b, idx, v, true)
 	a.pui.keyDown[idx] = true
 	a.pui.keyHits = append(a.pui.keyHits, keyHit{semi, idx, time.Now(), v})
 	if len(a.pui.keyHits) > 24 {
 		a.pui.keyHits = a.pui.keyHits[len(a.pui.keyHits)-24:]
 	}
-	a.addHit(8+a.pads.bank, 36+idx, v, max(0, a.sq.posStep), 16)
 	a.paintPads()
 	a.dirty = true
 	return true
+}
+
+// keyKeep (0.9.52): PUSH on KEY: the bank's track plays this pad as keys
+// everywhere (the play view, SEQ RECORD, the pattern) / back to the pads
+func (a *app) keyKeep() {
+	b, i := a.pads.bank, a.padSel()
+	if a.pads.keys[b] == i+1 {
+		a.pads.keys[b] = 0
+		a.keySend(b, -1)
+		a.say("BANK " + bankName(b) + ": THE PADS ARE PADS AGAIN")
+	} else {
+		a.pads.keys[b] = i + 1
+		a.keySend(b, i)
+		a.say("BANK " + bankName(b) + " PLAYS " + a.pslot(i).Name + " AS KEYS  ·  ON ITS TRACK TOO  ·  PUSH: BACK TO PADS")
+	}
+	a.padsChanged()
+	a.paintPads()
+	a.dirty = true
+}
+
+// keyedNote (0.9.52): the play view on a sample track whose bank keeps keys
+func (a *app) keyedNote(idx int) (int, bool) {
+	t := a.proj.Track
+	if t < 8 || t > 15 || a.pads.keys[t-8] == 0 {
+		return 0, false
+	}
+	a.keySend(t-8, a.pads.keys[t-8]-1)
+	return keyNote(a.keySemis(idx)), true
 }
 
 func (a *app) keyKnob(k, delta int) {
@@ -88,7 +165,7 @@ func (a *app) keyKnob(k, delta int) {
 	a.pui.acc[k] -= float64(st * 6)
 	switch k {
 	case 0:
-		a.char["pkey_oct"] = math.Max(-3, math.Min(3, math.Round(a.char["pkey_oct"])+float64(st)))
+		a.char["pkey_oct"] = math.Max(-1, math.Min(3, math.Round(a.char["pkey_oct"])+float64(st)))
 		a.say(fmt.Sprintf("KEY  ·  OCTAVE %+d", int(a.char["pkey_oct"])))
 	case 1:
 		a.char["pkey_scale"] = math.Max(0, math.Min(1, a.char["pkey_scale"]+float64(st)))
@@ -258,8 +335,12 @@ func (a *app) drawKeyPage(c *gfx.Canvas) {
 	}
 	mockKnobs(c, [3]string{"OCTAVE", "SCALE", "ROOT"},
 		[3]string{fmt.Sprintf("%+d", int(a.char["pkey_oct"])), map[bool]string{true: "KEY", false: "CHROMATIC"}[a.char["pkey_scale"] > 0.5], noteNames12[int(a.char["pkey_root"])]},
-		[3]float64{(a.char["pkey_oct"] + 3) / 6, a.char["pkey_scale"], (a.char["pkey_root"] + 1) / 12}, a.smpHot())
-	a.uiBottom(c, "PADS: "+s.Name+" AS KEYS  ·  LEFT: TUNE  ·  RIGHT: EQ")
+		[3]float64{(a.char["pkey_oct"] + 1) / 4, a.char["pkey_scale"], (a.char["pkey_root"] + 1) / 12}, a.smpHot())
+	if a.pads.keys[a.pads.bank] == i+1 {
+		c.RoundRect(18, 100, 96, 13, 6.5, col, 0.9)
+		c.Text(66, 106.5, "KEPT ON BANK "+bankName(a.pads.bank), gfx.Small, uBG, gfx.Center|gfx.Mid)
+	}
+	a.uiBottom(c, "PUSH: KEEP AS KEYS  ·  SHIFT + PAD: TUNE THE PAD TO IT  ·  SEQ REC: RECORD")
 }
 
 func (a *app) lastKeyHit() time.Time {

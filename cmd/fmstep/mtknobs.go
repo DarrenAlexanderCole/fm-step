@@ -593,6 +593,14 @@ func (a *app) knobPick(k, delta int, key string, n float64) (float64, bool) {
 	return pos, true
 }
 
+// dialPos (0.9.52): where this frame drew knob k's dial, for the pick-up path
+type dialPos struct {
+	x, y, r float64
+	ok      bool
+}
+
+var dialAt [3]dialPos
+
 type knobPickState struct {
 	key    string
 	picked bool
@@ -608,7 +616,28 @@ func (a *app) drawPickup(c *gfx.Canvas) {
 		if p.picked || p.key == "" || time.Since(p.at) > 2500*time.Millisecond {
 			continue
 		}
-		if mockKnobsDrawn {
+		if d := dialAt[k]; d.ok { // 0.9.52: on the dial: where the knob really is, and the way to the value
+			pa := (135 + 270*math.Max(0, math.Min(1, p.pos))) * math.Pi / 180
+			va := (135 + 270*math.Max(0, math.Min(1, p.n))) * math.Pi / 180
+			rr := d.r + 7
+			lo, hi := math.Min(pa, va), math.Max(pa, va)
+			for t := lo; t <= hi; t += 0.11 { // the path: dots from the knob to the value
+				c.Circle(d.x+rr*math.Cos(t), d.y+rr*math.Sin(t), 1.0, uText, 0.75)
+			}
+			px, py := d.x+rr*math.Cos(pa), d.y+rr*math.Sin(pa)
+			c.Circle(px, py, 3.6, uBG, 1)
+			c.Ring(px, py, 3.6, 1.3, uText, 1)
+			// an arrow at the knob, pointing the way to turn
+			dir := 1.0
+			if va < pa {
+				dir = -1
+			}
+			ta := pa + dir*0.22
+			tx, ty := d.x+rr*math.Cos(ta), d.y+rr*math.Sin(ta)
+			nx, ny := -math.Sin(ta)*dir, math.Cos(ta)*dir // along the arc
+			ox, oy := math.Cos(ta), math.Sin(ta)          // outward
+			c.Poly([]float64{tx + nx*4, tx - nx*1.5 + ox*3, tx - nx*1.5 - ox*3}, []float64{ty + ny*4, ty - ny*1.5 + oy*3, ty - ny*1.5 - oy*3}, uText, 0.95)
+		} else if mockKnobsDrawn {
 			bx, bw, y := 10+float64(k)*101, 96.0, 196.0
 			kx := bx + bw*p.pos
 			c.Line(bx+bw*p.n, y+8, kx, y+8, 1, uText, 0.3)

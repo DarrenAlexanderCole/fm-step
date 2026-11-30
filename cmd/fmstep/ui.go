@@ -926,6 +926,7 @@ func (a *app) drawParamPage(c *gfx.Canvas) {
 			c.Glow(x, 169, 32, uLime, 0.35)
 		}
 		uiKnob(c, x, 169, 18.5, n, neutral, pr.label, shown, kc, active, alt)
+		dialAt[k] = dialPos{x, 169, 18.5, true}
 		tagA := 0.8
 		if a.ui.touchKey == pr.key && time.Since(a.ui.touchAt) < touchHold+touchFade {
 			tagA = 1
@@ -1092,6 +1093,7 @@ func lockShortShow(l seq.Lock) string {
 // returns false for views still drawn the old way.
 func (a *app) drawV2() bool {
 	mockKnobsDrawn = false
+	dialAt = [3]dialPos{}
 	var ok bool
 	if a.sq.muteMode != muteOff && a.mode != modeConfirmExit {
 		a.scr.C.Clear(uBG)

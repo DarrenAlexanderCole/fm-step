@@ -445,7 +445,7 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 				[3]float64{a.char["in_eq_low"], a.char["in_eq_mid"], a.char["in_eq_high"]}, active)
 		}
 		a.animate(time.Now().Add(80 * time.Millisecond))
-		a.uiBottom(c, "PAD "+slotName(i)+": RECORD · STOP  ·  MIDDLE: BACK  ·  SHIFT: FREQUENCIES")
+		a.uiBottom(c, "PAD "+slotName(i)+": RECORD  ·  ERASE: FLAT  ·  SHIFT: FREQUENCIES  ·  MIDDLE: BACK")
 		return
 	}
 
@@ -523,12 +523,28 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		}
 	}
 	c.Line(sx0, sy1, sx1, sy1, 0.6, 0xFFFFFF, 0.14)
-	xs, ys := a.inCurve(a.in.bandS[:], sx0, sy0, sx1, sy1)
-	c.FillBetween(xs, ys, sy1, 0xFFFFFF, 0.10)
-	c.FillBetween(xs, ys, sy1, uRed, 0.08)
-	c.Polyline(xs, ys, 1.2, uText, 0.95)
-	pxs, pys := a.inCurve(a.in.bandPk[:], sx0, sy0, sx1, sy1)
-	c.Polyline(pxs, pys, 0.7, uText, 0.3)
+	// 0.9.52: a dot matrix: a column of dots per band (the bars' clarity,
+	// finer), coloured low to high, the falling peak a brighter dot
+	nb = max(2, a.in.nb)
+	cw := (sx1 - sx0) / float64(nb)
+	pitch := 3.0
+	rows := int((sy1 - sy0) / pitch)
+	for b := 0; b < nb; b++ {
+		x := sx0 + (float64(b)+0.5)*cw
+		col := gfx.Mix(knobCols[0], knobCols[2], float64(b)/float64(nb-1))
+		lit := int(math.Round(a.in.bandS[b] * float64(rows)))
+		for r := 0; r < rows; r++ {
+			y := sy1 - 1.5 - float64(r)*pitch
+			if r < lit {
+				c.Circle(x, y, 1.05, col, 0.55+0.45*float64(r)/float64(rows))
+			} else {
+				c.Circle(x, y, 0.55, 0xFFFFFF, 0.07)
+			}
+		}
+		if pk := int(math.Round(a.in.bandPk[b] * float64(rows))); pk > 0 && pk <= rows {
+			c.Circle(x, sy1-1.5-float64(pk-1)*pitch, 1.15, uText, 0.85)
+		}
+	}
 	for _, l := range []struct {
 		f float64
 		t string
@@ -713,6 +729,17 @@ func (a *app) inEqVal(key string) float64 {
 		return v
 	}
 	return 0.5
+}
+
+// inEqFlat (0.9.52): ERASE on the EQ face: flat again (the frequencies too)
+func (a *app) inEqFlat() {
+	for k, v := range map[string]float64{"in_eq_low": 0.5, "in_eq_mid": 0.5, "in_eq_high": 0.5, "in_eq_low_freq": 0.574, "in_eq_mid_freq": 0.5, "in_eq_high_freq": 0.5283} {
+		a.char[k] = v
+	}
+	a.inEqSend()
+	a.saveCharacter()
+	a.say("INPUT EQ FLAT")
+	a.dirty = true
 }
 
 func (a *app) inEqOn() bool {

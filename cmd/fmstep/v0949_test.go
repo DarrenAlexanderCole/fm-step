@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"fmstep/internal/controls"
 	"fmstep/internal/seq"
@@ -200,7 +201,8 @@ func TestSampleInPadEQKeep(t *testing.T) {
 	}
 }
 
-// 0.9.49 KEY: the picked pad's sound across the pads.
+// 0.9.49 KEY: the picked pad's sound across the pads. 0.9.52: through the
+// bank's track (notes 64 + semitones), kept with PUSH, recorded, SHIFT tunes.
 func TestChopKey(t *testing.T) {
 	a, w := chopApp(t)
 	a.pui.page = pageTune
@@ -211,14 +213,37 @@ func TestChopKey(t *testing.T) {
 	w.Reset()
 	a.onPad(4, 100, true)
 	a.onPad(7, 90, true)
-	if !sentHas(w, "PNK 0 0.787 4.00") || !sentHas(w, "PNK 0 0.709 7.00") || a.smp.sel != 0 {
+	if !sentHas(w, "PKEYS 8 0") || !sentHas(w, "N 68 0.787 8") || !sentHas(w, "N 71 0.709 8") || a.smp.sel != 0 {
 		t.Fatalf("keys: %q", w.String())
 	}
 	a.char["pkey_root"] = 2
 	shotPNG(t, a, "v0949-key")
 	a.onPad(4, 0, false)
-	if !sentHas(w, "PNKO 0 4.00") {
+	if !sentHas(w, "O 68") {
 		t.Fatal("key off")
+	}
+	// PUSH: the bank keeps the keys; the play view's pads are keys
+	a.smpPush()
+	if a.pads.keys[0] != 1 {
+		t.Fatal("keep")
+	}
+	if !strings.Contains(string(a.kitJSON()), `"keys"`) {
+		t.Fatal("kit keeps it")
+	}
+	// SHIFT + pad: tune the pad
+	a.shift = true
+	a.onPad(7, 100, true)
+	a.shift = false
+	if a.pslot(0).Pitch != 7 {
+		t.Fatalf("tune %v", a.pslot(0).Pitch)
+	}
+	a.smpLeave()
+	a.proj.Track = 8
+	a.setMode(modePlay)
+	w.Reset()
+	a.onPad(2, 100, true)
+	if !sentHas(w, "N 66 ") {
+		t.Fatalf("play view keys: %q", w.String())
 	}
 	a.proj.G["key_root"], a.proj.G["key_scale"] = 9, 2
 	a.char["pkey_scale"] = 1
@@ -263,4 +288,27 @@ func TestOneVisualizer(t *testing.T) {
 	if !sentHas(w, "ANAMIX 0") {
 		t.Fatal("anamix off")
 	}
+}
+
+// 0.9.52: a knob that hasn't picked its value up shows on its dial where it
+// is and the way to turn.
+func TestPickupOnDial(t *testing.T) {
+	a, _ := chopApp(t)
+	a.smpLeave()
+	a.proj.Track = 2
+	a.preset = &a.proj.Tracks[2].Sound
+	a.setMode(modePlay)
+	a.ui.scope = 0
+	a.kp[1] = knobPickState{key: "x", picked: false, pos: 0.15, n: 0.7, at: time.Now()}
+	a.draw()
+	if !dialAt[1].ok {
+		t.Fatal("dial not registered")
+	}
+	shotPNG(t, a, "v0952-pickup")
+	// TAP TEMPO: the panel waits for a hold
+	a.onButton(controls.BtnTapTempo, true)
+	if a.tapHeld && time.Since(a.tapDownAt) >= tapPanelAfter {
+		t.Fatal("panel too soon")
+	}
+	a.onButton(controls.BtnTapTempo, false)
 }
