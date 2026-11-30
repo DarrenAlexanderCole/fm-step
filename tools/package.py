@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--compat", help="file with lines: version exe_sha unit_sha (tests only)")
     ap.add_argument("--no-ask", action="store_true", help="do not ask before running (not recommended)")
     ap.add_argument("--enable", action="store_true", help="create FMSTEP/ENABLE (tests only)")
+    ap.add_argument("--sampleboot", action="store_true", help="add the boot-menu name and picture (test cards only, never releases)")
     a = ap.parse_args()
 
     compat = COMPAT_DEFAULT
@@ -92,11 +93,12 @@ def main():
     open(os.path.join(ar, "autorun.json"), "wb").write(js)
     open(os.path.join(ar, "autorun.sh"), "wb").write(shb)
     open(os.path.join(ar, "autorun.check"), "wb").write(hashlib.sha256(js + shb + SALT).hexdigest().encode("ascii"))
-    # 0.9.43: FM-STEP's name and picture in SampleBoot's boot menu (the firmware ignores them)
-    open(os.path.join(ar, "sampleboot.txt"), "w").write("FM-STEP %s\n" % a.version)
-    pic = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sampleboot.png")
-    if os.path.exists(pic):
-        shutil.copyfile(pic, os.path.join(ar, "sampleboot.png"))
+    # Boot-menu name and picture: test cards only (--sampleboot), never in a release.
+    if a.sampleboot:
+        open(os.path.join(ar, "sampleboot.txt"), "w").write("FM-STEP %s\n" % a.version)
+        pic = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sampleboot.png")
+        if os.path.exists(pic):
+            shutil.copyfile(pic, os.path.join(ar, "sampleboot.png"))
     if a.enable:
         open(os.path.join(fm, "ENABLE"), "w").close()
 

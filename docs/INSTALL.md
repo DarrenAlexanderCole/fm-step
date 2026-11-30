@@ -2,17 +2,17 @@
 
 FM-STEP runs **from the SD card**, next to the stock MPC Sample software. It never flashes or changes the MPC: it is copied into RAM at start-up and is gone after power-off. Default boot is always the stock software.
 
-> FM-STEP is an early concept release: it works, but expect rough edges. Use a spare card or back yours up.
+> FM-STEP is an early concept with no public download yet: it works, but expect rough edges. Use a spare card or back yours up.
 
 ## You need
 
 - An Akai MPC Sample on stock firmware **1.3.0.12** (see [COMPATIBILITY.md](COMPATIBILITY.md)). On any other firmware the launcher refuses and the stock software starts normally.
 - An SD card (FAT32/exFAT) — ideally a spare one, or back yours up first.
-- `fmstep-0.9.58-sd.zip` from the Releases page (or your own build, see [BUILD.md](BUILD.md)).
+- The SD-card zip from the Releases page once the first experimental release is out, or your own build (see [BUILD.md](BUILD.md)).
 
 ## Steps
 
-1. Check the download: `shasum -a 256 fmstep-0.9.58-sd.zip` must match the `.sha256` file.
+1. Check the download: `shasum -a 256 fmstep-<version>-sd.zip` must match the `.sha256` file.
 2. Unzip. Copy the two folders **`autorun`** and **`FMSTEP`** to the **root** of the SD card (merge with any existing `FMSTEP` folder to keep your projects).
 3. **Enable it:** create an empty file named `ENABLE` (no extension) inside `FMSTEP`.
    - macOS: `touch /Volumes/<CARD>/FMSTEP/ENABLE`

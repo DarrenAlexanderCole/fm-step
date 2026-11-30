@@ -57,7 +57,7 @@ club: arm64
 	python3 tools/package.py --version $(APP_VERSION) \
 	  --supervisor build/arm64/fmstep-supervisor --app build/arm64/fmstep \
 	  --dsp build/arm64/fmstep-dsp \
-	  --out dist/club-sd --zip dist/fmstep-$(APP_VERSION)-sd.zip --enable
+	  --out dist/club-sd --zip dist/fmstep-$(APP_VERSION)-sd.zip --enable --sampleboot
 
 # The sound engine (C++). Needs native arm64 Linux with gcc and git: a
 # Raspberry Pi, an arm64 VM, or Docker on an Apple Silicon Mac

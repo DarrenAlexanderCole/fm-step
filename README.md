@@ -5,7 +5,7 @@
 ![SONG: the arranger, with each track's lanes under the sections and the playhead running through](docs/press/now/song.png)
 ![The knob flag riding with CUTOFF on the SUB + FILTER page](docs/press/media/flag.gif)
 
-> **Early concept release (v0.9.58).** FM-STEP works and is played every day, but it is young: expect rough edges, and back up your card. It has been tested on one MPC Sample with stock firmware **1.3.0.12** only; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+> **Early concept (v0.9.58), no public download yet.** FM-STEP works and is played every day, but it is young. The first experimental release is being prepared; until then you can build it from source (below). Expect rough edges, and back up your card. It has been tested on one MPC Sample with stock firmware **1.3.0.12** only; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
 
 **Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -24,7 +24,7 @@
 
 ## Install (players)
 
-1. Download `fmstep-0.9.58-sd.zip` from the [Releases](../../releases) page and check it against the `.sha256` file.
+1. Download the SD-card zip from the [Releases](../../releases) page once the first experimental release is out (or build it yourself, below) and check it against its `.sha256` file.
 2. **Back up your SD card.** Unzip and copy the `autorun` and `FMSTEP` folders to the root of the card.
 3. FM-STEP is **off** until you create an empty file named `ENABLE` inside the `FMSTEP` folder.
 4. Insert the card and power on. The MPC asks whether to run the card's autorun: yes starts FM-STEP; no (or doing nothing) keeps the normal MPC. If the MPC is plugged into a computer by USB-C when it powers on, it doesn't ask, so unplug it first.

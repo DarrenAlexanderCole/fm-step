@@ -3,7 +3,7 @@
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
 ## Docs — 30 Nov (early concept release)
-- 0.9.58 is the first **early concept release**. README, INSTALL, COMPATIBILITY, CONTROLS, the card's README and the press page (with its PDF) are brought up to date: synth and sample tracks, sampling, GRID, SONG, the fader's second settings, current screenshots, and test results through 0.9.58.
+- 0.9.58 is the **early concept** (no public download yet; the first experimental release comes later). Release zips no longer carry the boot-menu name and picture (test cards only). README, INSTALL, COMPATIBILITY, CONTROLS, the card's README and the press page (with its PDF) are brought up to date: synth and sample tracks, sampling, GRID, SONG, the fader's second settings, current screenshots, and test results through 0.9.58.
 - The interface GIFs are redrawn from the current code (FLOW, put away in 0.9.51, is gone from them).
 
 ## 0.9.58 — 30 Nov (visualizer shapes)
