@@ -13,7 +13,7 @@
 
 - **Sound:** 23 sound models from Mutable Instruments' Plaits (analog, FM, DX7 banks, chords, modal, drums), a sub oscillator, drive ladder filter, tempo-synced wobble, 3-band EQ per track with movable frequencies and a DJ-style kill, dub tape delay, space echo, reverb, warmth and tape (drift, chorus, glue, saturation, hiss, crackle).
 - **Sequencer:** 8 tracks, 16 patterns × up to 64 steps, chains, pitch / velocity / length / ±45 % timing per step, up to 4 parameter locks per step, live recording of notes and knob moves, swing, mutes, live loop length, erase-all with undo.
-- **Performance:** 8 fader effects (low pass, high pass, slicer, stutter, space echo, reverb wash, pan, volume) switched from the pads on any screen; two-step STOP (let the echoes ring, then silence).
+- **Performance:** 8 fader effects (low pass, high pass, slicer, stutter, delay, reverb, pan, volume) switched from the pads on any screen; two-step STOP (let the echoes ring, then silence).
 - **Interface ("infectious controls"):** every parameter page draws its sound — EQ bands over the track's live spectrum, filter response, envelopes, echoes, tape curve — with a flag in the knob's colour that rides along as you turn. Two visualizers on 16 LEVELS (SPECTRUM and FLOW), a loop line on every screen, a mixer and an all-tracks notes view.
 - **Safety:** firmware and file-hash checks before launch, a supervisor with watchdog and crash restart, a circuit breaker that falls back to stock, projects autosaved to the card. See [`docs/RECOVERY.md`](docs/RECOVERY.md).
 

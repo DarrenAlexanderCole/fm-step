@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.54 — 30 Nov (clean EQ, fader DELAY / REVERB, VOLUME per track, faster visualizer)
+- 0.9.53 test: clean (38 min, render max 4.2 ms once, else under 2 of 5; no xruns, no crashes).
+- **EQ ripping** on sampled audio fixed (pads, sample tracks and SAMPLE IN's EQ). The EQ was textbook biquads whose settings jumped every time a knob moved, and it switched itself in and out (clearing its state) as a band passed the centre: on full-range audio that tore. It is now three state-variable bands (low shelf, mid bell, high shelf) whose gain and frequency **glide** to the knob in ~3 ms and which keep running until they have glided back to flat. Measured on bass-heavy material with knob-step sweeps: ~9 dB less tearing, half the worst jump. A boost no longer hits the hard edge at full scale (the master LIMITER is off by default): after a boost a **headroom guard** leaves everything up to -3 dB untouched and rounds off what goes past.
+- Fader: **SPACE ECHO is now DELAY**: a clean ping-pong at a dotted 1/8 of the tempo; the fader sets how much goes in and how long it repeats (never running away). The tape SPACE ECHO stays on the RACK as a send.
+- Fader: **REVERB WASH is now REVERB**: the whole mix into the reverb as set (no longer stretched into an endless wash).
+- Fader **VOLUME**: **DATA picks MASTER or a track** (T1-T16), **PUSH goes back to MASTER** (in the EFFECTS view, or while KNOB FX is held). On a track the fader is that track's level once it has come to it (no jump), and the tile shows whose volume and how much.
+- The visualizer runs about **2.5x smoother** (25 frames a second, was 10; the engine sends 50 spectrum frames a second, was 25), also for sound that isn't the sequencer (SAMPLE IN's monitor, USB).
+
 ## 0.9.53 — 30 Nov (pick-up always shown, faders too · TRIM FOLLOW · MOD stays off)
 - 0.9.52 test: clean (55 min, render max 1.2 ms of 5, no xruns, no crashes).
 - FILTER: turning MOD's TYPE or RATE no longer brings its AMOUNT in. Effects come on only when you turn them up; with AMOUNT at zero the bottom line says so.

@@ -97,8 +97,8 @@ var faderTargets = []struct {
 	{"fx_hp", "HIGH PASS", 0, [3]byte{0, 60, 127}},
 	{"fx_slicer", "SLICER", 0, [3]byte{127, 0, 90}},
 	{"fx_stutter", "STUTTER", 0, [3]byte{127, 110, 0}},
-	{"fx_space", "SPACE ECHO", 0, [3]byte{0, 120, 50}},
-	{"fx_wash", "REVERB WASH", 0, [3]byte{60, 40, 127}},
+	{"fx_space", "DELAY", 0, [3]byte{0, 120, 50}},  // 0.9.54: a clean synced delay (was SPACE ECHO, now on the RACK only)
+	{"fx_wash", "REVERB", 0, [3]byte{60, 40, 127}}, // 0.9.54: the reverb as set (was REVERB WASH)
 	{"fx_pan", "PAN", 0.5, [3]byte{0, 110, 110}},
 	{"fx_vol", "VOLUME", 1, [3]byte{100, 100, 100}},
 }
@@ -503,6 +503,8 @@ type app struct {
 	sawFader     bool
 	bank         int // sound bank 0..3 (slots bank*16+1 ..)
 	faderIdx     int
+	volSel       int        // 0.9.54 VOLUME: 0 = MASTER, n = track n (the fader sets its level)
+	volPicked    bool       // the fader has caught that track's level
 	faderVal     float64    // -1 until moved after picking an effect
 	fxNow        [8]float64 // each effect's value now (glides toward fxGoal)
 	fxGoal       [8]float64
@@ -1135,6 +1137,10 @@ func (a *app) onFader(v int, prev int) {
 		a.faderMoved = true
 	}
 	i := a.faderIdx
+	if faderTargets[i].key == "fx_vol" && a.volTarget() >= 0 { // 0.9.54: VOLUME on a track: its level, picked up
+		a.volFader(v, prev)
+		return
+	}
 	if a.shift && a.faderVal >= 0 {
 		a.fxGoal[i] = math.Max(0, math.Min(1, a.fxGoal[i]+float64(v-prev)/127*0.25))
 	} else {
@@ -1142,6 +1148,90 @@ func (a *app) onFader(v int, prev int) {
 	}
 	a.faderVal = a.fxGoal[i]
 	a.dirty = true
+}
+
+// volFader (0.9.54): VOLUME set to a track: the fader is that track's level
+// once it has come to it (no jump), as on the mixer
+func (a *app) volFader(v, prev int) {
+	t := a.volTarget()
+	cur := a.trackLevel(t)
+	n, pn := float64(v)/127, float64(prev)/127
+	if !a.volPicked {
+		if math.Abs(n-cur) < 0.03 || (pn-cur)*(n-cur) <= 0 {
+			a.volPicked = true
+		} else {
+			a.dirty = true
+			return
+		}
+	}
+	a.setTrackLevel(t, n)
+	a.dirty = true
+}
+
+// volTarget: -1 = MASTER, else the track VOLUME sets
+func (a *app) volTarget() int { return a.volSel - 1 }
+
+func (a *app) trackLevel(t int) float64 {
+	if v, ok := a.proj.Tracks[t].Sound.P["level"]; ok {
+		return v
+	}
+	return 0.8
+}
+
+func (a *app) setTrackLevel(t int, v float64) {
+	if t == a.proj.Track {
+		a.setVal("level", v)
+		return
+	}
+	if a.proj.Tracks[t].Sound.P == nil {
+		a.proj.Tracks[t].Sound.P = map[string]float64{}
+	}
+	a.proj.Tracks[t].Sound.P["level"] = v
+	a.sq.projDirty = true
+	a.dsp.send("T %d level %g", t, v)
+}
+
+// volStep (0.9.54): DATA on VOLUME: MASTER, T1 .. T16; PUSH: back to MASTER
+func (a *app) volStep(d int) {
+	t := a.volTarget() + d
+	if t < -1 {
+		t = len(a.proj.Tracks) - 1
+	}
+	if t >= len(a.proj.Tracks) {
+		t = -1
+	}
+	a.volSet(t)
+}
+
+func (a *app) volSet(t int) {
+	if t != a.volTarget() {
+		a.volSel, a.volPicked = t+1, false
+		if t < 0 {
+			a.faderVal = -1 // the master waits for the fader too
+		}
+	}
+	a.say("VOLUME: " + a.volName() + "  ·  " + a.volAmount() + "  ·  DATA: TRACK  ·  PUSH: MASTER")
+	a.dirty = true
+}
+
+func (a *app) volName() string {
+	if a.volTarget() < 0 {
+		return "MASTER"
+	}
+	return fmt.Sprintf("T%d %s", a.volTarget()+1, strings.ToUpper(a.proj.Tracks[a.volTarget()].Sound.Name))
+}
+
+func (a *app) volAmount() string {
+	if a.volTarget() < 0 {
+		return fxAmount(len(faderTargets)-1, a.fxNow[len(faderTargets)-1])
+	}
+	return fmt.Sprintf("%d%%", int(math.Round(a.trackLevel(a.volTarget())*100)))
+}
+
+// volOwnsData: DATA / PUSH work VOLUME's target in the EFFECTS view (or while
+// KNOB FX is held) when VOLUME is the fader's effect
+func (a *app) volOwnsData() bool {
+	return faderTargets[a.faderIdx].key == "fx_vol" && (a.mode == modeFX || a.sq.fxHeld) && a.smp.view == smpOff && !a.mt.view
 }
 
 // glideFader runs every UI loop (~5 ms): every effect follows its goal in
@@ -1324,6 +1414,8 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 			a.dirty = true
 		case a.shift:
 			a.resetPress()
+		case a.volOwnsData(): // 0.9.54: VOLUME back to MASTER
+			a.volSet(-1)
 		case a.mode == modeRack: // 0.9.27: master comp / limiter on / off
 			a.rackPush()
 		case a.mode == modeTracks && a.ui.mixer: // 0.9.25: K3 switches between send A and B
@@ -1763,6 +1855,15 @@ func main() {
 					a.mtDataTurn(d2)
 				case st == 0xB0 && d1 == controls.CCData && a.smp.view != smpOff:
 					a.smpData(d2)
+				case st == 0xB0 && d1 == controls.CCData && a.volOwnsData(): // 0.9.54
+					if a.sq.fxHeld {
+						a.sq.fxUsed = true
+					}
+					if d2 == 1 {
+						a.volStep(1)
+					} else if d2 == 127 {
+						a.volStep(-1)
+					}
 				case st == 0xB0 && d1 == controls.CCData && a.seqData(d2):
 				case st == 0xB0 && d1 == controls.CCData && a.shift:
 					a.util.shiftUsed = true

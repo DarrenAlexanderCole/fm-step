@@ -1082,6 +1082,101 @@ struct Svf {
   }
 };
 
+// SmoothEq3 (0.9.54): the 3-band EQ (low shelf, mid bell, high shelf) as
+// trapezoidal state-variable filters (Simper), the form that stays clean
+// while its settings move. Gains and frequencies glide to the knob (a few
+// ms) instead of jumping per block, and the EQ keeps running until it has
+// glided back to flat, so turning it on, off or through the centre never
+// clicks. (The biquads before tore on full-range audio while a knob turned.)
+struct SmoothEq3 {
+  struct Band {
+    float ic1 = 0, ic2 = 0;
+    float g = 0, k = 1, m0 = 1, m1 = 0, m2 = 0;
+    float Run(float v0) {
+      const float a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+      const float v3 = v0 - ic2;
+      const float v1 = a1 * ic1 + a2 * v3;
+      const float v2 = ic2 + a2 * ic1 + a3 * v3;
+      ic1 = 2 * v1 - ic1;
+      ic2 = 2 * v2 - ic2;
+      return m0 * v0 + m1 * v1 + m2 * v2;
+    }
+  };
+  Band l[3], r[3];
+  float db[3] = {0, 0, 0}, lhz[3] = {0, 0, 0};  // current (gliding) gain and log2 frequency
+  float tdb[3] = {0, 0, 0}, tlhz[3] = {0, 0, 0};
+  bool primed = false, running = false, settled = false;
+  // v: the 0..1 knobs: low, mid, high gains, then low, mid, high frequencies
+  void Target(const float* gains, float lowf, float midf, float highf) {
+    for (int b = 0; b < 3; ++b) tdb[b] = EqDb(gains[b]);
+    tlhz[0] = log2f(40.0f * powf(10.0f, lowf));
+    tlhz[1] = log2f(200.0f * powf(25.0f, midf));
+    tlhz[2] = log2f(2000.0f * powf(8.0f, highf));
+    if (!primed) { for (int b = 0; b < 3; ++b) lhz[b] = tlhz[b]; primed = true; }
+    settled = false;
+  }
+  bool Boosting() const { for (int b = 0; b < 3; ++b) if (db[b] > 0.5f) return true; return false; }
+  // the guard after a boost: untouched up to 0.7 (-3 dB), then a soft knee to
+  // 1.0 instead of the hard edge at full scale further down the chain
+  static inline float Guard(float x) {
+    const float a = fabsf(x);
+    if (a <= 0.7f) return x;
+    const float u = std::min(3.0f, (a - 0.7f) / 0.3f);
+    const float y = 0.7f + 0.3f * (u * (27.0f + u * u) / (27.0f + 9.0f * u * u));
+    return x < 0 ? -y : y;
+  }
+  bool Flat() const {
+    for (int b = 0; b < 3; ++b) if (fabsf(db[b]) > 0.01f || fabsf(tdb[b]) > 0.01f) return false;
+    return true;
+  }
+  void Reset() { for (int b = 0; b < 3; ++b) { l[b].ic1 = l[b].ic2 = r[b].ic1 = r[b].ic2 = 0; db[b] = 0; } running = settled = false; }
+  static void Coefs(Band& o, int type, float hz, float gdb) {
+    const float A = powf(10.0f, gdb / 40.0f);
+    const float t = tanf(3.14159265f * std::min(hz, 0.45f * kSR) / kSR);
+    if (type == 1) {  // bell, Q 0.9 (wider as it cuts deep, so a kill stays smooth)
+      o.g = t; o.k = 1.0f / (0.9f * A); o.m0 = 1; o.m1 = o.k * (A * A - 1); o.m2 = 0;
+    } else if (type == 0) {  // low shelf, Q 0.707
+      o.g = t / sqrtf(A); o.k = 1.41421356f; o.m0 = 1; o.m1 = o.k * (A - 1); o.m2 = A * A - 1;
+    } else {  // high shelf
+      o.g = t * sqrtf(A); o.k = 1.41421356f; o.m0 = A * A; o.m1 = o.k * (1 - A) * A; o.m2 = 1 - A * A;
+    }
+  }
+  // one block (n frames, in place); false when flat and resting (nothing done)
+  bool Process(float* L, float* R, int n) {
+    if (Flat()) {
+      if (running) Reset();
+      return false;
+    }
+    if (!running) { for (int b = 0; b < 3; ++b) { l[b].ic1 = l[b].ic2 = r[b].ic1 = r[b].ic2 = 0; } running = true; settled = false; }
+    // glide (~3 ms); once there, the coefficients stay as they are
+    const float a = n >= 12 ? 1.0f - expf(-(float)n / (0.003f * kSR)) : 0.0069f * n;
+    bool done = true;
+    for (int b = 0; b < 3 && !settled; ++b) {
+      db[b] += (tdb[b] - db[b]) * a;
+      lhz[b] += (tlhz[b] - lhz[b]) * a;
+      if (fabsf(tdb[b] - db[b]) < 0.005f) db[b] = tdb[b];
+      if (fabsf(tlhz[b] - lhz[b]) < 0.0005f) lhz[b] = tlhz[b];
+      if (db[b] != tdb[b] || lhz[b] != tlhz[b]) done = false;
+      const float hz = exp2f(lhz[b]);
+      Coefs(l[b], b, hz, db[b]);
+      r[b].g = l[b].g; r[b].k = l[b].k; r[b].m0 = l[b].m0; r[b].m1 = l[b].m1; r[b].m2 = l[b].m2;
+    }
+    if (!settled && done) settled = true;
+    if (Boosting()) {
+      for (int i = 0; i < n; ++i) {
+        L[i] = Guard(l[2].Run(l[1].Run(l[0].Run(L[i]))));
+        R[i] = Guard(r[2].Run(r[1].Run(r[0].Run(R[i]))));
+      }
+    } else {
+      for (int i = 0; i < n; ++i) {
+        L[i] = l[2].Run(l[1].Run(l[0].Run(L[i])));
+        R[i] = r[2].Run(r[1].Run(r[0].Run(R[i])));
+      }
+    }
+    return true;
+  }
+};
+
 // Space echo: three tape heads (1:2:3 like a classic spring/tape echo unit),
 // saturating feedback through a band-passed, wobbling tape loop, plus a
 // small spring-style diffuser. The fader sets send and feedback together:
@@ -1232,6 +1327,52 @@ static Svf g_djf[2], g_djh[2];
 static Slicer g_slicer;
 static double g_clock = 0;  // 1/16 steps, follows the sequencer while it plays
 static float g_wash = 0;
+// FaderDelay (0.9.54): the fader's DELAY (was the SPACE ECHO, which stays a
+// RACK send): a clean ping-pong at a dotted 1/8 of the tempo. The fader
+// sets how much goes in and how long it repeats (feedback 25..75%, never
+// running away); the repeats are a little darker and thinner each time.
+struct FaderDelay {
+  static const int kLen = 96000;  // 2 s
+  float bl[kLen], br[kLen];
+  int w = 0;
+  float tsm = 0, tail = 0;
+  float hl = 0, hr = 0, ll = 0, lr = 0;  // feedback filters (one-pole HP 140 Hz, LP 5.5 kHz)
+  bool idle = true;
+  void Clear() { memset(bl, 0, sizeof(bl)); memset(br, 0, sizeof(br)); tail = 0; idle = true; }
+  float Tap(const float* b, float d) const {
+    float pos = w - d;
+    while (pos < 0) pos += kLen;
+    int i = (int)pos;
+    float f = pos - i;
+    int j = i + 1 >= kLen ? 0 : i + 1;
+    return b[i] + (b[j] - b[i]) * f;
+  }
+  void Process(float in, float amount, float beat_s, float* l, float* r) {
+    const float target = std::min(0.75f * beat_s * kSR, (float)kLen - 4);
+    if (amount < 0.002f && tail < 1e-4f) {
+      bl[w] = br[w] = 0; w = (w + 1) % kLen; *l = *r = 0;
+      if (!idle) { idle = true; hl = hr = ll = lr = 0; }
+      return;
+    }
+    if (idle) { idle = false; tsm = target; }
+    tsm += (target - tsm) * 0.0002f;  // a tempo change glides
+    const float dl = Tap(bl, tsm), dr = Tap(br, tsm);
+    static const float ah = 1 - expf(-2 * 3.14159265f * 140.0f / kSR), al = 1 - expf(-2 * 3.14159265f * 5500.0f / kSR);
+    hl += ah * (dl - hl); hr += ah * (dr - hr);
+    ll += al * ((dl - hl) - ll); lr += al * ((dr - hr) - lr);
+    const float fb = 0.25f + 0.5f * std::min(1.0f, amount);
+    bl[w] = FaderClip(in * amount + fb * lr);  // ping-pong: in on the left, each side feeds the other
+    br[w] = FaderClip(fb * ll);
+    w = (w + 1) % kLen;
+    tail = std::max(tail * 0.9997f, fabsf(dl) + fabsf(dr));
+    *l = dl; *r = dr;
+  }
+  static float FaderClip(float x) {  // only for safety: transparent at normal levels
+    x = std::max(-3.0f, std::min(3.0f, x));
+    return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
+  }
+};
+static FaderDelay* g_fdly;
 static SpaceEcho* g_space;
 static Stutter* g_stutter;
 static float g_fx_lp = 1, g_fx_hp = 0, g_fx_pan = 0.5f, g_fx_vol = 1, g_fx_space = 0;
@@ -1611,23 +1752,22 @@ static void RenderBlock(float* out) {
     if (dly_amt < 0.9999f) { dl *= dly_amt; dr *= dly_amt; }  // 0.9.42 DUB DELAY AMOUNT
     rv[n].l += dl * 0.25f;
     rv[n].r += dr * 0.25f;
-    g_wash += (fx_wash - g_wash) * 0.0005f;  // reverb wash: the whole mix into a long reverb
+    g_wash += (fx_wash - g_wash) * 0.0005f;  // 0.9.54 the fader's REVERB: the whole mix into the reverb
     if (g_wash > 1e-4f) { rv[n].l += cl * g_wash * 0.6f; rv[n].r += cr * g_wash * 0.6f; }
     g_fx_space += (fx_space_t - g_fx_space) * (fx_space_t > g_fx_space ? 0.0006f : 0.003f);  // 0.9.49: in over ~35 ms (it popped)
-    float sl, sr;
-    {  // the fader throws the whole mix in; a RACK send throws only what is sent
-      float amt = space_sent ? std::max(g_fx_space, space_amt) : g_fx_space;
-      float in = sp_in[n] * (amt > 1e-4f ? std::min(1.0f, g_fx_space / amt) : 0.0f);
-      if (space_sent) in += sbl[n] * 2.0f;
-      g_space->Process(in, amt, beat_s, &sl, &sr);
+    float sl = 0, sr = 0;
+    if (space_sent || !g_space->idle) {  // the RACK's SPACE ECHO: only what is sent
+      g_space->Process(space_sent ? sbl[n] * 2.0f : 0.0f, space_sent ? space_amt : 0.0f, beat_s, &sl, &sr);
     }
-    out[2 * n] = cl + dl + sl + xfl[n];
-    out[2 * n + 1] = cr + dr + sr + xfr[n];
+    float fdl, fdr;  // 0.9.54: the fader's DELAY throws the whole mix in
+    g_fdly->Process(sp_in[n], g_fx_space, beat_s, &fdl, &fdr);
+    out[2 * n] = cl + dl + sl + fdl + xfl[n];
+    out[2 * n + 1] = cr + dr + sr + fdr + xfr[n];
   }
   g_reverb.set_amount(1.0f);
   g_reverb.set_input_gain(0.3f);
   float rtime = 0.5f + 0.48f * G(G_REVERB_SIZE);
-  g_reverb.set_time(rtime + (0.985f - rtime) * g_wash);
+  g_reverb.set_time(rtime);  // 0.9.54: the fader's REVERB is the reverb as set (no longer stretched to a wash)
   g_reverb.set_diffusion(0.7f);
   g_reverb.set_lp(0.3f + 0.65f * G(G_REVERB_TONE));
   for (size_t n = 0; n < kBlock; ++n) Sec().rvin = std::max(Sec().rvin, std::max(fabsf(rv[n].l), fabsf(rv[n].r)));
@@ -1772,6 +1912,7 @@ static void KillAll() {
   }
   g_delay->Clear();
   g_space->Clear();
+  g_fdly->Clear();
   g_stutter->Clear();
   g_stutter->zone = -1; g_stutter->mix = 0; g_stutter->g[0] = g_stutter->g[1] = 0;
   g_reverb.Clear();
@@ -1795,7 +1936,7 @@ static void Handle(const Cmd& c) {
     case OP_NOTE_ON: if (c.i[1] >= 0 && c.i[1] < kTracks) NoteOn(c.i[1], c.i[0], c.f[0]); break;
     case OP_NOTE_OFF: if (c.i[1] >= 0 && c.i[1] < kTracks) NoteOff(c.i[1], c.i[0]); break;
     case OP_ALL_OFF: AllOff(); break;
-    case OP_CLEAR_FX: g_delay->Clear(); g_space->Clear(); break;
+    case OP_CLEAR_FX: g_delay->Clear(); g_space->Clear(); g_fdly->Clear(); break;
     case OP_STEP:
       if (ValidStep(c.i[0], c.i[1], c.i[2])) {
         Step& st = g_pat[c.i[0]].s[c.i[1]][c.i[2]];
@@ -2281,8 +2422,8 @@ static void* OutThread(void*) {
     MasterReport(mt_tick);
     if (spec_tick % 10 == 5) SamplerTapeReport();
     { Cmd gc; if (SamplerPoll(&gc)) while (!g_grab_swaps.Push(gc)) usleep(1000); }
-    if (++spec_tick >= 10 && g_spec_on.load()) {  // ~25 per second
-      spec_tick = 0;
+    if (++spec_tick >= 10) spec_tick = 0;
+    if (spec_tick % 5 == 0 && g_spec_on.load()) {  // ~50 per second (0.9.54; was 25)
       float bands[kScopeBands];
       g_scope.Spectrum(bands, 48000.0f);
       char hex[2 * kScopeBands + 1];
@@ -2405,6 +2546,7 @@ static void InitEngine() {
   g_delay->Clear();
   g_tapep = new Tape();
   g_space = new SpaceEcho(); g_space->Clear();
+  g_fdly = new FaderDelay(); g_fdly->Clear();
   g_stutter = new Stutter(); g_stutter->Clear();
   g_reverb.Init(g_reverb_buf);
   SamplerInit();

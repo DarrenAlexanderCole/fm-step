@@ -20,7 +20,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
 | MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) |
 | KNOB FX | effects view · hold KNOB FX + pad from any view: pads 1–8 pick the fader effect, 9–16 switch effects on/off · SHIFT + KNOB FX: all effects off |
-| Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · SPACE ECHO · REVERB WASH · PAN · VOLUME |
+| Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · DELAY (synced ping-pong) · REVERB · PAN · VOLUME · **VOLUME** (0.9.54): DATA picks MASTER or a track (T1–T16; the fader picks its level up), PUSH: back to MASTER (in the EFFECTS view, or while KNOB FX is held) |
 | DATA push on the MODEL page | mark the model **KEEP** (choosing the 4 instruments; the list goes to the logs) |
 | LOOP (tap) / hold LOOP + pad | **PATTERN LENGTH** of the playing pattern (a tap keeps it up until LOOP again; works over CHOP / SAMPLE too): pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pad 15 / 16 = one step less / more |
 | SHIFT + LOOP | **PATTERNS** (banks A–H, 128 patterns) from anywhere · again: the **PAD MAP** of that bank · again: PATTERNS |

@@ -349,6 +349,11 @@ func (a *app) drawFXV2(c *gfx.Canvas) {
 		fc = gfx.Mix(fc, 0xFFFFFF, 0.15)
 		on := a.fxOn(i)
 		v := a.fxNow[i]
+		neutral := ft.neutral
+		volT := ft.key == "fx_vol" && a.volTarget() >= 0 // 0.9.54: VOLUME on a track
+		if volT {
+			v, neutral, on = a.trackLevel(a.volTarget()), 0, true
+		}
 		if on {
 			c.Glow(x+w/2, y+h/2, 46, fc, 0.25)
 			c.RoundRect(x, y, w, h, 12, fc, 0.92)
@@ -366,13 +371,23 @@ func (a *app) drawFXV2(c *gfx.Canvas) {
 		c.Text(x+8, y+11, fmt.Sprintf("PAD %d", i+1), gfx.Small, sub, gfx.Left|gfx.Mid)
 		c.Text(x+w-8, y+11, fmt.Sprintf("%d", i+9), gfx.Small, sub, gfx.Right|gfx.Mid)
 		l1, l2 := splitName(ft.label, 7)
+		if ft.key == "fx_vol" { // 0.9.54: whose volume
+			l2 = "MASTER"
+			if volT {
+				l2 = fmt.Sprintf("T%d", a.volTarget()+1)
+			}
+		}
 		if l2 == "" {
 			c.Text(x+8, y+32, l1, gfx.Label, ink, gfx.Left|gfx.Mid)
 		} else {
 			c.Text(x+8, y+27, l1, gfx.Label, ink, gfx.Left|gfx.Mid)
 			c.Text(x+8, y+37, l2, gfx.Label, ink, gfx.Left|gfx.Mid)
 		}
-		c.Text(x+8, y+51, fxAmount(i, v), gfx.Body, ink, gfx.Left|gfx.Mid)
+		amt := fxAmount(i, v)
+		if volT {
+			amt = fmt.Sprintf("%d%%", int(math.Round(v*100)))
+		}
+		c.Text(x+8, y+51, amt, gfx.Body, ink, gfx.Left|gfx.Mid)
 		// amount bar from where the effect is off
 		bx, bw, by := x+8, w-16, y+64
 		track := uint32(uBG)
@@ -380,7 +395,7 @@ func (a *app) drawFXV2(c *gfx.Canvas) {
 			track = gfx.Mix(fc, uBG, 0.45)
 		}
 		c.RoundRect(bx, by-2.5, bw, 5, 2.5, track, 1)
-		n0, n1 := math.Min(ft.neutral, v), math.Max(ft.neutral, v)
+		n0, n1 := math.Min(neutral, v), math.Max(neutral, v)
 		if n1-n0 > 0.01 {
 			bc := fc
 			if on {
@@ -391,9 +406,13 @@ func (a *app) drawFXV2(c *gfx.Canvas) {
 		if ft.neutral > 0 && ft.neutral < 1 {
 			c.Line(bx+bw*ft.neutral, by-5, bx+bw*ft.neutral, by+5, 1, sub, 1)
 		}
-		if i == a.faderIdx && fader >= 0 && a.faderVal < 0 {
+		if i == a.faderIdx && fader >= 0 && ((!volT && a.faderVal < 0) || (volT && !a.volPicked)) {
 			c.Poly([]float64{bx + bw*fader - 3, bx + bw*fader + 3, bx + bw*fader}, []float64{by + 9, by + 9, by + 5}, uText, 1)
 		}
+	}
+	if faderTargets[a.faderIdx].key == "fx_vol" {
+		a.uiBottom(c, "VOLUME: "+a.volName()+"  ·  DATA: MASTER / T1-T16  ·  PUSH: MASTER")
+		return
 	}
 	a.uiBottom(c, "PADS 1-8  PICK  ·  9-16  ON / OFF  ·  SHIFT + PAD  ALL OFF")
 }

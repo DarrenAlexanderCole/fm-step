@@ -242,8 +242,8 @@ func (a *app) drawScopeV2(c *gfx.Canvas) {
 			c.Circle(x, 186, 3, tc, 0.35)
 		}
 	}
-	if a.sq.playing {
-		a.animate(now.Add(100 * time.Millisecond))
+	if a.sq.playing || now.Sub(sp.data) < 300*time.Millisecond {
+		a.animate(now.Add(40 * time.Millisecond)) // 0.9.54: ~25 frames a second (was 10), also for sound not from the sequencer
 	}
 	// effects that are on
 	x := 140.0

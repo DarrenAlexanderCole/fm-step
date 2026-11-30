@@ -54,9 +54,7 @@ struct FxUnit {
   clouds::ReverbF32 rv;
   float rvbuf[16384];
   float in_l[kBlock], in_r[kBlock];
-  Biquad eql[3], eqr[3];
-  float eq_set[6] = {-1, -1, -1, -1, -1, -1};
-  bool eq_was = false;
+  SmoothEq3 eq;  // 0.9.54
   Svf fl_l, fl_r;
   float fl_hz = 1000;
   Svf hp_l, hp_r, lp_l, lp_r;  // 0.9.49 FILTER
@@ -78,7 +76,7 @@ struct FxUnit {
     memset(ml, 0, sizeof(ml)); memset(mr, 0, sizeof(mr));
     memset(apl, 0, sizeof(apl)); memset(apr, 0, sizeof(apr));
     mfbl = mfbr = 0;
-    for (int k = 0; k < 3; ++k) { eql[k].z1 = eql[k].z2 = eqr[k].z1 = eqr[k].z2 = 0; }
+    eq.Reset();
     fl_l = Svf(); fl_r = Svf();
     hp_l = Svf(); hp_r = Svf(); lp_l = Svf(); lp_r = Svf(); filt_was = false;
     if (dl && dly_used) { memset(dl, 0, kDlyLen * sizeof(float)); memset(dr, 0, kDlyLen * sizeof(float)); }
@@ -106,23 +104,9 @@ struct FxUnit {
     for (size_t n = 0; n < kBlock; ++n) in_pk = std::max(in_pk, std::max(fabsf(l[n]), fabsf(r[n])));
     float wet_pk = 0;
     // ---- EQ (0.9.47): low shelf 40-400 Hz, mid bell 200 Hz-5 kHz, high shelf 2-16 kHz
-    if (f.EqOn()) {
-      if (memcmp(f.eq, eq_set, sizeof(eq_set)) != 0) {
-        const float lf = 40.0f * powf(10.0f, f.eq[4]), mf = 200.0f * powf(25.0f, f.eq[3]), hf = 2000.0f * powf(8.0f, f.eq[5]);
-        eql[0].Set(0, lf, EqDb(f.eq[0]), 0.707f); eqr[0].Set(0, lf, EqDb(f.eq[0]), 0.707f);
-        eql[1].Set(1, mf, EqDb(f.eq[1]), 0.9f);   eqr[1].Set(1, mf, EqDb(f.eq[1]), 0.9f);
-        eql[2].Set(2, hf, EqDb(f.eq[2]), 0.707f); eqr[2].Set(2, hf, EqDb(f.eq[2]), 0.707f);
-        memcpy(eq_set, f.eq, sizeof(eq_set));
-      }
-      if (!eq_was) for (int k = 0; k < 3; ++k) { eql[k].z1 = eql[k].z2 = eqr[k].z1 = eqr[k].z2 = 0; }
-      for (size_t n = 0; n < kBlock; ++n) {
-        l[n] = eql[2].Run(eql[1].Run(eql[0].Run(l[n])));
-        r[n] = eqr[2].Run(eqr[1].Run(eqr[0].Run(r[n])));
-      }
-      eq_was = true;
-    } else {
-      eq_was = false;
-    }
+    // 0.9.54: smoothed state-variable bands (clean while the knobs move)
+    eq.Target(f.eq, f.eq[4], f.eq[3], f.eq[5]);
+    eq.Process(l, r, (int)kBlock);
     // ---- FILTER (0.9.49): a high pass and a low pass, DEPTH their resonance
     if (f.FiltOn()) {
       auto hz = [](float v) { return 20.0f * powf(1000.0f, std::max(0.0f, std::min(1.0f, v))); };
