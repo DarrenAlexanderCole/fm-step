@@ -153,6 +153,9 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
 .chart .cl { font: 13px var(--mono); fill: var(--ink-2); }
 .chart .cv { font: 13px var(--mono); fill: var(--ink); }
 
+.gallery.two { grid-template-columns: repeat(2, 1fr); }
+.chart .bar.over { fill: var(--t2); }
+@media (max-width: 860px) { .gallery.two { grid-template-columns: 1fr; } }
 .motion { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
 .motion figure img { display: block; width: 100%; height: auto; border-radius: 14px; background: var(--screen); image-rendering: pixelated; }
 .motion figcaption { color: var(--ink-2); font-size: 15px; padding-top: 10px; }
@@ -165,21 +168,21 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
 <div class="wrap">
   <header class="top">
     <span>FM-STEP · PRESS PAGE</span>
-    <span class="pill"><i></i>v0.9.15 · updated 5 Nov 2026, 19:52 UTC</span>
+    <span class="pill"><i></i>v0.9.58 · early concept · updated 30 Nov 2026</span>
   </header>
 
   <div class="hero">
     <div>
       <h1>FM-STEP</h1>
-      <p class="lede">A synth groovebox that runs on the Akai MPC Sample.</p>
-      <p class="sub">Eight tracks of synthesis, a 64-step sequencer and live performance effects, launched from the SD card next to the stock firmware. Nothing is flashed; the normal MPC is always one exit away.</p>
+      <p class="lede">A synth and sampler groovebox that runs on the Akai MPC Sample.</p>
+      <p class="sub">Eight synth tracks, eight sample tracks, a step sequencer with a piano roll and a song arranger, and live performance effects, launched from the SD card next to the stock firmware. Nothing is flashed; the normal MPC is always one exit away.</p>
       <div class="dots16" aria-hidden="true">
         <b class="on" style="--i:0"></b><b style="--i:1"></b><b style="--i:2"></b><b class="on" style="--i:3"></b><b style="--i:4"></b><b style="--i:5"></b><b class="on" style="--i:6"></b><b style="--i:7"></b><b style="--i:8"></b><b style="--i:9"></b><b class="on" style="--i:10"></b><b style="--i:11"></b><b class="on" style="--i:12"></b><b style="--i:13"></b><b style="--i:14"></b><b style="--i:15"></b>
       </div>
     </div>
     <figure class="device">
-      <img src="art-web/hero.jpg" width="2400" height="1500" alt="Illustration of two FM-STEP screens floating in perspective: the EQ page in front, with its curve, the faint dot-matrix value of the knob being turned and three arc knobs, and the 64-step dot grid behind it.">
-      <figcaption class="cap"><span>Interface illustration · EQ page over the step view</span><span>v0.9.1</span></figcaption>
+      <img src="now/song.png" width="640" height="480" style="image-rendering:pixelated" alt="SONG on the MPC's screen: a row of pattern sections with the playhead running through them, and a coloured lane per track under each section showing what it plays.">
+      <figcaption class="cap"><span>SONG: the arranger, drawn by the app's own code</span><span>v0.9.58</span></figcaption>
     </figure>
   </div>
 
@@ -188,7 +191,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       <div class="k">01 · The idea</div>
       <div>
         <h2>A sampler and a groovebox in one box</h2>
-        <p>Most mods for the MPC Sample extend it as a sampler. FM-STEP turns the same hardware into a synth groovebox: sound engines you play and sequence step by step, with an interface built for jamming live. The plan is a hybrid instrument, with sample tracks joining the synth tracks.</p>
+        <p>Most mods for the MPC Sample extend it as a sampler. FM-STEP turns the same hardware into a hybrid instrument: synths you play and sequence step by step next to sample tracks you record, chop and shape, with an interface built for jamming live and a song mode for finishing the track.</p>
       </div>
     </div>
     <div class="compare">
@@ -205,9 +208,10 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       <div class="ours">
         <h3>With FM-STEP running</h3>
         <ul>
-          <li>8 synth tracks on 23 sound models, each with its own sound chain</li>
-          <li>16 patterns of up to 64 steps, with locks, swing, timing nudges and chains</li>
-          <li>8 fader performance effects and pad toggles for live jamming</li>
+          <li>8 synth tracks on 8 instruments written for FM-STEP, each with its own sound chain</li>
+          <li>8 sample tracks of 16 pads, with sampling, chopping and per-pad effects</li>
+          <li>128 patterns of up to 64 steps, a piano roll, a drum grid and a song arranger</li>
+          <li>8 fader performance effects and a recorder for the whole jam</li>
           <li>Live graphics for every parameter on the 2.4" screen</li>
           <li>Back to stock with SHIFT + STOP, STOP</li>
         </ul>
@@ -219,47 +223,52 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
     <div class="sec-head">
       <div class="k">02 · Features</div>
       <div>
-        <h2>What's in v0.9</h2>
-        <p>Everything below runs on the MPC Sample hardware today, on firmware 1.3.0.12.</p>
+        <h2>What's in v0.9.58</h2>
+        <p>Everything below runs on the MPC Sample hardware today, on firmware 1.3.0.12. This is an early concept release: it works and is played daily, with rough edges still to smooth.</p>
       </div>
     </div>
     <div class="features">
       <div class="feature" style="--c: var(--t5)">
-        <h3>Sound</h3>
+        <h3>Synths</h3>
         <ul>
-          <li>23 models from Mutable Instruments' Plaits (MIT): analog, FM, DX7 banks, chords, modal, drums</li>
-          <li>Sub oscillator, drive ladder filter, tempo-synced wobble</li>
-          <li>3-band EQ per track, from +18 dB to a DJ-style kill</li>
-          <li>Dub tape delay with throws, space echo, reverb</li>
-          <li>Warmth and tape: drift, chorus, glue, saturation, hiss, crackle</li>
+          <li>Eight instruments: additive, subtractive, bass, noise, granular, mono synth, 4-operator FM, wavetable</li>
+          <li>Oscillators you shape layer by layer; gain and compressor, LFO, envelope, sub and drive filter</li>
+          <li>3-band EQ per track, from +18 dB to a DJ-style kill, with movable frequencies</li>
+          <li>The classic Plaits-based sounds (Mutable Instruments, MIT) still in the banks</li>
+        </ul>
+      </div>
+      <div class="feature" style="--c: var(--t6)">
+        <h3>Samples</h3>
+        <ul>
+          <li>Record from the rear inputs, a phone or computer over USB-C, or the mix: up to 5 minutes, with input EQ and the key and BPM it hears</li>
+          <li>Chop loops evenly, on the hits or by hand; folders load as kits</li>
+          <li>Per pad: 4 play modes, zoomable trim, tune, keys and chords, EQ, filter, modulation, delay, reverb, mute groups</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t2)">
         <h3>Sequencer</h3>
         <ul>
-          <li>8 tracks, each drum on its own track</li>
-          <li>16 patterns × up to 64 steps, chains of up to 8</li>
-          <li>Pitch, velocity, length and ±45% timing per step</li>
-          <li>Up to 4 parameter locks per step; live recording of notes and knob moves</li>
-          <li>Swing, quantise, mutes, live length pads that stay on the beat</li>
+          <li>16 tracks, 128 patterns (banks A–H) of up to 64 steps; up to 7 notes per step</li>
+          <li>Pitch, velocity, length and timing per step; parameter locks; swing; chains</li>
+          <li>GRID: piano roll and drum grid · SONG: up to 64 sections, stops at the end</li>
+          <li>Live recording of notes and knob moves, note repeat, undo / redo</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t8)">
         <h3>Performance</h3>
         <ul>
-          <li>Fader effects: low pass, high pass, slicer, stutter, space echo, reverb wash, pan, volume</li>
-          <li>Pick any effect from any screen; switch each on or off from the pads</li>
-          <li>One-press reset of any knob to neutral</li>
-          <li>Two-step STOP: let the echoes ring, or silence everything</li>
+          <li>Fader effects: low pass, high pass, slicer, stutter, delay, reverb, pan, volume, each with a second setting on DATA</li>
+          <li>Track and pad mutes and solos; two-step STOP</li>
+          <li>MIXTAPE: records everything you hear to the card</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t3)">
         <h3>Interface</h3>
         <ul>
           <li>Its own drawing engine: anti-aliased curves, arc knobs, dot-matrix numbers</li>
-          <li>Live EQ, filter, envelope, delay, reverb and tape graphs</li>
-          <li>Dot-grid steps: size and brightness show velocity, capsules show long notes</li>
-          <li>Pads and views follow the playhead; instructions are built into the screen</li>
+          <li>Every page draws its sound: EQ over the live spectrum, filters, envelopes, waveforms</li>
+          <li>Knob pick-up shown on every dial: where the knob is and which way to turn</li>
+          <li>A visualizer with the mix's key, BPM and level</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t4)">
@@ -271,14 +280,6 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
           <li>Projects autosaved to the card every 30 s</li>
         </ul>
       </div>
-      <div class="feature" style="--c: var(--t7)">
-        <h3>Extras</h3>
-        <ul>
-          <li>Audio over USB-C to a computer or phone (works; level still being tuned)</li>
-          <li>16 project slots and 4 sound banks on the card</li>
-          <li>Offline renderer for auditioning the engine on a computer</li>
-        </ul>
-      </div>
     </div>
   </section>
 
@@ -287,16 +288,21 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       <div class="k">03 · Screens</div>
       <div>
         <h2>Designed for a 2.4-inch screen</h2>
-        <p>Illustrations of the interface, drawn from the app's own layouts on the MPC's 320 × 240 screen. Every page pairs a live graphic with three arc knobs for K1–K3. Videos of it running on the MPC are coming.</p>
+        <p>Screens drawn by the app's own code at the MPC's 320 × 240, shown at 2×. Every page pairs a live graphic with three arc knobs for K1–K3.</p>
       </div>
     </div>
-    <div class="gallery">
-      <figure class="shot"><img src="art-web/eq.jpg" width="2400" height="1500" loading="lazy" alt="EQ page with numbered notes: the left half of each knob cuts to a full kill, and the curve with L, M and H handles redraws as you turn."><figcaption><b>Every knob draws its sound.</b> The EQ curve redraws as you turn; the left half of each knob cuts all the way to a kill.</figcaption></figure>
-      <figure class="shot"><img src="art-web/touch.jpg" width="2400" height="1500" loading="lazy" alt="Sub and filter page while the cutoff knob turns: the graph panel is filled in blue up to the value, with 396 HZ in large faint dot matrix behind the filter curve."><figcaption><b>You see the change happen.</b> While a knob turns, the panel fills to its value and the number appears huge and faint behind the graph, then fades.</figcaption></figure>
-      <figure class="shot"><img src="art-web/steps.jpg" width="2400" height="1500" loading="lazy" alt="Step view: four bars of 16 dots, long notes as capsules, lime rings on locked steps, and a card for held step 42 with note D#2, velocity, length, timing and two locks."><figcaption><b>Four bars at a glance.</b> 64 steps as dots: size is velocity, capsules are long notes, lime rings are parameter locks. Hold a step to edit it.</figcaption></figure>
-      <figure class="shot"><img src="art-web/fx.jpg" width="2400" height="1500" loading="lazy" alt="Eight rounded pads in effect colours, labelled pad 1 to 8: low pass, high pass, slicer, stutter, space echo, reverb wash, pan and volume. Low pass, slicer and space echo are lit, each with an amount bar."><figcaption><b>Eight effects under your fingers.</b> Low pass, high pass, slicer, stutter, space echo, reverb wash, pan and volume, switched from the pads on any page.</figcaption></figure>
-      <figure class="shot"><img src="art-web/delay.jpg" width="2400" height="1500" loading="lazy" alt="Dub delay page: a white dry hit followed by blue echo bars that shrink with feedback, above knobs for time 1/8D, feedback 54 and send 15."><figcaption><b>Echoes you can read.</b> Each repeat is a bar, shrinking by feedback, in time with the tempo.</figcaption></figure>
-      <figure class="shot"><img src="art-web/length.jpg" width="2400" height="1500" loading="lazy" alt="Length sheet over the step view: 64 in large lime dot-matrix digits and seven length buttons from 1 step to 4 bars, with 4 bars highlighted."><figcaption><b>Change the loop mid-beat.</b> Hold LOOP and tap a pad: 1 step up to 4 bars, without losing the beat.</figcaption></figure>
+    <div class="gallery two">
+      <figure class="shot"><img src="now/song.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="SONG: The song as sections; under each, a lane per track shows what it plays. PLAY runs the song and stops at its end, so the whole track records in one take."><figcaption><b>SONG.</b> The song as sections; under each, a lane per track shows what it plays. PLAY runs the song and stops at its end, so the whole track records in one take.</figcaption></figure>
+      <figure class="shot"><img src="now/grid-notes.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="GRID on a synth track: A piano roll: pitch up the side with the key’s notes shaded, each note as long as it plays and as bright as its velocity."><figcaption><b>GRID on a synth track.</b> A piano roll: pitch up the side with the key’s notes shaded, each note as long as it plays and as bright as its velocity.</figcaption></figure>
+      <figure class="shot"><img src="now/grid-drums.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="GRID on a sample track: A drum grid, one row per pad; late and early hits sit off the line."><figcaption><b>GRID on a sample track.</b> A drum grid, one row per pad; late and early hits sit off the line.</figcaption></figure>
+      <figure class="shot"><img src="now/eq.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="Every knob draws its sound: The EQ redraws over the track’s live spectrum as you turn; the left half of each knob cuts all the way to a kill."><figcaption><b>Every knob draws its sound.</b> The EQ redraws over the track’s live spectrum as you turn; the left half of each knob cuts all the way to a kill.</figcaption></figure>
+      <figure class="shot"><img src="now/samplein-eq.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="SAMPLE IN: Record from the rear inputs, USB-C or the mix, with an input EQ over the incoming spectrum, usable while recording."><figcaption><b>SAMPLE IN.</b> Record from the rear inputs, USB-C or the mix, with an input EQ over the incoming spectrum, usable while recording.</figcaption></figure>
+      <figure class="shot"><img src="now/trim.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="TRIM: The pad’s real waveform; zoom in to single samples to cut at the right spot, or let the view follow the playhead."><figcaption><b>TRIM.</b> The pad’s real waveform; zoom in to single samples to cut at the right spot, or let the view follow the playhead.</figcaption></figure>
+      <figure class="shot"><img src="now/key.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="KEY: One pad’s sound across the 16 pads as keys, with the notes and chords named and lit on a keyboard."><figcaption><b>KEY.</b> One pad’s sound across the 16 pads as keys, with the notes and chords named and lit on a keyboard.</figcaption></figure>
+      <figure class="shot"><img src="now/steps.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="STEPS: 64 steps as dots: size is velocity, capsules are long notes, rings are parameter locks. Hold a step to edit it."><figcaption><b>STEPS.</b> 64 steps as dots: size is velocity, capsules are long notes, rings are parameter locks. Hold a step to edit it.</figcaption></figure>
+      <figure class="shot"><img src="now/effects.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="Eight effects under your fingers: Picked from the pads on any screen and ridden with the fader; DATA sets each one’s second setting."><figcaption><b>Eight effects under your fingers.</b> Picked from the pads on any screen and ridden with the fader; DATA sets each one’s second setting.</figcaption></figure>
+      <figure class="shot"><img src="now/tracks.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="Sixteen tracks: Synths on 1–8, sample banks on 9–16, each with its level moving as it plays."><figcaption><b>Sixteen tracks.</b> Synths on 1–8, sample banks on 9–16, each with its level moving as it plays.</figcaption></figure>
+      <figure class="shot"><img src="now/visualizer.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="The visualizer: The mix by frequency, with the key, BPM and level it hears; deep lows round into dots as they fill."><figcaption><b>The visualizer.</b> The mix by frequency, with the key, BPM and level it hears; deep lows round into dots as they fill.</figcaption></figure>
     </div>
   </section>
 
@@ -309,11 +315,10 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       </div>
     </div>
     <div class="motion">
-      <figure><img src="media/flag.gif" width="640" height="480" loading="lazy" alt="Dub delay page: an orange FEEDBACK flag slides along the graph as K2 turns, while the echo bars grow and shrink."><figcaption><b>The knob flag.</b> Turn a knob and a flag in its colour rides with the value, on every page and visualizer.</figcaption></figure>
-      <figure><img src="media/eq.gif" width="640" height="480" loading="lazy" alt="EQ page: the cyan low band sinks to a full kill and comes back while the grey spectrum of the track pulses behind it."><figcaption><b>EQ over the live sound.</b> The low band cuts to a kill and back; the track's spectrum behind it follows.</figcaption></figure>
-      <figure><img src="media/flow.gif" width="640" height="480" loading="lazy" alt="FLOW: coloured bubbles appear on a beat grid as notes play and curved lines flow from them to eight track lanes, over soft cyan, orange and magenta hills."><figcaption><b>FLOW.</b> Every note drops a bubble on the beat grid and flows to its track; the colour hills swell with the music.</figcaption></figure>
-      <figure><img src="media/spectrum.gif" width="640" height="480" loading="lazy" alt="SPECTRUM: a spectrum coloured cyan to orange to magenta, washed orange while a CUTOFF flag sweeps across it."><figcaption><b>SPECTRUM.</b> The mix by frequency; turning CUTOFF washes it orange and flags the frequency.</figcaption></figure>
-      <figure><img src="media/tracks.gif" width="640" height="480" loading="lazy" alt="Tracks view: eight rows of notes in track colours with a white playhead moving across and rows glowing as their track plays."><figcaption><b>All tracks.</b> Every track's notes with the playhead and the loop line on top.</figcaption></figure>
+      <figure><img src="media/flag.gif" width="640" height="480" loading="lazy" alt="SUB + FILTER page: a CUTOFF flag slides along the filter curve as K2 turns."><figcaption><b>The knob flag.</b> Turn a knob and a flag in its colour rides with the value.</figcaption></figure>
+      <figure><img src="media/eq.gif" width="640" height="480" loading="lazy" alt="EQ page: the cyan low band sinks to a full kill and comes back while the spectrum of the track pulses behind it."><figcaption><b>EQ over the live sound.</b> The low band cuts to a kill and back; the track's spectrum behind it follows.</figcaption></figure>
+      <figure><img src="media/spectrum.gif" width="640" height="480" loading="lazy" alt="Visualizer: columns of dots rising and falling with the mix while a CUTOFF flag sweeps across it."><figcaption><b>Visualizer.</b> The mix by frequency; turning CUTOFF flags the frequency.</figcaption></figure>
+      <figure><img src="media/tracks.gif" width="640" height="480" loading="lazy" alt="Tracks view: sixteen boxes in track colours with level meters moving as the tracks play."><figcaption><b>All tracks.</b> Sixteen tracks with their levels moving and the loop line on top.</figcaption></figure>
     </div>
   </section>
 
@@ -326,29 +331,27 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       </div>
     </div>
     <div class="big">
-      <div><strong>0</strong><span>audio dropouts in the logged sessions (23 and 43 min)</span></div>
-      <div><strong>2.1 ms</strong><span>worst audio block, of a 5 ms budget</span></div>
-      <div><strong>25/25</strong><span>automated recovery tests</span></div>
-      <div><strong>12.1 dB</strong><span>mix dynamics after the gain fix (was 7.6 dB)</span></div>
+      <div><strong>0</strong><span>audio dropouts logged, 0.9.42 to 0.9.58 (13 sessions, up to 56 min)</span></div>
+      <div><strong>&lt; 3 ms</strong><span>slowest audio block in most sessions, of a 5 ms block</span></div>
+      <div><strong>31/31</strong><span>automated recovery tests</span></div>
+      <div><strong>1.3.0.12</strong><span>stock firmware tested; any other starts stock</span></div>
     </div>
     <figure class="chartbox">
-      <figcaption><b>Worst audio block per logged session</b> — how long the sound engine took for its slowest 5 ms block of audio on the MPC. Under the line means no dropouts.</figcaption>
-      <svg class="chart" viewBox="0 0 1040 326" role="img" aria-label="Worst audio block per session on the MPC, all under the 5 millisecond budget"><text x="106" y="39" text-anchor="end" class="cl">0.6</text><rect x="120" y="28" width="780" height="16" rx="8" class="track"/><rect x="120" y="28" width="201.2" height="16" rx="8" class="bar"/><text x="331.2" y="40" class="cv">1.29 ms · 34 min · 0 dropouts</text><text x="106" y="69" text-anchor="end" class="cl">0.6.x</text><rect x="120" y="58" width="780" height="16" rx="8" class="track"/><rect x="120" y="58" width="182.5" height="16" rx="8" class="bar"/><text x="312.5" y="70" class="cv">1.17 ms · 19 min · 0 dropouts</text><text x="106" y="99" text-anchor="end" class="cl">0.8.4</text><rect x="120" y="88" width="780" height="16" rx="8" class="track"/><rect x="120" y="88" width="327.6" height="16" rx="8" class="bar"/><text x="457.6" y="100" class="cv">2.1 ms · 23 min · 0 dropouts</text><text x="106" y="129" text-anchor="end" class="cl">0.9</text><rect x="120" y="118" width="780" height="16" rx="8" class="track"/><rect x="120" y="118" width="187.2" height="16" rx="8" class="bar"/><text x="317.2" y="130" class="cv">1.2 ms · 13 min · 0 dropouts</text><text x="106" y="159" text-anchor="end" class="cl">0.9.6</text><rect x="120" y="148" width="780" height="16" rx="8" class="track"/><rect x="120" y="148" width="358.8" height="16" rx="8" class="bar"/><text x="488.8" y="160" class="cv">2.3 ms · 14 min · 0 dropouts</text><text x="106" y="189" text-anchor="end" class="cl">0.9.7</text><rect x="120" y="178" width="780" height="16" rx="8" class="track"/><rect x="120" y="178" width="436.8" height="16" rx="8" class="bar"/><text x="566.8" y="190" class="cv">2.8 ms · 11 min · 0 dropouts</text><text x="106" y="219" text-anchor="end" class="cl">0.9.8</text><rect x="120" y="208" width="780" height="16" rx="8" class="track"/><rect x="120" y="208" width="405.6" height="16" rx="8" class="bar"/><text x="535.6" y="220" class="cv">2.6 ms · 11 min · 0 dropouts</text><text x="106" y="249" text-anchor="end" class="cl">0.9.10</text><rect x="120" y="238" width="780" height="16" rx="8" class="track"/><rect x="120" y="238" width="283.9" height="16" rx="8" class="bar"/><text x="413.9" y="250" class="cv">1.82 ms · 8 min · 0 dropouts</text><text x="106" y="279" text-anchor="end" class="cl">0.9.12</text><rect x="120" y="268" width="780" height="16" rx="8" class="track"/><rect x="120" y="268" width="246.5" height="16" rx="8" class="bar"/><text x="376.5" y="280" class="cv">1.58 ms · 6 min · 0 dropouts</text><line x1="900" y1="14" x2="900" y2="298" class="budget"/><text x="900" y="316" text-anchor="middle" class="cl">5 ms budget</text><text x="120" y="316" class="cl">0</text></svg>
+      <figcaption><b>Slowest audio block per logged session</b>: how long the sound engine took for its slowest 5 ms block of audio on the MPC. Two sessions had a single block past the line; the audio buffer covered both, and no dropout was logged. The early sessions (0.6 to 0.9.12) are in the build log below.</figcaption>
+      <svg class="chart" viewBox="0 0 1100 448" role="img" aria-label="Slowest audio block per logged session on the MPC, 0.9.42 to 0.9.58; two sessions had one block past the 5 millisecond budget, covered by the audio buffer, with no dropouts"><text x="106" y="39" text-anchor="end" class="cl">0.9.42</text><rect x="120" y="28" width="780" height="16" rx="8" class="track"/><rect x="120" y="28" width="232.0" height="16" rx="8" class="bar"/><text x="362.0" y="40" class="cv">2.38 ms · 12 min · 0 dropouts</text><text x="106" y="69" text-anchor="end" class="cl">0.9.45</text><rect x="120" y="58" width="780" height="16" rx="8" class="track"/><rect x="120" y="58" width="212.6" height="16" rx="8" class="bar"/><text x="342.6" y="70" class="cv">2.18 ms · 52 min · 0 dropouts</text><text x="106" y="99" text-anchor="end" class="cl">0.9.46</text><rect x="120" y="88" width="780" height="16" rx="8" class="track"/><rect x="120" y="88" width="244.7" height="16" rx="8" class="bar"/><text x="374.7" y="100" class="cv">2.51 ms · 16 min · 0 dropouts</text><text x="106" y="129" text-anchor="end" class="cl">0.9.47</text><rect x="120" y="118" width="780" height="16" rx="8" class="track"/><rect x="120" y="118" width="251.6" height="16" rx="8" class="bar"/><text x="381.6" y="130" class="cv">2.58 ms · 35 min · 0 dropouts</text><text x="106" y="159" text-anchor="end" class="cl">0.9.48</text><rect x="120" y="148" width="780" height="16" rx="8" class="track"/><rect x="120" y="148" width="706.9" height="16" rx="8" class="bar over"/><text x="836.9" y="160" class="cv">7.25 ms · 28 min · 0 dropouts</text><text x="106" y="189" text-anchor="end" class="cl">0.9.49</text><rect x="120" y="178" width="780" height="16" rx="8" class="track"/><rect x="120" y="178" width="231.1" height="16" rx="8" class="bar"/><text x="361.1" y="190" class="cv">2.37 ms · 21 min · 0 dropouts</text><text x="106" y="219" text-anchor="end" class="cl">0.9.51</text><rect x="120" y="208" width="780" height="16" rx="8" class="track"/><rect x="120" y="208" width="265.2" height="16" rx="8" class="bar"/><text x="395.2" y="220" class="cv">2.72 ms · 34 min · 0 dropouts</text><text x="106" y="249" text-anchor="end" class="cl">0.9.52</text><rect x="120" y="238" width="780" height="16" rx="8" class="track"/><rect x="120" y="238" width="492.4" height="16" rx="8" class="bar over"/><text x="622.4" y="250" class="cv">5.05 ms · 56 min · 0 dropouts</text><text x="106" y="279" text-anchor="end" class="cl">0.9.53</text><rect x="120" y="268" width="780" height="16" rx="8" class="track"/><rect x="120" y="268" width="404.6" height="16" rx="8" class="bar"/><text x="534.6" y="280" class="cv">4.15 ms · 38 min · 0 dropouts</text><text x="106" y="309" text-anchor="end" class="cl">0.9.54</text><rect x="120" y="298" width="780" height="16" rx="8" class="track"/><rect x="120" y="298" width="222.3" height="16" rx="8" class="bar"/><text x="352.3" y="310" class="cv">2.28 ms · 27 min · 0 dropouts</text><text x="106" y="339" text-anchor="end" class="cl">0.9.55</text><rect x="120" y="328" width="780" height="16" rx="8" class="track"/><rect x="120" y="328" width="240.8" height="16" rx="8" class="bar"/><text x="370.8" y="340" class="cv">2.47 ms · 17 min · 0 dropouts</text><text x="106" y="369" text-anchor="end" class="cl">0.9.56</text><rect x="120" y="358" width="780" height="16" rx="8" class="track"/><rect x="120" y="358" width="219.4" height="16" rx="8" class="bar"/><text x="349.4" y="370" class="cv">2.25 ms · 14 min · 0 dropouts</text><text x="106" y="399" text-anchor="end" class="cl">0.9.58</text><rect x="120" y="388" width="780" height="16" rx="8" class="track"/><rect x="120" y="388" width="290.6" height="16" rx="8" class="bar"/><text x="420.6" y="400" class="cv">2.98 ms · 4 min · 0 dropouts</text><line x1="608" y1="14" x2="608" y2="418" class="budget"/><text x="608" y="436" text-anchor="middle" class="cl">5 ms block</text><text x="120" y="436" class="cl">0</text><text x="900" y="436" text-anchor="middle" class="cl">8 ms</text></svg>
     </figure>
     <div class="tbl">
       <table>
         <thead><tr><th>Test</th><th>Version</th><th>Result</th><th>Detail</th></tr></thead>
         <tbody>
-          <tr><td>Normal exit, app crash, app freeze, supervisor crash, SD card pulled, power cut during start, circuit breaker, cold boot without card</td><td class="n">0.1–0.3</td><td><span class="st pass">Passed</span></td><td>The stock MPC software returned every time</td></tr>
-          <tr><td>Long playback</td><td class="n">0.8.4</td><td><span class="st pass">Passed</span></td><td>~23 min with no dropouts; worst block 2.1 ms of 5 ms</td></tr>
-          <tr><td>Exit to stock during playback</td><td class="n">0.8.5</td><td><span class="st pass">Passed</span></td><td>Twice; the stock software restored cleanly</td></tr>
+          <tr><td>Normal exit, app crash, app freeze, supervisor crash, SD card pulled, power cut during start, circuit breaker, cold boot without card</td><td class="n">0.1–0.3</td><td><span class="st pass">Passed</span></td><td>The stock MPC software returned every time; re-run in the automated recovery tests on every build</td></tr>
           <tr><td>Forced power-off mid-jam, then restart</td><td class="n">0.8.5</td><td><span class="st pass">Passed</span></td><td>Normal boot; project loaded intact</td></tr>
-          <tr><td>Exit in the first 10 seconds counted as a failed launch</td><td class="n">0.8.6</td><td><span class="st fixed">Fixed</span></td><td>Found in the logs; a deliberate exit no longer counts against the breaker</td></tr>
-          <tr><td>Mix compressed and distorted with 8 tracks</td><td class="n">0.7.1</td><td><span class="st fixed">Fixed</span></td><td>Re-staged levels; dynamics from 7.6 to 12.1 dB with the tape character kept</td></tr>
-          <tr><td>Grainy reverb tails</td><td class="n">0.7.2</td><td><span class="st fixed">Fixed</span></td><td>12-bit reverb memory replaced with full resolution; tails now fade smoothly</td></tr>
-          <tr><td>Pops when moving effects</td><td class="n">0.7.3</td><td><span class="st fixed">Fixed</span></td><td>Clicks on a held tone: 9 before, 0 after</td></tr>
-          <tr><td>Audio over USB-C</td><td class="n">0.8.4</td><td><span class="st pass">Works</span></td><td>44.1 kHz with clock tracking, no skips</td></tr>
-          <tr><td>USB-C recording level too hot</td><td class="n">0.8.5</td><td><span class="st open">Open</span></td><td>To be solved with the mixer and output engine</td></tr>
+          <tr><td>USB-C audio with holes and splices</td><td class="n">0.9.35–0.9.37</td><td><span class="st fixed">Fixed</span></td><td>FM-STEP's real-time threads sat above the USB controller's; now under it. Clean both ways: sampling from a phone, and a phone recording the MPC</td></tr>
+          <tr><td>Black screen after Exit to Stock</td><td class="n">0.9.37–0.9.39</td><td><span class="st fixed">Fixed</span></td><td>The stock program sometimes powered the MPC off after a hand-back; Exit to Stock now restarts the MPC straight into the stock software</td></tr>
+          <tr><td>One crash opening a pad page</td><td class="n">0.9.48</td><td><span class="st fixed">Fixed</span></td><td>The supervisor restarted the app by itself; the cause was found in the log and a regression test added</td></tr>
+          <tr><td>EQ tearing on sampled audio</td><td class="n">0.9.54–0.9.56</td><td><span class="st fixed">Fixed</span></td><td>New gliding EQ: about 9 dB less tearing on bass-heavy material</td></tr>
+          <tr><td>Long jam</td><td class="n">0.9.52</td><td><span class="st pass">Passed</span></td><td>55 min, 0 dropouts</td></tr>
+          <tr><td>SONG: songs played through on the MPC</td><td class="n">0.9.58</td><td><span class="st pass">Passed</span></td><td>Sections in order with their repeats, stopped at the end, 0 dropouts</td></tr>
         </tbody>
       </table>
     </div>
@@ -359,7 +362,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
     <div class="k">05 · Build log</div>
       <div>
         <h2>The detailed build log</h2>
-        <p>Every version that went onto the MPC's card, in order, with the date and time it was built. Open an entry for what changed, what we measured, and how it looks. Times are UTC: exact from 0.9.1 on (when the build was written to the card); entries marked ≈ come from when that stage was documented.</p>
+        <p>Every version that went onto the MPC’s card, in order. Open an entry for what changed. From 0.9.16 the entries group a day’s builds; every build, with its measurements, is in the <a href="https://github.com/DarrenAlexanderCole/fm-step/blob/main/CHANGELOG.md">changelog</a>. Times are UTC.</p>
       </div>
     </div>
     <div class="log">
@@ -436,14 +439,42 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
         <div class="body"><ul><li>The three screen buttons are confirmed working (notes 12, 13, 14). Left pages down, right pages up, and the middle button flips to the other face of the view: a page and its visualizer, the tracks&#x27; notes and the mixer, a followed or held bar in the step view.</li><li>LOOP no longer does one thing on a tap and another on a second tap. Hold LOOP for the loop-length sheet and pads (it appears after a short hold, so nothing flashes); SHIFT + LOOP opens the patterns view; ERASE + LOOP clears the chain.</li><li>Short check of 0.9.11 on the MPC: 0 dropouts, worst block 0.9 ms.</li><li>On the MPC: 6 min, 0 dropouts, worst block 1.6 ms. The user approved the screen buttons and the middle-button faces.</li></ul></div>
       </details>
       <details class="entry">
-        <summary><span class="when"><b>5 Nov 2026</b><span>16:46 UTC</span></span><span class="ver">0.9.13</span><span class="what">EQ frequencies on all three bands, FLOW says what the knobs do</span><span class="st open">On the card, test pending</span></summary>
+        <summary><span class="when"><b>5 Nov 2026</b><span>16:46 UTC</span></span><span class="ver">0.9.13</span><span class="what">EQ frequencies on all three bands, FLOW says what the knobs do</span><span class="st pass">Played on the MPC</span></summary>
         <div class="body"><ul><li>EQ: SHIFT + K1 moves the low shelf (40–400 Hz) and SHIFT + K3 the high shelf (2–16 kHz), like SHIFT + K2 already moved the mid (200 Hz–5 kHz). Defaults stay at 150 Hz and 6 kHz, so existing sounds are unchanged. Offline check: a low kill at 150 Hz removes 15.6 dB in the 80–200 Hz band; moved down to 40 Hz it removes only 2.8 dB.</li><li>FLOW now shows the page the knobs are on and K1–K3 as bars, like the spectrum view, so you always know what you are changing.</li><li>PAD FX shows a note: GRAB and slicing arrive with FLUX part 2.</li></ul><figure class="logfig"><img src="log/0913-flow.png" width="640" height="480" loading="lazy" alt="FLOW with the page name and three knob bars along the bottom."><figcaption>FLOW with the page and knobs along the bottom. (preview render)</figcaption></figure></div>
       </details>
       <details class="entry">
-        <summary><span class="when"><b>5 Nov 2026</b><span>19:52 UTC</span></span><span class="ver">0.9.15</span><span class="what">First public beta</span><span class="st open">On the card, test pending</span></summary>
+        <summary><span class="when"><b>5 Nov 2026</b><span>19:52 UTC</span></span><span class="ver">0.9.15</span><span class="what">First public beta</span><span class="st pass">Played on the MPC</span></summary>
         <div class="body"><ul><li>Heavier small type (Inter Bold for small text and labels, slightly brighter grey) for readability on the 2.4-inch screen; flags on the parameter pages sit below the graph labels.</li><li>Public repository prepared: MIT licence, install, controls, build and compatibility docs, a changelog, third-party notices, and the interface in motion as GIFs drawn by the app's own code.</li><li>Reproducible builds: <code>make release</code> builds everything from source; the sound engine fetches Plaits, Clouds and stmlib at pinned commits. A from-scratch build rendered audio bit-identical to the binary tested on the MPC.</li><li>Release zip ships OFF: players create FMSTEP/ENABLE to turn it on.</li></ul><figure class="logfig"><img src="media/flag.gif" width="640" height="480" loading="lazy" alt="The knob flag riding along on the dub delay page."><figcaption>The knob flag, as a GIF for the repo. (drawn by the app)</figcaption></figure></div>
       </details>
-      <div class="next"><span class="ver">Next</span><span>1.0: startup animation and release docs, then FLUX part 2: always-rolling tape, grab, and the motion slicer.</span></div>
+      <details class="entry">
+        <summary><span class="when"><b>5 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.16–0.9.21</span><span class="what">Startup moment, installer, the first sampler</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>A startup animation while the engine loads; FM-STEP playable within 5 s of the launcher starting.</li><li>Install FM-STEP.app for the test loop on a Mac.</li><li>FLUX part 2, the first sampler: grab bars from a rolling tape, chop into 16 or 8, on the hits or by hand, sequence the slices, load your own WAVs and kits.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>6–8 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.22–0.9.29</span><span class="what">MIXTAPE, a sound per pad, 16 tracks, GPL</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>MIXTAPE records the jam to the card; a crash still leaves a good take.</li><li>A new sampler: 8 banks × 16 pads, each pad its own sound with trim, envelope, play mode and pitch; SAMPLE IN records onto a pad.</li><li>16 tracks: 1–8 synths, 9–16 sample tracks, one per pad bank. Master compressor and limiter, the RACK sends.</li><li>Licence changed to GPL-3.0-or-later (7 Nov).</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>27–28 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.30–0.9.39</span><span class="what">Inputs, clean USB-C, Exit to Stock by restart</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>SAMPLE IN from the rear inputs, USB-C and the mix; the speaker.</li><li>USB-C audio clean in both directions after the real-time threads were moved under the USB controller’s.</li><li>Exit to Stock restarts the MPC into the stock software, which ended the black screens after a hand-back; the boot counter is marked good first so the MPC never lands in update mode.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>28 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.40–0.9.45</span><span class="what">The eight instruments</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>Tracks 1–8 become eight synths written from scratch: additive, subtractive, bass, noise, granular, mono synth, FM, wavetable.</li><li>Oscillators shaped layer by layer, a gain and compressor page, the LFO over the cutoff; MASTER and GLOBAL on the RACK, global effects off until turned up.</li><li>Mute groups for pads; Exit to Stock hands back at once.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>29 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.46–0.9.50</span><span class="what">Pad design, undo, 128 patterns, GRID</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>Per-pad and per-track EQ, filter, modulation, delay and reverb; the pad map; undo / redo.</li><li>128 patterns in banks A–H, note repeat, a fourth play mode, SAMPLE IN up to 5 minutes with key and BPM detection.</li><li>GRID: a piano roll for synths, a drum grid for samples; up to 7 notes per step.</li><li>KEY: a pad’s sound across the 16 pads as keys, chords too.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>30 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.51–0.9.56</span><span class="what">Pick-up, clean EQ, the fader’s second setting</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>One visualizer with the key, BPM and level of the mix.</li><li>Knob pick-up drawn on every dial and fader: where the knob is and which way to turn.</li><li>A gliding EQ that no longer tears sampled audio; track volume, trim and SAMPLE IN without pops; TRIM draws the real waveform down to single samples.</li><li>DATA sets each fader effect’s second setting: resonance, rate, repeats, size, pan, which track’s volume.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>30 Nov 2026</b><span>UTC</span></span><span class="ver">0.9.57–0.9.58</span><span class="what">SONG mode: early concept release</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>SONG: patterns arranged into up to 64 sections with repeats; PLAY runs the song and stops at its end, so a whole track records to the MIXTAPE in one take.</li><li>The visualizer drawn as columns of small shapes; deep lows round into dots.</li><li>Played on the MPC: the song in order, stopped at the end, 0 dropouts.</li></ul></div>
+      </details>
+      <div class="next"><span class="ver">Next</span><span>A jam-and-cleanup pass on the early concept release, more visualizer work, and keyed notes shown on GRID.</span></div>
     </div>
   </section>
 
@@ -453,7 +484,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       <div>
         <h2>Made by an artist, for playing out</h2>
         <p>FM-STEP is built by Darren Alexander Cole, a moving-image and sound artist studying computational media in the Interactive Media &amp; Game Development (IMGD) department at Worcester Polytechnic Institute (WPI). Cole has more than 20 years of experience as an artist working between sound and moving image, from 16mm film projects to augmented and virtual reality experiences.</p>
-        <p style="margin-top:12px">Made with the help of Claude, Anthropic's AI, this custom mod for the MPC Sample grows out of a lifelong love of exploring the roots of hip hop: jazz groove sessions and deep-listening modular sets that leave you wondering whether you just left Jamaica or are on a flight to Europe. Every change has been tested on the MPC, and a slow beta-testing phase will follow. FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.</p>
+        <p style="margin-top:12px">Made with the help of Claude, Anthropic's AI, this custom mod for the MPC Sample grows out of a lifelong love of exploring the roots of hip hop: jazz groove sessions and deep-listening modular sets that leave you wondering whether you just left Jamaica or are on a flight to Europe. Every change has been tested on the MPC; this early concept release opens it up to other players. FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.</p>
       </div>
     </div>
     <div class="features">

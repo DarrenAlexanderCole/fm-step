@@ -1,6 +1,7 @@
 FM-STEP for MPC Sample  -  READ BEFORE USE
 ==========================================
 Controls, build and source: the "fm-step" repository on GitHub.
+Early concept release: it works, but expect rough edges.
 Unofficial. Not affiliated with Akai or inMusic. Use at your own risk.
 Supported stock firmware: 1.3.0.12 only. Any other firmware starts stock.
 FM-STEP never flashes or modifies the MPC. It runs from RAM until power-off.
@@ -15,7 +16,8 @@ START
   Power on with the card inserted. The MPC asks "Start FM-STEP?".
   Choose Stock (or do nothing) to use the normal MPC software.
   If the MPC is connected to a computer by USB-C when it powers on, it
-  does not ask (and FM-STEP does not start): unplug the computer first.
+  does not ask (and FM-STEP does not start): unplug the computer first,
+  and plug it in once FM-STEP is running (USB-C carries audio both ways).
 
 EXIT TO STOCK
   Press SHIFT + STOP, then STOP. FM-STEP stops playback, saves, and

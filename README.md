@@ -1,32 +1,34 @@
 # FM-STEP
 
-**A synth groovebox that runs on the Akai MPC Sample.** Eight tracks of synthesis, a 64-step sequencer, live performance effects and an interface that draws the sound as you play — launched from the SD card next to the stock firmware. Nothing is flashed; the normal MPC is always one exit away.
+**A synth and sampler groovebox that runs on the Akai MPC Sample.** Eight synth tracks, eight sample tracks, a step sequencer with a piano roll and a song arranger, live performance effects, and an interface that draws the sound as you play. It launches from the SD card next to the stock firmware: nothing is flashed, and the normal MPC is always one exit away.
 
-![The knob flag riding with FEEDBACK on the dub delay page](docs/press/media/flag.gif)
-![FLOW: every note drops a bubble on the beat grid and flows to its track](docs/press/media/flow.gif)
+![SONG: the arranger, with each track's lanes under the sections and the playhead running through](docs/press/now/song.png)
+![The knob flag riding with CUTOFF on the SUB + FILTER page](docs/press/media/flag.gif)
 
-> **Public beta (v0.9.15).** Tested on one MPC Sample with stock firmware **1.3.0.12** only. Any other firmware simply starts the stock software. Unofficial — not affiliated with or endorsed by Akai Professional or inMusic.
+> **Early concept release (v0.9.58).** FM-STEP works and is played every day, but it is young: expect rough edges, and back up your card. It has been tested on one MPC Sample with stock firmware **1.3.0.12** only; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
 
-**Press page and detailed build log** (features, screens, test reports, every build with date and time): [`docs/press`](docs/press/index.html) · [PDF report](docs/press/FM-STEP-report.pdf) — on GitHub Pages at `https://<your-user>.github.io/fm-step/press/` once Pages is switched on (Settings → Pages → branch `main`, folder `/docs`).
+**Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## What it does
 
-- **Sound:** 23 sound models from Mutable Instruments' Plaits (analog, FM, DX7 banks, chords, modal, drums), a sub oscillator, drive ladder filter, tempo-synced wobble, 3-band EQ per track with movable frequencies and a DJ-style kill, dub tape delay, space echo, reverb, warmth and tape (drift, chorus, glue, saturation, hiss, crackle).
-- **Sequencer:** 8 tracks, 16 patterns × up to 64 steps, chains, pitch / velocity / length / ±45 % timing per step, up to 4 parameter locks per step, live recording of notes and knob moves, swing, mutes, live loop length, erase-all with undo.
-- **Performance:** 8 fader effects (low pass, high pass, slicer, stutter, delay, reverb, pan, volume) switched from the pads on any screen; two-step STOP (let the echoes ring, then silence).
-- **Interface ("infectious controls"):** every parameter page draws its sound — EQ bands over the track's live spectrum, filter response, envelopes, echoes, tape curve — with a flag in the knob's colour that rides along as you turn. Two visualizers on 16 LEVELS (SPECTRUM and FLOW), a loop line on every screen, a mixer and an all-tracks notes view.
-- **Safety:** firmware and file-hash checks before launch, a supervisor with watchdog and crash restart, a circuit breaker that falls back to stock, projects autosaved to the card. See [`docs/RECOVERY.md`](docs/RECOVERY.md).
+- **Synths (tracks 1–8):** eight instruments written for FM-STEP: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH and WAVETABLE, each with its own controls and factory sounds. Every track has gain and compressor, LFO, envelope, sub oscillator and drive filter, and a 3-band EQ that goes from +18 dB to a DJ-style kill. The classic Plaits-based sounds (Mutable Instruments) are still in the sound banks.
+- **Samples (tracks 9–16):** each sample track is a bank of 16 pads. Record from the rear inputs, from a phone or computer over USB-C, or from FM-STEP's own mix (up to 5 minutes, with input EQ, and the key and BPM it hears). Chop loops (even slices, on the hits, or your own markers), load folders as kits, and shape each pad: four play modes, trim with a zoomable waveform, tune, play a pad across the keys (chords too), EQ, filter, modulation, delay and reverb, and mute groups.
+- **Sequencer:** 128 patterns (banks A–H) of up to 64 steps. Up to 7 notes per step, pitch, velocity, length and timing per step, parameter locks, swing, chains, live recording of notes and knob moves, note repeat, and undo / redo. **GRID** is a piano roll for synths and a drum grid for samples. **SONG** arranges patterns into a song of up to 64 sections that stops at its end, so a whole track records in one take.
+- **Performance:** eight fader effects (low pass, high pass, slicer, stutter, delay, reverb, pan, volume), each with a second setting on the DATA encoder. Track and pad mutes and solos, two-step STOP (let the echoes ring, then silence), and the **MIXTAPE**, which records everything you hear to the card.
+- **Mix:** a mixer with level, pan and two sends, a master bus with compressor and limiter, and global dub delay, reverb, warmth and tape. Audio goes out and in over USB-C.
+- **Interface:** every page draws what it does to the sound: EQ over the track's live spectrum, filter curves, envelopes, waveforms. Knobs pick up the value instead of jumping, and show where they are and which way to turn. A visualizer shows the mix with its key, BPM and level.
+- **Safety:** firmware and file-hash checks before launch, a supervisor with watchdog and crash restart, a circuit breaker that falls back to stock, and projects autosaved to the card. See [`docs/RECOVERY.md`](docs/RECOVERY.md).
 
+![GRID: the piano roll](docs/press/now/grid-notes.png)
 ![EQ: cutting the low band, drawn over the live spectrum](docs/press/media/eq.gif)
-![SPECTRUM with the CUTOFF flag](docs/press/media/spectrum.gif)
 
 ## Install (players)
 
-1. Download `fmstep-0.9.15-sd.zip` from the [Releases](../../releases) page and check it against the `.sha256` file.
+1. Download `fmstep-0.9.58-sd.zip` from the [Releases](../../releases) page and check it against the `.sha256` file.
 2. **Back up your SD card.** Unzip and copy the `autorun` and `FMSTEP` folders to the root of the card.
 3. FM-STEP is **off** until you create an empty file named `ENABLE` inside the `FMSTEP` folder.
-4. Insert the card and power on. The MPC asks whether to start FM-STEP; choose stock (or do nothing) for the normal MPC.
-5. **Exit to stock:** SHIFT + STOP, then STOP. Emergency: hold POWER until off, remove the card, power on.
+4. Insert the card and power on. The MPC asks whether to run the card's autorun: yes starts FM-STEP; no (or doing nothing) keeps the normal MPC. If the MPC is plugged into a computer by USB-C when it powers on, it doesn't ask, so unplug it first.
+5. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC (about 20 seconds). Emergency: hold POWER until off, remove the card, power on.
 
 Full steps: [`docs/INSTALL.md`](docs/INSTALL.md). Controls: [`docs/CONTROLS.md`](docs/CONTROLS.md). Tested firmware: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 
@@ -36,10 +38,10 @@ The Go parts (UI app, supervisor) cross-compile anywhere; the C++ sound engine b
 
 ```sh
 ./build-on-mac.sh            # = docker (linux/arm64): make release
-# -> dist/fmstep-0.9.15-sd.zip (+ .sha256)
+# -> dist/fmstep-<version>-sd.zip (+ .sha256)
 ```
 
-Details, the reproducibility notes and the offline renderer (audition the engine on a computer): [`docs/BUILD.md`](docs/BUILD.md).
+Details, reproducibility notes and the offline renderer (audition the engine on a computer): [`docs/BUILD.md`](docs/BUILD.md).
 
 ## How it works
 
@@ -47,7 +49,7 @@ Details, the reproducibility notes and the offline renderer (audition the engine
 MPC boot → stock autorun prompt → launcher (autorun/autorun.sh: firmware + hash checks, copies to RAM)
   → fmstep-supervisor (stops the stock app, watchdog, restores stock on exit / crash)
     → fmstep-app (Go: UI, sequencer state, pads, knobs, screen)
-      → fmstep-dsp (C++: Plaits voices, effects, sequencer clock, audio, spectrum)
+      → fmstep-dsp (C++: synths, sampler, effects, sequencer clock, audio, spectrum)
 ```
 
 Nothing is written outside RAM and the SD card. Layout: `cmd/` (app, supervisor, lab tools), `internal/` (gfx drawing kit, panel/DRM screen, controls, sequencer, sounds), `dsp/` (sound engine), `launcher/`, `tools/` (packaging, fonts, press art, GIFs), `tests/` (host recovery simulation), `docs/`.
@@ -58,9 +60,9 @@ Built by **Darren Alexander Cole**, a moving-image and sound artist studying com
 
 ## Licence
 
-FM-STEP is free software: Copyright (C) 2026 Darren Alexander Cole, licensed under the **GNU General Public License v3.0 or later** — see [`LICENSE`](LICENSE). You can use, study, share and change it, and share your changed versions, as long as they stay under the GPL with their source available. (Versions up to 0.9.28 were first published under MIT; from 7 Nov 2026 the project is GPL-3.0-or-later.)
+FM-STEP is free software: Copyright (C) 2026 Darren Alexander Cole, licensed under the **GNU General Public License v3.0 or later**; see [`LICENSE`](LICENSE). You can use, study, share and change it, and share your changed versions, as long as they stay under the GPL with their source available. (Versions up to 0.9.28 were first published under MIT; from 7 Nov 2026 the project is GPL-3.0-or-later.)
 
-Third-party components keep their own licences (Plaits / Clouds / stmlib by Émilie Gillet: MIT; Inter: SIL OFL 1.1) — see [`THIRD_PARTY.md`](THIRD_PARTY.md).
+Third-party components keep their own licences (Plaits / Clouds / stmlib by Émilie Gillet: MIT; Inter: SIL OFL 1.1); see [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ## Contributing
 

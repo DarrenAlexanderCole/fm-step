@@ -2,6 +2,10 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## Docs — 30 Nov (early concept release)
+- 0.9.58 is the first **early concept release**. README, INSTALL, COMPATIBILITY, CONTROLS, the card's README and the press page (with its PDF) are brought up to date: synth and sample tracks, sampling, GRID, SONG, the fader's second settings, current screenshots, and test results through 0.9.58.
+- The interface GIFs are redrawn from the current code (FLOW, put away in 0.9.51, is gone from them).
+
 ## 0.9.58 — 30 Nov (visualizer shapes)
 - The SPECTRUM is drawn as columns of small shapes (a cell's side less 60%), coloured low / mid / high. Mids and highs are squares; in the very low end (under ~150 Hz) a column's shapes round into circles as it fills, so a heavy kick or 808 shows as a stack of dots. The line and peak hold stay on top.
 
@@ -109,7 +113,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
 - **SHIFT + LOOP in CHOP: PAD MAP**: the bank's 16 pads as laid out on the MPC, with name, wave, mode, mute group, FX and pitch; pads play and pick, PUSH opens one.
 
 ## 0.9.45 — 29 Nov (quick hand-back after Exit to Stock)
-- 0.9.44 test: SampleBoot menu starts FM-STEP, the stock app, SampQOL OS and SampQOL + HenrySkillz D.S.B. FM-STEP log clean (render max 2.4 ms, no xruns).
+- 0.9.44 test: the SampleBoot menu starts FM-STEP and the stock app. FM-STEP log clean (render max 2.4 ms, no xruns).
 - Exit to Stock: after asking for the restart the supervisor slept and never read systemd's stop signal, so every exit waited out the 20 s stop timeout ("State 'stop-sigterm' timed out. Killing."). It now leaves as soon as the signal comes (logged EXIT_BY_RESTART_SIGNAL). New recovery test.
 - Mute groups for CHOP: already in place. CHOP opens the SHAPER on the pads (since 0.9.26), where SHIFT + K3 sets MUTE GROUP, and sequenced pad hits choke the same way.
 - Engine unchanged from 0.9.44.

@@ -80,14 +80,14 @@ func TestGifFrames(t *testing.T) {
 	}
 	const frameDur = 60 * time.Millisecond
 
-	// 1. the knob flag riding along on the dub delay page
+	// 1. the knob flag riding along on the SUB + FILTER page (CUTOFF)
 	a.setMode(modePlay)
-	a.pageIdx = pageIndex("DUB DELAY")
+	a.pageIdx = pageIndex("SUB + FILTER")
 	for i := 0; i < 36; i++ {
-		v := 0.25 + 0.6*(0.5-0.5*math.Cos(float64(i)/35*2*math.Pi))
-		a.setVal("delay_feedback", v)
-		a.lastKey = "delay_feedback"
-		a.touched("delay_feedback")
+		v := 0.25 + 0.5*(0.5-0.5*math.Cos(float64(i)/35*2*math.Pi))
+		a.setVal("cutoff", v)
+		a.lastKey = "cutoff"
+		a.touched("cutoff")
 		spec(i, 0)
 		step(i)
 		a.updateSpec()
@@ -107,17 +107,8 @@ func TestGifFrames(t *testing.T) {
 		shot("eq", i)
 		time.Sleep(frameDur)
 	}
-	// 3. FLOW: two bars of the starter groove
 	a.ui.hits = nil
 	a.ui.touchKey = ""
-	a.ui.scope = 2
-	for i := 0; i < 48; i++ {
-		spec(i, 0)
-		step(i)
-		a.updateSpec()
-		shot("flow", i)
-		time.Sleep(frameDur)
-	}
 	// 4. the spectrum face while CUTOFF sweeps
 	a.ui.scope = 1
 	a.pageIdx = pageIndex("SUB + FILTER")

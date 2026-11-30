@@ -1,4 +1,4 @@
-# FM-STEP controls (v0.9.46)
+# FM-STEP controls (v0.9.58)
 
 The bottom pill on every screen says what the controls do there. This is the full list.
 
@@ -21,14 +21,13 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) |
 | KNOB FX | effects view · hold KNOB FX + pad from any view: pads 1–8 pick the fader effect, 9–16 switch effects on/off · SHIFT + KNOB FX: all effects off |
 | Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · DELAY (synced ping-pong) · REVERB · PAN · VOLUME. **DATA** (in the EFFECTS view, or while KNOB FX is held) sets the picked one's second setting, **PUSH** puts it back (0.9.55): LOW / HIGH PASS **RESONANCE** · SLICER **RATE** and STUTTER **LENGTH** (AUTO or 1/4 … 1/32) · DELAY **REPEATS**, SHIFT + DATA **TIME** (1/16 … 1/2) · REVERB **SIZE** (ROOM → HALL → WASH as the fader comes up) · PAN the pan itself (PUSH: centre) · VOLUME **MASTER or T1–T16** (the fader picks the track's level up; its number lights in the track colour while it sounds; PUSH: MASTER) |
-| DATA push on the MODEL page | mark the model **KEEP** (choosing the 4 instruments; the list goes to the logs) |
 | LOOP (tap) / hold LOOP + pad | **PATTERN LENGTH** of the playing pattern (a tap keeps it up until LOOP again; works over CHOP / SAMPLE too): pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pad 15 / 16 = one step less / more |
 | SHIFT + LOOP | **PATTERNS** (banks A–H, 128 patterns) from anywhere · again: the **PAD MAP** of that bank · again: PATTERNS |
 | ERASE + LOOP | clear the chain |
 | SHIFT + ERASE (twice) | erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes · in CHOP / SAMPLE: **copy a pad** (hit the pad to copy, then where it goes; PAD BANK in between for another bank; ERASE cancels) |
 | 16 LEVELS | the SPECTRUM (with the KEY, BPM and level of what plays) ↔ the pages (knobs keep working) |
 | PAD FX | **Sampler**: from any view opens the LIBRARY · in the LIBRARY = load the pick and CHOP it · in CHOP / SLICE = back to the LIBRARY |
-| SAMPLE RECORD (tap) | **MIXTAPE**: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · SAVE on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project) |
+| SAMPLE RECORD (tap) | **MIXTAPE**: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · KEEP on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project) |
 | MAIN VOLUME | output level |
 
 ## Views
