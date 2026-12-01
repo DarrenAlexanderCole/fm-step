@@ -39,8 +39,8 @@ EXIT TO STOCK
   automatically.
 
 SWITCHING OFF
-  Pick Stock in the menu, then switch off as usual. (POWER then B3 in
-  this HS Boot build opens its text list instead of switching off.)
+  In the menu, press POWER, then B3 to confirm. Or pick Stock and switch
+  off as usual.
 
 IF THE STOCK SOFTWARE CANNOT BE RESTARTED
   A red screen appears: press any PAD to reboot now, or push the DATA

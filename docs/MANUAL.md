@@ -1,4 +1,4 @@
-# FM-STEP manual (v0.10.0)
+# FM-STEP manual (v0.10.1)
 
 **A synth and sampler groovebox for the Akai MPC Sample.**
 FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.
@@ -15,7 +15,7 @@ This manual has four parts: **getting started** (install, the boot menu, help, l
 
 - An **Akai MPC Sample** on stock firmware **1.3.0.12** (Settings shows the version). On any other firmware FM-STEP refuses to start and the normal MPC starts instead.
 - An **exFAT SD card**, ideally a spare one.
-- `fm-step-0.10.0-experimental-mpc-sample-1.3.zip` from the [Releases page](https://github.com/DarrenAlexanderCole/fm-step/releases).
+- `fm-step-0.10.1-experimental-mpc-sample-1.3.zip` from the [Releases page](https://github.com/DarrenAlexanderCole/fm-step/releases).
 
 ### Install
 
@@ -56,7 +56,7 @@ The first time FM-STEP starts, **HELP** opens: six pages of quick reference. **S
 ### Leaving, and switching off
 
 - **Exit to stock: SHIFT + STOP, then STOP.** FM-STEP stops playback, saves, and restarts the MPC (about 20 s). The boot menu comes back: pick Stock or FM-STEP.
-- **Switching off:** pick **Stock** in the menu, then switch off as usual. (In this HS Boot build, POWER then B3 in the menu opens its text list instead of switching off; that's been reported to Henry.)
+- **Switching off:** in the menu, press **POWER**, then **B3** to confirm. Or pick **Stock** and switch off as usual.
 - **Emergency** (frozen or black screen): hold **POWER** until the MPC turns off, take the card out, power on. Nothing on the MPC itself was changed.
 - Your session is saved every 30 seconds and on exit.
 

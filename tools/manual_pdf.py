@@ -53,6 +53,6 @@ with sync_playwright() as p:
            margin={"top": "0.6in", "bottom": "0.7in", "left": "0.6in", "right": "0.6in"},
            display_header_footer=True, header_template="<span></span>",
            footer_template='<div style="font-size:8px;width:100%;text-align:center;color:#888">'
-                           'FM-STEP manual · v0.10.0 · <span class="pageNumber"></span> / <span class="totalPages"></span></div>')
+                           'FM-STEP manual · v0.10.1 · <span class="pageNumber"></span> / <span class="totalPages"></span></div>')
     b.close()
 print("wrote", sys.argv[1])
