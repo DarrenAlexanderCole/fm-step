@@ -26,7 +26,7 @@ The release card starts with **HS Boot**, the boot menu by Henry Skillz ([hs-boo
 
 `FMSTEP/ENABLE` is already on the card: picking FM-STEP in the menu is your choice to run it.
 
-A short guided tour runs the first time. Your projects and sounds are saved on the card (`FMSTEP/user/`), every 30 s and on exit. MIXTAPE recordings go to `FMSTEP/MIXTAPE/`; put your own WAVs in `FMSTEP/samples/` to chop them.
+The first time, a HELP screen opens: six pages of quick reference (screen buttons or − / + turn the pages, any other button closes it). **SHIFT + 16 LEVELS** brings it back any time. Your projects and sounds are saved on the card (`FMSTEP/user/`), every 30 s and on exit. MIXTAPE recordings go to `FMSTEP/MIXTAPE/`; put your own WAVs in `FMSTEP/samples/` to chop them.
 
 ## Leaving FM-STEP
 

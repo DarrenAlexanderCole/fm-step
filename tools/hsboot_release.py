@@ -3,7 +3,9 @@
 
 Card layout (firmware 1.3.0.12), unzip to the root of an exFAT SD card:
 
-  autorun/                HS Boot, built unchanged from its source at a pinned commit (MIT, LICENSE + NOTICE in boot/)
+  autorun/                HS Boot, built from its source at a pinned commit (MIT, LICENSE + NOTICE in boot/). Its
+                          cover art is trimmed to what this card shows (Stock's cover; FM-STEP brings its own):
+                          the covers for other community OSes and their catalogue are left out
   autorun/os/fm-step/     FM-STEP's entry: os.json, start.sh, cover, label, launch/autorun.sh
   FMSTEP/                 FM-STEP itself (binaries, licence, README); ENABLE is present because picking
                           FM-STEP in the menu is the opt-in
@@ -29,6 +31,10 @@ Install
   3. Eject the card properly, put it in the MPC Sample and power on.
   4. HS Boot's menu appears. Turn the encoder or tap a pad to pick FM-STEP,
      then push the encoder to start it.
+
+Help
+  SHIFT + 16 LEVELS opens a quick reference in FM-STEP (it opens once by
+  itself the first time).
 
 Leaving FM-STEP
   SHIFT + STOP, then STOP again to confirm. FM-STEP saves your session, the
@@ -67,8 +73,29 @@ def build_loader(src, commit, cc):
     subprocess.run(["tar", "-x", "-C", work], input=arch, check=True)
     env = dict(os.environ, CC=cc)
     run(["sh", "build.sh"], work, env)
-    run([sys.executable, "tools/make_card.py", "--layout", "1.3", "--theme", "records", "--branding", "official"], work)
-    return os.path.join(work, "out", "card-1.3-records-official")
+    run([sys.executable, "tools/make_card.py", "--layout", "1.3", "--theme", "records"], work)
+    return os.path.join(work, "out", "card-1.3-records")
+
+
+# What stays of HS Boot's boot/ folder besides the program files: its licences and notices, and the one cover
+# this card displays. A missing cover is drawn as a text label by the loader, so nothing else is needed.
+KEEP_ART = {"stock.png"}
+DROP_BOOT = {"COMMUNITY-OS.md"}
+
+
+def trim_loader(out):
+    art = os.path.join(out, "autorun", "boot", "art")
+    for name in sorted(os.listdir(art)):
+        p = os.path.join(art, name)
+        if name not in KEEP_ART:
+            shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+    for name in DROP_BOOT:
+        p = os.path.join(out, "autorun", "boot", name)
+        if os.path.exists(p):
+            os.remove(p)
+    for need in ("LICENSE.txt", "NOTICE.txt", "STB-LICENSE.txt", "hsboot", "hsrecords", "hs-menukey.so", "boot.sh", "back.sh"):
+        if not os.path.exists(os.path.join(out, "autorun", "boot", need)):
+            sys.exit(f"HS Boot card lacks boot/{need}")
 
 
 def main():
@@ -89,6 +116,7 @@ def main():
     if os.path.exists(a.out):
         shutil.rmtree(a.out)
     shutil.copytree(loader, a.out)
+    trim_loader(a.out)
     shutil.copytree(os.path.join(a.fmstep_card, "FMSTEP"), os.path.join(a.out, "FMSTEP"))
     open(os.path.join(a.out, "FMSTEP", "ENABLE"), "w").close()
 
@@ -104,9 +132,11 @@ def main():
     with open(os.path.join(a.out, "READ-ME-FIRST.txt"), "w") as f:
         f.write(README.format(version=a.version))
     with open(os.path.join(a.out, "FMSTEP", "HSBOOT.txt"), "w") as f:
-        f.write("This card's boot menu is HS Boot by Henry Skillz, built unchanged from\n"
+        f.write("This card's boot menu is HS Boot by Henry Skillz, built from\n"
                 "https://github.com/Holla-Back-Entertainment/hs-boot-loader at commit %s\n"
-                "(MIT licence: autorun/boot/LICENSE.txt and autorun/boot/NOTICE.txt).\n" % a.loader_commit)
+                "(MIT licence: autorun/boot/LICENSE.txt, NOTICE.txt and STB-LICENSE.txt).\n"
+                "Its program and scripts are unchanged; of its artwork only the Stock cover is\n"
+                "included, since that is the only one this card shows.\n" % a.loader_commit)
 
     # Deterministic zip, same rules as tools/package.py; scripts and binaries keep their execute bit.
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1767225600"))

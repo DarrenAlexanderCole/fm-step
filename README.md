@@ -27,8 +27,9 @@
 1. Download `fm-step-0.10.0-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
 2. **Use a spare exFAT SD card** (or back yours up). Unzip and copy everything to the root of the card, keeping the `autorun` and `FMSTEP` folders as they are.
 3. Insert the card and power on. **HS Boot**, Henry Skillz's boot menu, appears: turn the encoder or tap a pad to pick **FM-STEP**, push the encoder to start it. **Stock** starts the normal MPC. (If the MPC is plugged into a computer by USB-C when it powers on, the card's autorun doesn't run, so unplug it first.)
-4. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC, and the menu comes back.
-5. **Power off from the menu:** POWER, then **B3** (the right-hand button under the screen) for yes, B1 for no. Emergency: hold POWER until off, remove the card, power on.
+4. **Help:** SHIFT + 16 LEVELS opens a quick reference on the MPC (it also opens once on the first start).
+5. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC, and the menu comes back.
+6. **Power off from the menu:** POWER, then **B3** (the right-hand button under the screen) for yes, B1 for no. Emergency: hold POWER until off, remove the card, power on.
 
 Full steps: [`docs/INSTALL.md`](docs/INSTALL.md). Controls: [`docs/CONTROLS.md`](docs/CONTROLS.md). Tested firmware: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 
@@ -41,7 +42,7 @@ The Go parts (UI app, supervisor) cross-compile anywhere; the C++ sound engine b
 # -> dist/fm-step-<version>-experimental-mpc-sample-1.3.zip (+ .sha256)
 ```
 
-`make release` also fetches HS Boot at a pinned commit and builds it unchanged from its source for the release card; `make release-plain` builds FM-STEP alone, started by the stock autorun question. Details, reproducibility notes and the offline renderer (audition the engine on a computer): [`docs/BUILD.md`](docs/BUILD.md).
+`make release` also fetches HS Boot at a pinned commit and builds it from its source for the release card (its program unchanged; only the Stock cover from its artwork); `make release-plain` builds FM-STEP alone, started by the stock autorun question. Details, reproducibility notes and the offline renderer (audition the engine on a computer): [`docs/BUILD.md`](docs/BUILD.md).
 
 ## How it works
 
@@ -57,7 +58,7 @@ Nothing is written outside RAM and the SD card. Layout: `cmd/` (app, supervisor,
 
 ## Credits
 
-Built by **Darren Alexander Cole**, a moving-image and sound artist studying computational media in the Interactive Media & Game Development department at Worcester Polytechnic Institute, with the help of Claude, Anthropic's AI. The release card's boot menu is **HS Boot by Henry Skillz** ([hs-boot-loader](https://github.com/Holla-Back-Entertainment/hs-boot-loader), MIT), used with his blessing and built unchanged from his source. Inspiration, thanks and open-source components: [`CREDITS.md`](CREDITS.md) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
+Built by **Darren Alexander Cole**, a moving-image and sound artist studying computational media in the Interactive Media & Game Development department at Worcester Polytechnic Institute, with the help of Claude, Anthropic's AI. The release card's boot menu is **HS Boot by Henry Skillz** ([hs-boot-loader](https://github.com/Holla-Back-Entertainment/hs-boot-loader), MIT), used with his blessing and built from his source. Inspiration, thanks and open-source components: [`CREDITS.md`](CREDITS.md) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ## Licence
 

@@ -24,7 +24,7 @@ Needs Go 1.24.x, gcc/g++, git, python3, make.
 make test        # go vet, go test, host recovery simulation (25 cases)
 make dsp         # dsp/build.sh: fetch Plaits/Clouds/stmlib at pinned commits, build fmstep-dsp
 make dsp         # the sound engine (native arm64)
-make release     # test + arm64 Go binaries + HS Boot (pinned, built unchanged) + dist/fm-step-<version>-experimental-mpc-sample-1.3.zip (+ .sha256)
+make release     # test + arm64 Go binaries + HS Boot (pinned commit, built from source, art trimmed to the Stock cover) + dist/fm-step-<version>-experimental-mpc-sample-1.3.zip (+ .sha256)
 make release-plain   # FM-STEP alone, started by the stock autorun question; OFF until FMSTEP/ENABLE exists
 ```
 

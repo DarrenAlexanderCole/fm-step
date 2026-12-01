@@ -24,6 +24,10 @@ START
   card's autorun does not run: unplug the computer first, and plug it in
   once FM-STEP is running (USB-C carries audio both ways).
 
+HELP
+  SHIFT + 16 LEVELS: six pages of quick reference, any time. Screen
+  buttons or - / + turn the pages; any other button closes it.
+
 EXIT TO STOCK
   Press SHIFT + STOP, then STOP. FM-STEP stops playback, saves, and
   restarts the MPC (about 20 seconds). The boot menu comes back: Stock

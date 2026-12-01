@@ -471,6 +471,7 @@ type tourStep struct {
 type app struct {
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
+	help        helpState   // 0.10.0 HELP, replaces the tour (help.go)
 	in          inState     // 0.9.31 SAMPLE IN inputs (sampin.go)
 	nr          nrState     // 0.9.48 NOTE REPEAT (noterepeat.go)
 	grid        gridState   // 0.9.49 GRID (grid.go)
@@ -983,6 +984,9 @@ func (a *app) onKnob(k, value int) {
 	if delta == 0 {
 		return
 	}
+	if a.help.on { // 0.10.0: knobs change nothing behind HELP
+		return
+	}
 	if a.shift {
 		a.util.shiftUsed = true
 	}
@@ -1300,6 +1304,9 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 	if down && note != controls.BtnShift {
 		a.util.shiftUsed = true
 	}
+	if a.helpButton(note, down) { // 0.10.0: HELP (SHIFT + 16 LEVELS) owns every button while it is up
+		return
+	}
 	a.histPoke()
 	if down && a.shift && (note == controls.BtnMinus || note == controls.BtnPlus) && a.mode != modeConfirmExit && !a.util.menu {
 		if note == controls.BtnMinus { // 0.9.46: SHIFT + MINUS: undo · SHIFT + PLUS: redo
@@ -1498,6 +1505,9 @@ func (a *app) draw() {
 		}
 		if a.tapHeld && (a.tapTurned || time.Since(a.tapDownAt) >= tapPanelAfter) {
 			a.overlayTempo(s.C)
+		}
+		if a.help.on {
+			a.overlayHelp(s.C)
 		}
 		d := time.Since(t0)
 		a.present()
@@ -1767,11 +1777,12 @@ func main() {
 	a.migrate0941()        // 0.9.41, once
 	a.migrate0943()        // 0.9.43, once
 
-	_, err = os.Stat(filepath.Join(a.user, "tour_v8_done"))
-	a.tourDone = err == nil
-	a.tour = seqTour
-	if _, err := os.Stat(filepath.Join(a.user, "tour_v7_done")); err == nil {
-		a.tour = liveTour // sequencer tour already done: just the new controls
+	// 0.10.0: the guided tour is retired (its steps no longer matched the app and it
+	// could not be left); HELP (SHIFT + 16 LEVELS) opens by itself once instead.
+	a.tourDone = true
+	if _, err := os.Stat(filepath.Join(a.user, "help_v1_seen")); err != nil {
+		a.help = helpState{on: true}
+		a.log("HELP_FIRST_START")
 	}
 	tSession := ms()
 
@@ -1834,6 +1845,17 @@ func main() {
 				}
 				msg = msg[:1]
 				switch {
+				case a.help.on && (st == 0x99 || st == 0x89 || st == 0xA9): // 0.10.0 HELP: a pad closes it
+					if st == 0x99 && d2 > 0 {
+						a.helpClose()
+					}
+				case a.help.on && st == 0xB0 && d1 == controls.CCData: // HELP: DATA turns the pages
+					if d2 == 1 {
+						a.help.page = (a.help.page + 1) % len(helpPages)
+					} else if d2 == 127 {
+						a.help.page = (a.help.page + len(helpPages) - 1) % len(helpPages)
+					}
+					a.dirty = true
 				case st == 0xA9: // pad pressure
 					for i, n := range controls.PadNotes {
 						if n == d1 {
