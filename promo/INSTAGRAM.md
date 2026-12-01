@@ -23,3 +23,8 @@ Download, manual and source: link in bio (github.com/DarrenAlexanderCole/fm-step
 #MPCSample #Akai #MPC #groovebox #synth #sampler #beatmaking #FMsynthesis #opensource #musictech #mpcbeats #samplebased #hiphopproducer #dawless
 
 Replace @HENRY_HANDLE with Henry Skillz's Instagram handle before posting. Tag @rackears.io too once the listing is approved.
+
+## Facebook
+
+- **Cover photo:** `promo/fm-step-facebook-cover.png` (1640 × 624). Text, logo and screen sit in the centre, inside the strip that phones also show; the bottom-left corner stays clear for the profile picture. Made by `python3 tools/fb_cover.py <out.png>`.
+- **Posts:** the carousel slides and the reel above work on Facebook too; links to the press page show `docs/press/share.png` automatically.
