@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.9.59 — 1 Dec (the visualizer, redone: TERRAIN + MIX READINGS)
+- 16 LEVELS is a new visualizer. The spectrum of the last ~1.7 s is a wireframe landscape: the front ridge is now and older moments roll back toward the horizon, so a kick is a ridge that rolls away, a held pad a mountain range, a melody a ridge that steps from side to side. The loudest frequency is marked on the front ridge. A knob that sets a frequency flags it, and the mesh takes the colour of the knob being turned.
+- Beside it, live readings of the mix: **LOUD** (LUFS, ITU-R BS.1770: short-term 3 s as the number, momentary 0.4 s as the bar, with a mark at -14), **PEAK** (dB FS, last second), **PUNCH** (peak over RMS: how far the hits stand out of the mix), **STEREO** (a correlation dial: right = in phase, left = out of phase; W = how much of the mix is side), and the **LOW / MID / HIGH** balance leaning toward how it sounds (half an A-weighting, so raw bass energy does not swamp it), with the KEY and BPM it hears.
+- Engine: the visualizer tap keeps the side signal, and each SPEC line carries the K-weighted loudness and L·L, R·R, L·R since the last one (read on the reporting thread, nothing more on the audio thread). Check: a 1 kHz sine at full scale in both channels reads 0.0 LUFS; in antiphase, correlation -1. Audio renders identical to 0.9.58.
+- The squares from 0.9.58 are gone from the visualizer.
+
 ## Docs — 30 Nov (early concept release)
 - 0.9.58 is the **early concept** (no public download yet; the first experimental release comes later). Release zips no longer carry the boot-menu name and picture (test cards only). README, INSTALL, COMPATIBILITY, CONTROLS, the card's README and the press page (with its PDF) are brought up to date: synth and sample tracks, sampling, GRID, SONG, the fader's second settings, current screenshots, and test results through 0.9.58.
 - The interface GIFs are redrawn from the current code (FLOW, put away in 0.9.51, is gone from them).

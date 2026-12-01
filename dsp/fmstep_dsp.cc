@@ -2538,7 +2538,11 @@ static void* OutThread(void*) {
         v = v < 0 ? 0 : v > 255 ? 255 : v;
         snprintf(hex + 2 * b, 3, "%02x", v);
       }
-      printf("SPEC %.3f %.3f %s\n", g_scope.peak_l.exchange(0), g_scope.peak_r.exchange(0), hex);
+      // 0.9.59: + K-weighted mean square (L+R), and mean L*L, R*R, L*R since the last line
+      float kms = 0, ll = 0, rr = 0, lr = 0;
+      g_scope.Stats(&kms, &ll, &rr, &lr);
+      printf("SPEC %.3f %.3f %s %.3e %.3e %.3e %.3e\n", g_scope.peak_l.exchange(0), g_scope.peak_r.exchange(0), hex,
+             kms, ll, rr, lr);
     }
     // 0.9.30 USB check: when a phone / computer starts or stops reading, the
     // level sent (UL, ~12 per second, while it reads) and the 10 s peak.

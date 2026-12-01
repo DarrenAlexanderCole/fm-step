@@ -8,11 +8,9 @@ package main
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"fmstep/internal/gfx"
-	"fmstep/internal/seq"
 )
 
 const specBands = 48
@@ -156,113 +154,6 @@ func (a *app) specCurve(vals *[specBands]float64, x0, y0, x1, y1, dbMin, dbMax f
 }
 
 // ------------------------------------------------------------------ visualizer
-
-func (a *app) drawScopeV2(c *gfx.Canvas) {
-	a.updateSpec()
-	sp := &a.ui.spec
-	col := tcol(a.proj.Track)
-	// title row: what is playing
-	c.Text(10, 31, "VISUALIZER", gfx.Big, uText, gfx.Left|gfx.Mid)
-	info := fmt.Sprintf("%d BPM", int(math.Round(a.proj.G["tempo"])))
-	if a.sq.playing && a.sq.posPat >= 0 {
-		info = fmt.Sprintf("%s  ·  BAR %d  ·  %s", patName(a.sq.posPat), a.sq.posStep/16+1, info)
-	}
-	c.Text(310, 32, info, gfx.Label, uDim, gfx.Right|gfx.Mid)
-
-	const x0, y0, x1, y1 = 10.0, 42.0, 286.0, 170.0
-	c.RoundRect(6, 39, 284, 134, 10, uPanel, 1)
-	// grid: + marks at frequency / level crossings
-	for _, f := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} {
-		x := logX(f, x0, x1)
-		for _, db := range []float64{-12, -24, -36, -48, -60} {
-			y := y1 - (db+72)/72*(y1-y0)
-			c.Line(x-1.5, y, x+1.5, y, 0.6, 0xFFFFFF, 0.10)
-			c.Line(x, y-1.5, x, y+1.5, 0.6, 0xFFFFFF, 0.10)
-		}
-	}
-	for _, l := range []struct {
-		f float64
-		t string
-	}{{50, "50"}, {100, "100"}, {500, "500"}, {1000, "1K"}, {5000, "5K"}, {10000, "10K"}} {
-		c.Text(logX(l.f, x0, x1), 165, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
-	}
-	// peak hold (faint), then the spectrum: flat fill in the track colour,
-	// a soft halo and a crisp white line
-	pxs, pys := a.specCurve(&sp.peak, x0, y0, x1, y1, -72, 0)
-	c.Polyline(pxs, pys, 0.8, uText, 0.25)
-	xs, ys := a.specCurve(&sp.show, x0, y0, x1, y1, -72, 0)
-	a.specShapes(c, x0, y0, x1, y1)
-	// a knob being turned washes the spectrum in its colour, and a knob that
-	// sets a frequency marks it on the spectrum
-	kk, env := a.turning()
-	if kk >= 0 {
-		c.FillBetween(xs, ys, y1, knobCols[kk], 0.30*env)
-	}
-	a.knobFlag(c, x0, y0, x1, y1)
-	c.Polyline(xs, ys, 3, col, 0.25)
-	c.Polyline(xs, ys, 1.3, uText, 1)
-	a.scopeReadout(c)
-
-	// L / R meters
-	for i := 0; i < 2; i++ {
-		x := 297 + float64(i)*9
-		c.RoundRect(x, 42, 5, 128, 2.5, uPanel, 1)
-		db := 20 * math.Log10(sp.lvl[i]+1e-6)
-		h := math.Max(0, math.Min(1, (db+48)/48)) * 128
-		mc := uint32(0x5FD414)
-		if db > -6 {
-			mc = uOrange
-		}
-		if db > -1 {
-			mc = uRed
-		}
-		c.RoundRect(x, 170-h, 5, h, 2.5, mc, 1)
-		pk := 20 * math.Log10(sp.lvlPk[i]+1e-6)
-		py := 170 - math.Max(0, math.Min(1, (pk+48)/48))*128
-		c.Line(x, py, x+5, py, 1, uText, 0.8)
-	}
-	c.Text(299.5, 177, "L", gfx.Small, uFaint, gfx.Center|gfx.Mid)
-	c.Text(308.5, 177, "R", gfx.Small, uFaint, gfx.Center|gfx.Mid)
-
-	// tracks: a light per track that flashes on each hit
-	now := time.Now()
-	for t := 0; t < seq.Tracks; t++ {
-		x := 14 + float64(t)*16
-		hit := now.Sub(a.sq.flash[t])
-		tc := tcol(t)
-		if a.proj.Tracks[t].Muted {
-			c.Circle(x, 186, 3, uFaint, 1)
-			continue
-		}
-		if hit < 300*time.Millisecond {
-			g := 1 - float64(hit)/float64(300*time.Millisecond)
-			c.Glow(x, 186, 9, tc, 0.7*g)
-			c.Circle(x, 186, 4, tc, 1)
-		} else {
-			c.Circle(x, 186, 3, tc, 0.35)
-		}
-	}
-	if a.sq.playing || now.Sub(sp.data) < 300*time.Millisecond {
-		a.animate(now.Add(40 * time.Millisecond)) // 0.9.54: ~25 frames a second (was 10), also for sound not from the sequencer
-	}
-	// effects that are on
-	x := 140.0
-	for i, ft := range faderTargets {
-		if !a.fxOn(i) {
-			continue
-		}
-		lab := strings.SplitN(ft.label, " ", 2)[0]
-		w := gfx.Small.Width(lab) + 10
-		if x+w > 312 {
-			break
-		}
-		c.RoundRect(x, 180, w, 12, 6, rgb7(ft.col), 0.85)
-		c.Text(x+w/2, 186, lab, gfx.Small, uBG, gfx.Center|gfx.Mid)
-		x += w + 4
-	}
-	a.knobBars(c, 199)
-	a.uiBottom(c, "16 LEVELS: BACK TO THE PAGES  ·  TURN K1-K3 AND WATCH")
-}
 
 // specShapes (0.9.58): the spectrum as columns of small shapes, coloured by
 // zone (lows, mids, highs). Mids and highs stay square; in the very low end

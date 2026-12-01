@@ -289,12 +289,19 @@ type dsp struct {
 	peakL  float64
 	peakR  float64
 	specAt time.Time
+	mix    []mixSample // 0.9.59: loudness / stereo readings, ~50 a second, the last few seconds
+}
+
+// mixSample: one SPEC line's mix reading (means since the line before).
+type mixSample struct {
+	at                  time.Time
+	kms, ll, rr, lr, pk float64
 }
 
 // parseSpec reads "SPEC peakL peakR hex": 48 bands, one byte each, 0..255 = -90..0 dB.
 func (d *dsp) parseSpec(line string) {
 	f := strings.Fields(line)
-	if len(f) != 4 || len(f[3]) != 96 {
+	if (len(f) != 4 && len(f) != 8) || len(f[3]) != 96 {
 		return
 	}
 	l, _ := strconv.ParseFloat(f[1], 64)
@@ -306,7 +313,22 @@ func (d *dsp) parseSpec(line string) {
 			d.spec[b] = float64(v)*90/255 - 90
 		}
 	}
-	d.peakL, d.peakR, d.specAt = l, r, time.Now()
+	now := time.Now()
+	d.peakL, d.peakR, d.specAt = l, r, now
+	if len(f) == 8 {
+		var v [4]float64
+		for i := range v {
+			v[i], _ = strconv.ParseFloat(f[4+i], 64)
+		}
+		d.mix = append(d.mix, mixSample{now, v[0], v[1], v[2], v[3], math.Max(l, r)})
+		cut := 0
+		for cut < len(d.mix) && now.Sub(d.mix[cut].at) > 3500*time.Millisecond {
+			cut++
+		}
+		if cut > 0 {
+			d.mix = append(d.mix[:0], d.mix[cut:]...)
+		}
+	}
 	d.specMu.Unlock()
 }
 

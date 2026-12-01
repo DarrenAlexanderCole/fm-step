@@ -49,6 +49,7 @@ type uiState struct {
 	mixer     bool      // tracks view shows the mixer (else the notes of all tracks)
 	lastScope int       // the visualizer face the middle button returns to
 	spec      specState
+	ter       terrain   // 0.9.59: the visualizer landscape
 	bank      bankCache // sound names of the bank on screen
 	frames    int
 	sent      int // frames that changed the panel

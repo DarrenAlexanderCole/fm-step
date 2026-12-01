@@ -1,4 +1,4 @@
-# FM-STEP controls (v0.9.58)
+# FM-STEP controls (v0.9.59)
 
 The bottom pill on every screen says what the controls do there. This is the full list.
 
@@ -25,7 +25,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SHIFT + LOOP | **PATTERNS** (banks A–H, 128 patterns) from anywhere · again: the **PAD MAP** of that bank · again: PATTERNS |
 | ERASE + LOOP | clear the chain |
 | SHIFT + ERASE (twice) | erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes · in CHOP / SAMPLE: **copy a pad** (hit the pad to copy, then where it goes; PAD BANK in between for another bank; ERASE cancels) |
-| 16 LEVELS | the SPECTRUM (with the KEY, BPM and level of what plays) ↔ the pages (knobs keep working) |
+| 16 LEVELS | the VISUALIZER ↔ the pages (knobs keep working): the mix as a landscape of its last ~2 s (front = now), with LOUD (LUFS), PEAK, PUNCH, STEREO (correlation, width), LOW / MID / HIGH balance, KEY and BPM |
 | PAD FX | **Sampler**: from any view opens the LIBRARY · in the LIBRARY = load the pick and CHOP it · in CHOP / SLICE = back to the LIBRARY |
 | SAMPLE RECORD (tap) | **MIXTAPE**: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · KEEP on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project) |
 | MAIN VOLUME | output level |

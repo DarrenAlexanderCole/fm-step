@@ -53,6 +53,8 @@ func TestGifFrames(t *testing.T) {
 			a.dsp.spec[b] = math.Max(-88, v)
 		}
 		a.dsp.peakL, a.dsp.peakR, a.dsp.specAt = 0.3+0.4*kick, 0.28+0.4*kick, time.Now()
+		ms := 0.01 + 0.02*kick // mix readings for the visualizer (0.9.59)
+		a.dsp.mix = append(a.dsp.mix, mixSample{time.Now(), ms * 1.3, ms, ms * 0.9, ms * 0.75, 0.3 + 0.4*kick})
 	}
 	shot := func(seqName string, i int) {
 		a.draw()

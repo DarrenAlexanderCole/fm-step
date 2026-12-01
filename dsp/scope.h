@@ -13,6 +13,7 @@ static const int kScopeN = 2048, kScopeRing = 4096, kScopeBands = 48;
 
 struct Scope {
   float ring[kScopeRing] = {};
+  float side[kScopeRing] = {};  // 0.9.59: 0.5 * (l - r), for the stereo and loudness readings
   std::atomic<unsigned> w{0};
   std::atomic<float> peak_l{0}, peak_r{0};
 
@@ -20,6 +21,7 @@ struct Scope {
   inline void Push(float l, float r) {
     unsigned i = w.load(std::memory_order_relaxed);
     ring[i & (kScopeRing - 1)] = 0.5f * (l + r);
+    side[i & (kScopeRing - 1)] = 0.5f * (l - r);
     w.store(i + 1, std::memory_order_release);
   }
   inline void Peaks(float l, float r) {  // per block
@@ -48,6 +50,50 @@ struct Scope {
       float amp = 2.0f * sqrtf(p) / (0.5f * kScopeN);
       out[b] = 20.0f * log10f(amp + 1e-5f);
     }
+  }
+
+  // reader thread (0.9.59): the samples pushed since the last call, as
+  // mean squares: K-weighted loudness (ITU-R BS.1770 at 48 kHz, L and R
+  // summed), and L*L, R*R, L*R for level, correlation and width.
+  // Returns false when nothing new arrived.
+  unsigned stat_r = 0;
+  double ks[2][2][2] = {};
+  bool Stats(float* kms, float* ll, float* rr, float* lr) {
+    unsigned end = w.load(std::memory_order_acquire);
+    unsigned n = end - stat_r;
+    if (n == 0) return false;
+    if (n > kScopeRing - 256) { stat_r = end - (kScopeRing - 256); n = kScopeRing - 256; }
+    static const double b0[3] = {1.53512485958697, -2.69169618940638, 1.19839281085285};
+    static const double a0[3] = {1.0, -1.69065929318241, 0.73248077421585};
+    static const double b1[3] = {1.0, -2.0, 1.0};
+    static const double a1[3] = {1.0, -1.99004745483398, 0.99007225036621};
+    double sk = 0, sll = 0, srr = 0, slr = 0;
+    for (unsigned i = 0; i < n; ++i) {
+      unsigned k = (stat_r + i) & (kScopeRing - 1);
+      double m = ring[k], d = side[k];
+      double ch[2] = {m + d, m - d};
+      for (int c = 0; c < 2; ++c) {
+        double x = ch[c];
+        // stage 1: high shelf (direct form II transposed)
+        double y = b0[0] * x + ks[c][0][0];
+        ks[c][0][0] = b0[1] * x - a0[1] * y + ks[c][0][1];
+        ks[c][0][1] = b0[2] * x - a0[2] * y;
+        // stage 2: high pass (RLB)
+        double z = b1[0] * y + ks[c][1][0];
+        ks[c][1][0] = b1[1] * y - a1[1] * z + ks[c][1][1];
+        ks[c][1][1] = b1[2] * y - a1[2] * z;
+        sk += z * z;
+      }
+      sll += ch[0] * ch[0];
+      srr += ch[1] * ch[1];
+      slr += ch[0] * ch[1];
+    }
+    stat_r = end;
+    *kms = (float)(sk / n);
+    *ll = (float)(sll / n);
+    *rr = (float)(srr / n);
+    *lr = (float)(slr / n);
+    return true;
   }
 
   static void FFT(std::complex<float>* a, int n) {
