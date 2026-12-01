@@ -2,7 +2,7 @@
 
 | Firmware | `/usr/bin/MPC Sample` SHA-256 | `ac50.service` SHA-256 | Launcher | Tested on hardware |
 |---|---|---|---|---|
-| **1.3.0.12** | b6584cba76e416e432ad202509099d34373dc2c3d6a8fb625f5678bf0193b508 | 6b2dc52826263daf19c6f1a945c94bd7ba69b15eb7843df68eebdd63ea311e5d | starts FM-STEP | **yes**: one MPC Sample, 3–30 Nov 2026, every build 0.1 → 0.9.58 |
+| **1.3.0.12** | b6584cba76e416e432ad202509099d34373dc2c3d6a8fb625f5678bf0193b508 | 6b2dc52826263daf19c6f1a945c94bd7ba69b15eb7843df68eebdd63ea311e5d | starts FM-STEP | **yes**: one MPC Sample, 3 Nov – 1 Dec 2026, every build 0.1 → 0.9.59; 0.9.58 on also from HS Boot's menu |
 | any other | — | — | refuses, stock starts | — |
 
 Stock hashes from am-mod (MIT); confirmed on the test unit (launcher log `FIRMWARE_OK version=1.3.0.12`).

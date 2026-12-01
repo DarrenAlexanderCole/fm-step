@@ -5,8 +5,12 @@ SOURCE_DATE_EPOCH ?= 1767225600
 GOFLAGS_REPRO := -trimpath -buildvcs=false -ldflags="-s -w -buildid="
 export SOURCE_DATE_EPOCH CGO_ENABLED=0
 
-.PHONY: all arm64 host test package probe lab synth club dsp release clean
-APP_VERSION := 0.9.59
+.PHONY: all arm64 host test package probe lab synth club dsp release release-plain hsboot-src clean
+APP_VERSION := 0.10.0
+# HS Boot, Henry Skillz's boot menu (MIT), built from source at this commit for the release card (art trimmed: tools/hsboot_release.py).
+HSBOOT_REPO := https://github.com/Holla-Back-Entertainment/hs-boot-loader
+HSBOOT_COMMIT := 54bcc633645e5a3c46a97d016a1a3c80665154b5
+HSBOOT_DIR ?= build/hs-boot-loader
 all: package
 
 arm64:
@@ -66,9 +70,23 @@ dsp:
 	sh dsp/build.sh
 	mkdir -p build/arm64 && cp dsp/fmstep-dsp build/arm64/fmstep-dsp
 
-# Public release: everything from source, tests, and an SD-card zip that is
-# OFF until the user creates FMSTEP/ENABLE.
-release: test arm64 dsp
+# Public release (experimental): FM-STEP as an entry in HS Boot's menu, one card zip for firmware 1.3.0.12.
+# build/arm64/fmstep-dsp must already be built (make dsp on arm64, or the cross build in docs/BUILD.md).
+release: test arm64 hsboot-src
+	test -x build/arm64/fmstep-dsp || { echo "build/arm64/fmstep-dsp missing: make dsp first"; exit 1; }
+	python3 tools/package.py --version $(APP_VERSION) \
+	  --supervisor build/arm64/fmstep-supervisor --app build/arm64/fmstep \
+	  --dsp build/arm64/fmstep-dsp --out dist/release-sd
+	python3 tools/hsboot_release.py --version $(APP_VERSION) --fmstep-card dist/release-sd \
+	  --loader $(HSBOOT_DIR) --loader-commit $(HSBOOT_COMMIT) \
+	  --out dist/release-card --zip dist/fm-step-$(APP_VERSION)-experimental-mpc-sample-1.3.zip
+
+hsboot-src:
+	test -d $(HSBOOT_DIR)/.git || git clone $(HSBOOT_REPO) $(HSBOOT_DIR)
+	cd $(HSBOOT_DIR) && (git cat-file -e $(HSBOOT_COMMIT)^{commit} 2>/dev/null || git fetch origin) && git checkout -q $(HSBOOT_COMMIT)
+
+# FM-STEP alone, started by the stock autorun question (no boot menu). OFF until FMSTEP/ENABLE exists.
+release-plain: test arm64 dsp
 	python3 tools/package.py --version $(APP_VERSION) \
 	  --supervisor build/arm64/fmstep-supervisor --app build/arm64/fmstep \
 	  --dsp build/arm64/fmstep-dsp \

@@ -1,4 +1,4 @@
-# FM-STEP controls (v0.9.59)
+# FM-STEP controls (v0.10.0)
 
 The bottom pill on every screen says what the controls do there. This is the full list.
 
@@ -12,6 +12,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | K1 · K2 · K3 | the three settings shown (colours: K1 cyan, K2 orange, K3 magenta); SHIFT for the alternates shown in orange |
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
+| SHIFT + 16 LEVELS | **HELP** (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close |
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
 | RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row |
 | − / + | octave |

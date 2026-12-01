@@ -19,7 +19,7 @@ COMPAT='@COMPAT@'
 PAYLOAD='@PAYLOAD@'
 
 DIR=$(cd "$(dirname "$0")" && pwd)
-# 0.9.43: also runs from SampleBoot's boot menu, as <card>/autorun/mods/<name>/
+# 0.9.43: also runs from a boot menu, as <card>/autorun/mods/<name>/ (HS Boot's FM-STEP entry uses this)
 case "$DIR" in
     */autorun/mods/*) SD="${DIR%/autorun/mods/*}" ;;
     *) SD=$(dirname "$DIR") ;;
