@@ -2,10 +2,12 @@
 
 **A synth and sampler groovebox that runs on the Akai MPC Sample.** Eight synth tracks, eight sample tracks, a step sequencer with a piano roll and a song arranger, live performance effects, and an interface that draws the sound as you play. It launches from the SD card next to the stock firmware: nothing is flashed, and the normal MPC is always one exit away.
 
-![SONG: the arranger, with each track's lanes under the sections and the playhead running through](docs/press/now/song.png)
-![The knob flag riding with CUTOFF on the SUB + FILTER page](docs/press/media/flag.gif)
+![Knob pick-up: K2's marker travels to the CUTOFF value, catches it, and the value follows the knob](docs/press/media/pickup.gif)
+![FM-STEP as a record in HS Boot's menu, next to Stock](docs/press/now/hsboot-menu.png)
 
 > **First experimental release: v0.10.0, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+
+**New in 0.10.0:** it boots from [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, knobs pick up the value instead of jumping (a marker shows where the knob is and which way to turn), the visualizer reads the mix as a landscape with loudness, punch and stereo, and SHIFT + 16 LEVELS opens HELP on the MPC.
 
 **Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -21,6 +23,8 @@
 
 ![GRID: the piano roll](docs/press/now/grid-notes.png)
 ![EQ: cutting the low band, drawn over the live spectrum](docs/press/media/eq.gif)
+![The visualizer: the mix as a landscape, with loudness, punch and stereo readings](docs/press/media/visualizer.gif)
+![SONG: the arranger, with each track's lanes under the sections](docs/press/now/song.png)
 
 ## Install (players)
 
