@@ -7,10 +7,11 @@ The press page's look (warm paper, ink, the MPC's dark screen, the eight track c
 | Size | Use | Command |
 |---|---|---|
 | 1080 × 1920 (9:16) | Reels, TikTok, Shorts, Stories | `python3 tools/promo.py story --screen <gif/png/mp4> --caption "..." --out promo/<name>.mp4` (or `.png`) |
+| 1080 × 1080 (1:1) | feed posts: Instagram, Facebook, forums, catalog listings | `python3 tools/promo.py square --screen <gif/png/mp4> --caption "..." --out promo/<name>.mp4` (or `.png`) |
 | 1200 × 630 | link previews (Facebook, X, Discord, iMessage) | `python3 tools/promo.py card --screen <png> --out docs/press/share.png` |
 
 `--screen` takes any 4:3 picture or loop of the MPC's screen (the GIFs in `docs/press/media/`, the stills in `docs/press/now/`, or your own screen recording cropped to the screen). `--secs` sets a video's length (default 12 s; the screen loops). Layout and colours: `tools/promo/theme.html`. Needs Playwright (Chromium) and ffmpeg.
 
-Ready-made here: `fm-step-story-pickup.mp4`, `fm-step-story-visualizer.mp4`, `fm-step-story-eq.mp4`, `fm-step-story-menu.png`.
+Ready-made here (v0.10.1): stories `fm-step-story-pickup.mp4`, `-visualizer.mp4`, `-eq.mp4`, `-menu.png`, `-help.png`; squares `fm-step-square-pickup.mp4`, `-visualizer.mp4`, `-menu.png`; the link card is `docs/press/share.png`.
 
 Credit line to use with posts: *Boots with HS Boot by Henry Skillz* (github.com/Holla-Back-Entertainment/hs-boot-loader).
