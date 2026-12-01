@@ -5,9 +5,9 @@
 ![Knob pick-up: K2's marker travels to the CUTOFF value, catches it, and the value follows the knob](docs/press/media/pickup.gif)
 ![FM-STEP as a record in HS Boot's menu, next to Stock](docs/press/now/hsboot-menu.png)
 
-> **First experimental release: v0.10.0, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+> **Experimental release v0.10.1, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
 
-**New in 0.10.0:** it boots from [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, knobs pick up the value instead of jumping (a marker shows where the knob is and which way to turn), the visualizer reads the mix as a landscape with loudness, punch and stereo, and SHIFT + 16 LEVELS opens HELP on the MPC.
+**New in 0.10.1:** HELP shows the right buttons, and POWER then B3 in the menu switches off (fixed in HS Boot by Henry Skillz). **New in 0.10.0:** it boots from [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, knobs pick up the value instead of jumping (a marker shows where the knob is and which way to turn), the visualizer reads the mix as a landscape with loudness, punch and stereo, and SHIFT + 16 LEVELS opens HELP on the MPC.
 
 **Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -28,12 +28,12 @@
 
 ## Install (players)
 
-1. Download `fm-step-0.10.0-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
+1. Download `fm-step-0.10.1-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
 2. **Use a spare exFAT SD card** (or back yours up). Unzip and copy everything to the root of the card, keeping the `autorun` and `FMSTEP` folders as they are.
 3. Insert the card and power on. **HS Boot**, Henry Skillz's boot menu, appears: turn the encoder or tap a pad to pick **FM-STEP**, push the encoder to start it. **Stock** starts the normal MPC. (If the MPC is plugged into a computer by USB-C when it powers on, the card's autorun doesn't run, so unplug it first.)
 4. **Help:** SHIFT + 16 LEVELS opens a quick reference on the MPC (it also opens once on the first start).
 5. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC, and the menu comes back.
-6. **Switching off:** pick **Stock** in the menu, then switch off as usual. (HS Boot 1.3's own POWER → B3 power-off currently opens its text list instead; reported to Henry.) Emergency: hold POWER until off, remove the card, power on.
+6. **Switching off:** in the menu, press **POWER**, then **B3** to confirm (or pick Stock and switch off as usual). Emergency: hold POWER until off, remove the card, power on.
 
 Full steps: [`docs/INSTALL.md`](docs/INSTALL.md). Controls: [`docs/CONTROLS.md`](docs/CONTROLS.md). Tested firmware: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 

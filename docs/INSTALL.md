@@ -4,17 +4,17 @@ FM-STEP runs **from the SD card**, next to the stock MPC Sample software. It nev
 
 The release card starts with **HS Boot**, the boot menu by Henry Skillz ([hs-boot-loader](https://github.com/Holla-Back-Entertainment/hs-boot-loader), MIT). You pick FM-STEP or Stock there each time you power on.
 
-> **v0.10.0 is the first experimental release.** It works, but expect rough edges. Use a spare card or back yours up.
+> **v0.10.1 is an experimental release.** It works, but expect rough edges. Use a spare card or back yours up.
 
 ## You need
 
 - An Akai MPC Sample on stock firmware **1.3.0.12** (see [COMPATIBILITY.md](COMPATIBILITY.md)). On any other firmware FM-STEP refuses and the stock software starts.
 - An exFAT SD card, ideally a spare one.
-- `fm-step-0.10.0-experimental-mpc-sample-1.3.zip` from the Releases page, or your own build (see [BUILD.md](BUILD.md)).
+- `fm-step-0.10.1-experimental-mpc-sample-1.3.zip` from the Releases page, or your own build (see [BUILD.md](BUILD.md)).
 
 ## Steps
 
-1. Check the download: `shasum -a 256 fm-step-0.10.0-experimental-mpc-sample-1.3.zip` must match the `.sha256` file.
+1. Check the download: `shasum -a 256 fm-step-0.10.1-experimental-mpc-sample-1.3.zip` must match the `.sha256` file.
 2. Unzip and copy **everything** to the **root** of the SD card: `READ-ME-FIRST.txt` and the folders **`autorun`** and **`FMSTEP`**. (Updating an older FM-STEP card: merge the `FMSTEP` folder to keep your projects in `FMSTEP/user/`.)
 3. macOS only: remove the hidden `._` files Finder adds, then eject properly:
    ```sh
@@ -35,7 +35,7 @@ The first time, a HELP screen opens: six pages of quick reference (screen button
 
 ## Switching off
 
-Pick **Stock** in the menu, then switch off as you normally would. (In this HS Boot build, POWER → B3 in the menu opens HS Boot's text list instead of switching off; reported to HS Boot's author.) Holding POWER until the MPC turns off is always safe once your session is saved.
+In the menu, press **POWER**, then **B3** to confirm. Or pick **Stock** and switch off as you normally would. (Fixed in HS Boot by Henry Skillz for 0.10.1; on 0.10.0, POWER then B3 opened the text list instead, so use Stock there.) Holding POWER until the MPC turns off is always safe once your session is saved.
 
 ## Turning it off / removing it
 
