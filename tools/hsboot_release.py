@@ -150,13 +150,13 @@ def main():
         f.write("This card's boot menu is HS Boot by Henry Skillz, built from\n"
                 "https://github.com/Holla-Back-Entertainment/hs-boot-loader at commit %s\n"
                 "(MIT licence: autorun/boot/LICENSE.txt, NOTICE.txt and STB-LICENSE.txt).\n"
-                "Its programs are unchanged. Its boot script carries FM-STEP's fixes, listed in\n"
-                "autorun/boot/FM-STEP-CHANGES.txt and sent to Henry. Of its artwork only the\n"
-                "Stock cover is included, since that is the only one this card shows.\n" % a.loader_commit)
-    with open(os.path.join(a.out, "autorun", "boot", "FM-STEP-CHANGES.txt"), "w") as f:
-        f.write("Changes FM-STEP made to HS Boot's source before building this card:\n\n")
-        for name in sorted(os.listdir(PATCHES)) if os.path.isdir(PATCHES) else []:
-            if name.endswith(".patch"):
+                "Of its artwork only the Stock cover is included, since that is the only one\n"
+                "this card shows.\n" % a.loader_commit)
+    patches = sorted(n for n in os.listdir(PATCHES) if n.endswith(".patch")) if os.path.isdir(PATCHES) else []
+    if patches:   # only when FM-STEP carries a fix Henry's loader doesn't have yet
+        with open(os.path.join(a.out, "FMSTEP", "HSBOOT.txt"), "a") as f:
+            f.write("\nFM-STEP changed its boot script before building (sent to Henry):\n\n")
+            for name in patches:
                 f.write("== %s ==\n%s\n" % (name, open(os.path.join(PATCHES, name)).read()))
 
     # Deterministic zip, same rules as tools/package.py; scripts and binaries keep their execute bit.

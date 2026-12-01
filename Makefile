@@ -9,7 +9,7 @@ export SOURCE_DATE_EPOCH CGO_ENABLED=0
 APP_VERSION := 0.10.1
 # HS Boot, Henry Skillz's boot menu (MIT), built from source at this commit for the release card (art trimmed: tools/hsboot_release.py).
 HSBOOT_REPO := https://github.com/Holla-Back-Entertainment/hs-boot-loader
-HSBOOT_COMMIT := 54bcc633645e5a3c46a97d016a1a3c80665154b5
+HSBOOT_COMMIT ?= 7f0c19ded38d1ceb78bebb8e59bfbff2d7ee8bcb
 HSBOOT_DIR ?= build/hs-boot-loader
 all: package
 
