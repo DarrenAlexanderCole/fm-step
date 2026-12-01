@@ -5,7 +5,8 @@
     python3 tools/promo.py story  --screen docs/press/now/hsboot-menu.png --out promo/x.png
     python3 tools/promo.py card   --screen docs/press/now/hsboot-menu.png --out docs/press/share.png
 
-story = 1080 x 1920 (9:16: Reels, TikTok, Shorts, Stories); card = 1200 x 630 (link previews on
+story = 1080 x 1920 (9:16: Reels, TikTok, Shorts, Stories); square = 1080 x 1080 (feed posts,
+Instagram, Facebook, forums); card = 1200 x 630 (link previews on
 Facebook, X, Discord, iMessage). The layout comes from tools/promo/theme.html, rendered by Chromium
 (Playwright); a GIF or MP4 screen is laid into the bezel with ffmpeg (H.264, 30 fps, loops to --secs)."""
 import argparse, os, subprocess, tempfile
@@ -56,6 +57,24 @@ def layout(kind, caption, version):
 </div>
 <div class="abs" style="left:84px;top:1802px"><span class="pill"><i></i>{version}</span></div>
 <div class="abs sub" style="left:84px;top:1866px;font-size:26px">github.com/DarrenAlexanderCole/fm-step</div>"""
+    elif kind == "square":
+        W, H = 1080, 1080
+        sx, sy, sw, sh = 180, 262, 720, 540            # screen: 320x240 at 2.25x
+        v = dict(W=W, H=H, STRIPE=14, LABEL=22, TITLE=160, TAG=38, SUB=22, BX=sx - 24, BY=sy - 24, BW=sw + 48, BH=sh + 48,
+                 BR=36, SH=18, SH2=46, SX=sx, SY=sy, SW=sw, SHH=sh, DG=8, DW=380, PP=12, PP2=18, PILL=20, PD=11)
+        body = f"""
+<div class="abs label" style="left:64px;top:58px">FM-STEP · Akai MPC Sample</div>
+<div class="abs" style="left:64px;top:98px">{dot_title("FM-STEP", 13)}</div>
+<div class="abs label" style="left:64px;top:206px;color:var(--ink)">{caption}</div>
+<div class="abs" style="right:64px;top:58px;display:flex;align-items:center;gap:16px;padding:12px;border-radius:20px;background:#0B0C0A">
+  <img src="{HENRY}" style="width:128px;height:96px;border-radius:10px;object-fit:cover">
+  <div><div class="label" style="color:#9A978B">Boots with</div>
+       <div style="font:600 34px/1.05 var(--body);color:#EEEBE2">HS Boot</div>
+       <div style="font:500 20px/1.3 var(--body);color:#EEEBE2">by <span style="color:#FE2814">Henry Skillz</span></div></div>
+</div>
+<div class="abs tag" style="left:64px;top:862px;width:952px">{TAGLINE}</div>
+<div class="abs" style="left:64px;top:1004px"><span class="pill"><i></i>{version}</span></div>
+<div class="abs sub" style="right:64px;top:1012px">github.com/DarrenAlexanderCole/fm-step</div>"""
     else:
         W, H = 1200, 630
         sx, sy, sw, sh = 640, 120, 480, 360            # screen: 320x240 at 1.5x
@@ -80,10 +99,10 @@ def layout(kind, caption, version):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["story", "card"])
+    ap.add_argument("kind", choices=["story", "square", "card"])
     ap.add_argument("--screen", required=True, help="PNG, GIF or MP4 of the 320x240 screen (any 4:3 size)")
     ap.add_argument("--caption", default="A groovebox for the MPC Sample")
-    ap.add_argument("--version", default="v0.10.0 · first experimental release")
+    ap.add_argument("--version", default="v0.10.1 · experimental release")
     ap.add_argument("--secs", type=float, default=12, help="video length; the screen loops")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
