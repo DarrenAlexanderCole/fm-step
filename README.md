@@ -15,6 +15,8 @@
 
 ## What it does
 
+![FM-STEP at a glance: 16 tracks, sequencer, sampling, performance, see the sound, safe to play; boots with HS Boot by Henry Skillz](docs/press/media/fm-step-highlights-wide.png)
+
 - **Synths (tracks 1–8):** eight instruments written for FM-STEP: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH and WAVETABLE, each with its own controls and factory sounds. Every track has gain and compressor, LFO, envelope, sub oscillator and drive filter, and a 3-band EQ that goes from +18 dB to a DJ-style kill. The classic Plaits-based sounds (Mutable Instruments) are still in the sound banks.
 - **Samples (tracks 9–16):** each sample track is a bank of 16 pads. Record from the rear inputs, from a phone or computer over USB-C, or from FM-STEP's own mix (up to 5 minutes, with input EQ, and the key and BPM it hears). Chop loops (even slices, on the hits, or your own markers), load folders as kits, and shape each pad: four play modes, trim with a zoomable waveform, tune, play a pad across the keys (chords too), EQ, filter, modulation, delay and reverb, and mute groups.
 - **Sequencer:** 128 patterns (banks A–H) of up to 64 steps. Up to 7 notes per step, pitch, velocity, length and timing per step, parameter locks, swing, chains, live recording of notes and knob moves, note repeat, and undo / redo. **GRID** is a piano roll for synths and a drum grid for samples. **SONG** arranges patterns into a song of up to 64 sections that stops at its end, so a whole track records in one take.
