@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- FM-STEP promo theme: the press page's world (warm paper, ink type, the device's dark screen,
+     the eight track colours) at social sizes. tools/promo.py fills the placeholders, renders this
+     with Chromium, then lays the moving screen into the bezel with ffmpeg.
+     Sizes: story (1080x1920, 9:16) and card (1200x630, link previews). -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: "InterLocal"; src: url("file:///usr/share/fonts/opentype/inter/Inter-Medium.otf"); font-weight: 500; }
+@font-face { font-family: "InterLocal"; src: url("file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf"); font-weight: 600; }
+@font-face { font-family: "InterLocal"; src: url("file:///usr/share/fonts/opentype/inter/Inter-Regular.otf"); font-weight: 400; }
+:root {
+  --paper: #EFECE4; --paper-2: #E4E0D5; --ink: #16150F; --ink-2: #57544A; --rule: #CFCAB9;
+  --accent: #4F6B00; --screen: #0B0C0A;
+  --t1: #FE2814; --t2: #FE8C00; --t3: #E6CC00; --t4: #5FD414; --t5: #0078FE; --t6: #A028FE; --t7: #00C8C8; --t8: #FE28A0;
+  --display: "DotGothic16", monospace; --body: "Instrument Sans", "InterLocal", sans-serif; --mono: "IBM Plex Mono", "DejaVu Sans Mono", monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { width: {W}px; height: {H}px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--body); }
+.stripe { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: repeat(8, 1fr); height: {STRIPE}px; }
+.stripe span:nth-child(1){background:var(--t1)} .stripe span:nth-child(2){background:var(--t2)}
+.stripe span:nth-child(3){background:var(--t3)} .stripe span:nth-child(4){background:var(--t4)}
+.stripe span:nth-child(5){background:var(--t5)} .stripe span:nth-child(6){background:var(--t6)}
+.stripe span:nth-child(7){background:var(--t7)} .stripe span:nth-child(8){background:var(--t8)}
+.label { font: 500 {LABEL}px/1.3 var(--mono); color: var(--ink-2); letter-spacing: 0.04em; text-transform: uppercase; }
+.title { font: 400 {TITLE}px/0.9 var(--display); letter-spacing: -0.02em; }
+.tag { font: 500 {TAG}px/1.22 var(--body); letter-spacing: -0.01em; }
+.tag b { color: var(--accent); font-weight: 600; }
+.sub { font: 400 {SUB}px/1.4 var(--body); color: var(--ink-2); }
+.bezel { position: absolute; left: {BX}px; top: {BY}px; width: {BW}px; height: {BH}px; background: #1B1C18; border-radius: {BR}px;
+         box-shadow: 0 {SH}px {SH2}px rgba(22,21,15,0.28); }
+.screen { position: absolute; left: {SX}px; top: {SY}px; width: {SW}px; height: {SHH}px; background: var(--screen); border-radius: 6px; }
+.dots { display: grid; grid-template-columns: repeat(16, 1fr); gap: {DG}px; width: {DW}px; }
+.dots b { aspect-ratio: 1; border-radius: 50%; background: var(--rule); }
+.dots b.on:nth-child(4n+1){background:var(--t5)} .dots b.on:nth-child(4n+2){background:var(--t1)}
+.dots b.on:nth-child(4n+3){background:var(--t3)} .dots b.on:nth-child(4n){background:var(--t8)}
+.pill { white-space: nowrap; display: inline-flex; align-items: center; gap: 12px; padding: {PP}px {PP2}px; border: 1.5px solid var(--rule); border-radius: 999px;
+        font: 500 {PILL}px/1 var(--mono); color: var(--ink-2); background: var(--paper-2); }
+.pill i { width: {PD}px; height: {PD}px; border-radius: 50%; background: var(--t4); display: inline-block; }
+.abs { position: absolute; }
+</style></head>
+<body>
+<div class="stripe"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+{BODY}
+<div class="bezel"></div><div class="screen"></div>
+</body></html>

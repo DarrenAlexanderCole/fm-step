@@ -3,16 +3,11 @@
 // + FM-STEP's dub/club layer), which this program starts and controls over a
 // pipe. Runs under fmstep-supervisor. Sequencer screens are in sequi.go.
 //
-// Controls:
-//
-//	pads          play the selected track   K1 K2 K3   edit the 3 lines shown
-//	DATA / screen buttons: page             SHIFT      alternate parameter
-//	SAMPLE        tracks: select / mute     SEQ        step edit
-//	LOOP          hold: loop length; SHIFT: patterns   PLAY/STOP  sequencer
-//	SEQ RECORD    record pads and knobs     MUTE+pad   mute track 1-8
-//	- / +         octave                    NOTE REPEAT (hold) dub throw
-//	FADER         performance effect        TAP TEMPO  tap / hold+DATA = BPM
-//	SAMPLE SELECT sounds (SHIFT: projects)  SHIFT+STOP, then STOP: Exit to Stock
+// Controls: docs/CONTROLS.md is the reference (checked against this code
+// for 0.10.1). In short: SEQ tracks -> step edit, SAMPLE the track's sound,
+// KNOB FX mixer -> rack, PAD FX effects (SHIFT: rack), SAMPLE SELECT the
+// library (SHIFT: sounds), CHOP the pad shaper, SHIFT + pad 16 PROJECT,
+// SHIFT + 16 LEVELS help, SHIFT + STOP then STOP: exit to stock.
 package main
 
 import (

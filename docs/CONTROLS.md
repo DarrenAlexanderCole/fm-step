@@ -14,20 +14,22 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
 | SHIFT + 16 LEVELS | **HELP** (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close |
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
-| RACK (SHIFT + PAD FX, or KNOB FX twice) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row |
+| RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row |
 | − / + | octave |
 | SHIFT + − / SHIFT + + | **UNDO / REDO** (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing |
 | NOTE REPEAT | **hold + pads: note repeat** (on the grid while playing; SEQ RECORD records the hits) · tap: next rate (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) · SHIFT + hold: dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
 | MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) |
-| KNOB FX | effects view · hold KNOB FX + pad from any view: pads 1–8 pick the fader effect, 9–16 switch effects on/off · SHIFT + KNOB FX: all effects off |
-| Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · DELAY (synced ping-pong) · REVERB · PAN · VOLUME. **DATA** (in the EFFECTS view, or while KNOB FX is held) sets the picked one's second setting, **PUSH** puts it back (0.9.55): LOW / HIGH PASS **RESONANCE** · SLICER **RATE** and STUTTER **LENGTH** (AUTO or 1/4 … 1/32) · DELAY **REPEATS**, SHIFT + DATA **TIME** (1/16 … 1/2) · REVERB **SIZE** (ROOM → HALL → WASH as the fader comes up) · PAN the pan itself (PUSH: centre) · VOLUME **MASTER or T1–T16** (the fader picks the track's level up; its number lights in the track colour while it sounds; PUSH: MASTER) |
+| KNOB FX | **MIXER** (the tracks view, mixer face) · again: the **RACK** · SHIFT + KNOB FX: all pad effects off |
+| PAD FX | tap: the **EFFECTS** view · hold PAD FX + pads 1–8: pick the fader effect · hold + pads 9–16: switch effects on / off · SHIFT + PAD FX: the **RACK** |
+| Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · DELAY (synced ping-pong) · REVERB · PAN · VOLUME. **DATA** (in the EFFECTS view, or while PAD FX is held) sets the picked one's second setting, **PUSH** puts it back (0.9.55): LOW / HIGH PASS **RESONANCE** · SLICER **RATE** and STUTTER **LENGTH** (AUTO or 1/4 … 1/32) · DELAY **REPEATS**, SHIFT + DATA **TIME** (1/16 … 1/2) · REVERB **SIZE** (ROOM → HALL → WASH as the fader comes up) · PAN the pan itself (PUSH: centre) · VOLUME **MASTER or T1–T16** (the fader picks the track's level up; its number lights in the track colour while it sounds; PUSH: MASTER) |
 | LOOP (tap) / hold LOOP + pad | **PATTERN LENGTH** of the playing pattern (a tap keeps it up until LOOP again; works over CHOP / SAMPLE too): pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pad 15 / 16 = one step less / more |
 | SHIFT + LOOP | **PATTERNS** (banks A–H, 128 patterns) from anywhere · again: the **PAD MAP** of that bank · again: PATTERNS |
 | ERASE + LOOP | clear the chain |
 | SHIFT + ERASE (twice) | erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes · in CHOP / SAMPLE: **copy a pad** (hit the pad to copy, then where it goes; PAD BANK in between for another bank; ERASE cancels) |
 | 16 LEVELS | the VISUALIZER ↔ the pages (knobs keep working): the mix as a landscape of its last ~2 s (front = now), with LOUD (LUFS), PEAK, PUNCH, STEREO (correlation, width), LOW / MID / HIGH balance, KEY and BPM |
-| PAD FX | **Sampler**: from any view opens the LIBRARY · in the LIBRARY = load the pick and CHOP it · in CHOP / SLICE = back to the LIBRARY |
+| SAMPLE SELECT | **LIBRARY** (sampler): takes, WAVs and kits on the card · again: the pad shaper · SHIFT + SAMPLE SELECT: **SOUNDS** (sound slots) |
+| CHOP | the pad shaper for the picked pad · again: the next page (ENV → … → REVERB, then it leaves) · SHIFT + CHOP: leave the sampler |
 | SAMPLE RECORD (tap) | **MIXTAPE**: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · KEEP on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project) |
 | MAIN VOLUME | output level |
 
@@ -36,12 +38,29 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | Button | View | Pads |
 |---|---|---|
 | (start) | **Play**: 8 sound pages (INSTRUMENT, VOICE, OSCILLATOR, GAIN + COMP, LFO, AMP, SUB + FILTER, EQ) | play notes on the selected track |
-| SEQ | **Steps**: 4 bars × 16 dots | tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
-| SAMPLE | **Tracks**: all tracks' notes, or the mixer (middle button / DATA) | 1–8 select a track, 9–16 mute · K1 level, K2 pan, K3 delay send (SHIFT: reverb send) |
+| SEQ | **Tracks**: all tracks' notes · SEQ again (or SHIFT + SEQ): **Step edit** of the selected track | tracks: 1–8 select a track, 9–16 mute · steps: tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
+| Middle button / DATA (in Tracks) | **Mixer** face of the tracks view (also KNOB FX) | K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track) |
+| SAMPLE | the selected track's **sound**: the 8 synth pages (tracks 1–8) or the pad shaper (tracks 9–16) | play notes / pads |
 | SHIFT + LOOP | **Patterns** (banks A–H: left / right, DATA or PAD BANK change the bank) | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
-| KNOB FX | **Effects** | 1–8 pick, 9–16 on/off |
-| SAMPLE SELECT | **Sounds** (banks A–D) | load · hold SAMPLE RECORD + pad = save · PAD BANK = next bank |
-| SHIFT + SAMPLE SELECT | **Projects** (16 slots) | load · hold SAMPLE RECORD + pad = save · ERASE + pad = new project with these sounds |
+| PAD FX | **Effects** | 1–8 pick, 9–16 on/off |
+| SAMPLE SELECT | **Library** (sampler) | pick the pad that gets the sound |
+| SHIFT + SAMPLE SELECT | **Sounds** (banks A–D) | load · hold SAMPLE RECORD + pad = save · PAD BANK = next bank |
+| SHIFT + pad 16 → PROJECT SLOTS | **Projects** (16 slots) | load · hold SAMPLE RECORD + pad = save · ERASE + pad = new project with these sounds |
+
+## SHIFT + pad shortcuts
+
+The pads' MPC labels, as far as FM-STEP has them. Shortcuts marked "—" do nothing yet.
+
+| Pad | Does | Pad | Does |
+|---|---|---|---|
+| 1 FULL LEVEL | every hit at 127, on / off | 9 FADER | the EFFECTS view (fader effects) |
+| 2 HALF SEQ | pattern half as long (undoable) | 10 REC QUANTIZE | record quantize on/off |
+| 3 DOUBLE SEQ | pattern played twice over, locks too | 11 RESAMPLE | MIXTAPE (record what you hear) |
+| 4 COUNT-IN | — | 12 SONG | PATTERNS and the chain |
+| 5 COMPRESSOR | the MIXTAPE's COMP + FX page | 13 TRIM SAMPLE | the picked pad's TRIM page |
+| 6 HALF SPEED | half tempo | 14 TIME CORRECT | the track's notes onto the steps (undoable) |
+| 7 DOUBLE SPEED | double tempo | 15 WARP | — |
+| 8 MIDI CONFIG | — | 16 PROJECT | **PROJECT** menu: SAVE · PROJECT SLOTS · NEW PROJECT · CLEAR PATTERN · CLEAR AUTOMATION · SAVE KIT · LOAD KIT · UNDO (DATA picks, PUSH does) |
 
 ## SEQ: STEPS | GRID | SONG (0.9.49)
 
@@ -88,30 +107,21 @@ The question stays on screen until you answer it. Starting a new take keeps the 
 
 The file is safe on the card even if FM-STEP stops unexpectedly (good up to the last second). Takes shorter than half a second aren't kept.
 
-## Sampler (LIBRARY · CHOP · SLICE)
+## Sampler LIBRARY
 
-PAD FX opens the **LIBRARY**: your MIXTAPE takes (newest first), then the WAVs in `FMSTEP/samples`. DATA picks, PAD FX loads it into CHOP.
+SAMPLE SELECT opens the **LIBRARY**: your MIXTAPE takes (newest first), then the WAVs and kits in `FMSTEP/samples`. Pads pick which pad gets the sound.
 
-- **A take**: the screen shows the whole take and the 16 seconds that will load. K1 moves them (slow: tenths of a second, fast: seconds, SHIFT: 10 s); the middle button LISTENs from there.
-- **A file** is a loop to chop; a **folder** of WAVs is a **kit**, one sound per pad (name order, up to 16). Any rate, mono or stereo, 16/24/32-bit; up to 16 s.
+| Control | Does |
+|---|---|
+| DATA | pick a take, file, folder or kit |
+| Left | up a folder |
+| Middle | LISTEN / stop |
+| Right or PUSH | load onto the picked pad (opens the shaper) · a folder: open it · a kit: load all 16 pads |
+| SHIFT + PUSH | CHOP: 16 equal pieces over the bank's 16 pads (mute group 1) |
+| K1 | a take: where the part that loads starts |
+| SAMPLE SELECT | the pad shaper |
 
-| Control | LIBRARY | CHOP | SLICE |
-|---|---|---|---|
-| K1 | a take: where the 16 s start | DRIFT: how late and loose the hits land, and how much pad pressure drags | START trim · in MAN: moves this slice's marker (SHIFT: fine) |
-| K2 | — | CHOP: 16 even · 8 (pads 9–16 = the same 8 reversed) · BEATS (cut on the hits) · MAN (your own markers) | END trim |
-| K3 | — | MOTION: ONE SHOT · GATE (plays while held) · LOOP (repeats while held) | PITCH ±12 (SHIFT + K3: reverse) |
-| DATA | pick a take, file or kit | the **chop track** (OFF, T1–T8; T8 to start) | same |
-| Pads | — | play the slices | pick and play a slice |
-| Pad pressure | — | DRIFT: leaning on a pad drags the slice slower, with tape wow | same |
-| Fader | — | scrub the reel forward and backward | same |
-| NOTE REPEAT + fader | — | the reel spins with the low end; the fader sets how hard | — |
-| SHIFT + PAD FX | — | save the chop to the card (`chop 001.wav`, …) | same |
-| Middle button | a take: LISTEN / stop · else → CHOP | → SLICE | → CHOP |
-| Left / right | — | — | previous / next slice |
-
-**Into the sequence:** the chop track's notes play slices (pad 1 = C1 / note 36 … pad 16 = note 51), with the MOTION and DRIFT you set. Arm SEQ REC, press PLAY and play the pads in CHOP: the hits are recorded onto the chop track like any notes. Edit them in the step view (SEQ, select the chop track). While a track is the chop track, its synth is silent.
-
-PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO and − / + keep working inside the sampler; any other view button leaves it.
+PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO, − / +, NOTE REPEAT, LOOP and PAD BANK keep working inside the sampler; any other view button leaves it.
 
 ## CHOP: pad design (0.9.46)
 

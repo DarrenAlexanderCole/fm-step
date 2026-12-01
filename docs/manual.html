@@ -1,0 +1,712 @@
+<!doctype html><html><head><meta charset="utf-8"><title>FM-STEP manual</title>
+<style>
+@font-face{font-family:Inter;src:local('Inter'),local('Inter Regular')}
+body{font-family:Inter,'DejaVu Sans',sans-serif;font-size:11pt;line-height:1.5;color:#16161a;
+     max-width:780px;margin:0 auto;padding:0 8px}
+h1{font-size:28pt;margin:0 0 4px;letter-spacing:-.5px}
+h2{font-size:18pt;margin:34px 0 8px;padding-top:10px;border-top:3px solid #ff5a1f;break-before:page}
+h1+p+p+p+blockquote+hr+h2{break-before:auto}
+h3{font-size:13pt;margin:22px 0 6px;color:#0b7285}
+h4{font-size:11.5pt;margin:16px 0 4px}
+p,li{orphans:3;widows:3}
+img{display:block;max-width:420px;width:100%;margin:10px 0;border-radius:6px;
+    image-rendering:pixelated;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:9.5pt}
+th,td{border:1px solid #d8d8de;padding:5px 7px;vertical-align:top;text-align:left}
+th{background:#f1f1f4}
+tr,img,pre,blockquote{break-inside:avoid}
+code,pre{font-family:'DejaVu Sans Mono',monospace;font-size:9.5pt}
+pre{background:#16161a;color:#f1f1f4;padding:10px 12px;border-radius:6px}
+blockquote{margin:12px 0;padding:8px 14px;background:#fff4ee;border-left:4px solid #ff5a1f}
+hr{border:0;margin:0}
+a{color:#0b7285}
+</style></head><body><h1 id="fm-step-manual-v0100">FM-STEP manual (v0.10.0)</h1>
+<p><strong>A synth and sampler groovebox for the Akai MPC Sample.</strong>
+FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.</p>
+<p>This manual has four parts: <strong>getting started</strong> (install, the boot menu, help, leaving), <strong>a first session</strong> (a guided tour of the whole instrument, in the order you'd show it to someone), <strong>the complete controls reference</strong>, and <strong>safety and troubleshooting</strong>.</p>
+<blockquote>
+<p>FM-STEP is experimental and unofficial: it is not made or endorsed by Akai Professional or inMusic. It never flashes or changes the MPC: it runs from the SD card, in memory, until you power off. Use a spare SD card and save your MPC projects first.</p>
+</blockquote>
+<hr />
+<h2 id="part-1-getting-started">Part 1 · Getting started</h2>
+<h3 id="what-you-need">What you need</h3>
+<ul>
+<li>An <strong>Akai MPC Sample</strong> on stock firmware <strong>1.3.0.12</strong> (Settings shows the version). On any other firmware FM-STEP refuses to start and the normal MPC starts instead.</li>
+<li>An <strong>exFAT SD card</strong>, ideally a spare one.</li>
+<li><code>fm-step-0.10.0-experimental-mpc-sample-1.3.zip</code> from the <a href="https://github.com/DarrenAlexanderCole/fm-step/releases">Releases page</a>.</li>
+</ul>
+<h3 id="install">Install</h3>
+<ol>
+<li>Check the download against its <code>.sha256</code> file (macOS: <code>shasum -a 256 &lt;file&gt;</code>).</li>
+<li>Unzip and copy <strong>everything</strong> to the <strong>root</strong> of the card: <code>READ-ME-FIRST.txt</code>, <code>autorun/</code> and <code>FMSTEP/</code>. Updating an older FM-STEP card: merge the <code>FMSTEP</code> folder so your projects in <code>FMSTEP/user/</code> stay.</li>
+<li>macOS: clean Finder's hidden files and eject properly:
+   <code>dot_clean /Volumes/&lt;CARD&gt;
+   sync; diskutil unmount /Volumes/&lt;CARD&gt;</code></li>
+<li>Put the card in the MPC and power on. If the MPC is plugged into a computer by USB-C at power-on, the card's autorun doesn't run: unplug it first (plug it back in once FM-STEP is running, for audio in and out).</li>
+</ol>
+<h3 id="the-boot-menu-hs-boot-by-henry-skillz">The boot menu: HS Boot by Henry Skillz</h3>
+<p><img alt="HS Boot's Records menu with FM-STEP next to Stock" src="press/now/hsboot-menu.png" /></p>
+<p>The card starts in <strong>HS Boot</strong>, the boot menu made by <strong>Henry Skillz</strong>, used with his blessing. Each OS is a record:</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Turn the encoder, or tap a pad</td>
+<td>pick a record (<strong>FM-STEP</strong> or <strong>Stock</strong>)</td>
+</tr>
+<tr>
+<td>Push the encoder</td>
+<td>start it</td>
+</tr>
+<tr>
+<td>SHIFT + turn</td>
+<td>switch the menu between its Records and SD Card looks</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Stock</strong> is the normal MPC software. FM-STEP takes a few seconds to start: a short intro, then the first page.</p>
+<h3 id="help-on-the-mpc">Help on the MPC</h3>
+<p><img alt="HELP's welcome page" src="press/now/help.png" /></p>
+<p>The first time FM-STEP starts, <strong>HELP</strong> opens: six pages of quick reference. <strong>SHIFT + 16 LEVELS</strong> brings it back from anywhere.</p>
+<table>
+<thead>
+<tr>
+<th>In HELP</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Screen left / right, − / +, DATA</td>
+<td>turn the pages</td>
+</tr>
+<tr>
+<td>Any other button, or a pad</td>
+<td>close it (the button does nothing else)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="leaving-and-switching-off">Leaving, and switching off</h3>
+<ul>
+<li><strong>Exit to stock: SHIFT + STOP, then STOP.</strong> FM-STEP stops playback, saves, and restarts the MPC (about 20 s). The boot menu comes back: pick Stock or FM-STEP.</li>
+<li><strong>Switching off:</strong> pick <strong>Stock</strong> in the menu, then switch off as usual. (In this HS Boot build, POWER then B3 in the menu opens its text list instead of switching off; that's been reported to Henry.)</li>
+<li><strong>Emergency</strong> (frozen or black screen): hold <strong>POWER</strong> until the MPC turns off, take the card out, power on. Nothing on the MPC itself was changed.</li>
+<li>Your session is saved every 30 seconds and on exit.</li>
+</ul>
+<hr />
+<h2 id="part-2-a-first-session">Part 2 · A first session</h2>
+<p>A tour of the whole instrument in a sensible order. Each step says what to press and what to look for on screen; it doubles as a running order for a demo video.</p>
+<h3 id="1-the-screen-the-pages-and-the-knobs">1. The screen, the pages and the knobs</h3>
+<p><img alt="SUB + FILTER: the filter curve over the live sound, with three arc knobs" src="press/now/sub-filter.png" /></p>
+<ul>
+<li>The top bar shows the <strong>track</strong> (its colour and number), the <strong>sound's name</strong>, and the playhead (<strong>pattern, bar.beat</strong>).</li>
+<li>Each <strong>page</strong> has a live graphic and three arc knobs for <strong>K1, K2, K3</strong> (cyan, orange, magenta). The <strong>screen buttons</strong> above the display: <strong>left / right</strong> turn the pages, <strong>middle</strong> shows the other face of the view.</li>
+<li>The <strong>bottom pill</strong> always says what the controls do on that screen.</li>
+<li><strong>DATA</strong> turns pages in the play view. <strong>SHIFT + DATA</strong> fine-tunes the last knob; <strong>SHIFT + DATA push</strong> resets it (twice quickly: the whole page).</li>
+</ul>
+<h3 id="2-press-play">2. Press PLAY</h3>
+<p>The <strong>STARTER GROOVES</strong> project plays: three patterns in a chain. <strong>STOP</strong> stops the sequencer and lets the echoes ring; <strong>STOP again</strong> silences everything at once.</p>
+<h3 id="3-knobs-that-pick-up">3. Knobs that pick up</h3>
+<p><img alt="K1 and K2 showing their pick-up markers" src="press/now/pickup.png" /></p>
+<p>The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob changes <strong>nothing</strong> until it reaches the stored value. Until then a <strong>hollow marker</strong> shows where the physical knob sits, a <strong>dotted path</strong> leads to the value, and an <strong>arrow</strong> shows which way to turn. Turn past the value and it's picked up: from there the value follows the knob. This works on every dial and fader, the mixer's too.</p>
+<h3 id="4-pick-a-track-and-shape-its-sound">4. Pick a track and shape its sound</h3>
+<ul>
+<li><strong>Tracks 1–8 are synths</strong>: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE. <strong>Tracks 9–16 are sample tracks</strong> (16 pads each).</li>
+<li>Press <strong>SEQ</strong> for the <strong>tracks view</strong>: all 16 tracks' notes. <strong>Pads 1–8 pick a track</strong>, pads 9–16 mute. Pick track 5 (the bass), then press <strong>SAMPLE</strong> to open the selected track's <strong>sound</strong>: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.</li>
+<li>The eight sound pages: <strong>INSTRUMENT</strong> (pick the synth and its factory sounds), <strong>VOICE</strong>, <strong>OSCILLATOR</strong>, <strong>GAIN + COMP</strong>, <strong>LFO</strong>, <strong>AMP</strong>, <strong>SUB + FILTER</strong>, <strong>EQ</strong>. Play the pads to hear the selected track; <strong>− / +</strong> change the octave.</li>
+<li><strong>EQ</strong>: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.</li>
+<li><strong>SHIFT + − / +</strong> is <strong>undo / redo</strong> for steps, sounds, the mixer, effects and pads, while the music keeps playing.</li>
+</ul>
+<h3 id="5-program-steps">5. Program steps</h3>
+<p><img alt="STEPS: 64 steps as dots" src="press/now/steps.png" /></p>
+<ul>
+<li>In the tracks view, press <strong>SEQ again</strong> (or <strong>SHIFT + SEQ</strong> from anywhere) for <strong>step edit</strong>: four bars of 16 dots for the selected track. SEQ goes back to the tracks view. <strong>Tap a pad</strong> to turn a step on or off; <strong>PAD BANK</strong> moves to the next bar.</li>
+<li><strong>Hold a step + K1 / K2 / K3</strong>: note, velocity, length. <strong>Hold + DATA</strong>: timing.</li>
+<li><strong>Hold a step + SHIFT + a knob</strong>: a <strong>parameter lock</strong> (that step plays with its own setting). Ringed dots show locks.</li>
+<li><strong>ERASE + pad</strong> clears a step. <strong>SHIFT + ERASE</strong> (twice) clears the track in the pattern; a third press within 5 s undoes it.</li>
+</ul>
+<h3 id="6-grid-and-song">6. GRID and SONG</h3>
+<p><img alt="GRID as a piano roll" src="press/now/grid-notes.png" /></p>
+<ul>
+<li>The screen buttons inside step edit pick the face: <strong>left STEPS, middle GRID, right SONG</strong>.</li>
+<li><strong>GRID</strong> is a piano roll on a synth track (DATA moves the row) and a drum grid on a sample track. Pads put the row's note on the 16 steps of the bar; tap again to take it off. K1–K3 edit the picked note.</li>
+<li><strong>SONG</strong> arranges patterns into sections: pads drop the bank's patterns in, K1 PATTERN, K2 REPEATS, K3 MOVE, ERASE takes one out. <strong>PLAY in SONG plays the song and stops at its end</strong>, so a whole song records in one take.</li>
+</ul>
+<h3 id="7-patterns">7. Patterns</h3>
+<p><img alt="PATTERNS" src="press/now/patterns.png" /></p>
+<ul>
+<li><strong>SHIFT + LOOP</strong> opens <strong>PATTERNS</strong>: 128 patterns in banks A–H. Tap a pad to play that pattern; <strong>SHIFT + pads</strong> chain patterns.</li>
+<li><strong>LOOP + pad</strong> sets the playing pattern's <strong>length</strong>: pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pads 15 / 16 = one step less / more.</li>
+<li><strong>SEQ RECORD</strong> arms recording: pads record notes, knobs record locks. <strong>NOTE REPEAT + pads</strong> rolls notes (tap NOTE REPEAT for the next rate).</li>
+<li><strong>TAP TEMPO</strong>: tap the tempo, or hold it + DATA (1 BPM per click). Hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL.</li>
+</ul>
+<h3 id="8-samples-record-chop-play">8. Samples: record, chop, play</h3>
+<p><img alt="SAMPLE IN with the input EQ" src="press/now/samplein-eq.png" /></p>
+<ul>
+<li><strong>SAMPLE SELECT</strong> opens the sampler's <strong>LIBRARY</strong>: your MIXTAPE takes, then the WAVs and kits in <code>FMSTEP/samples</code> on the card. Hit a pad to choose which pad gets the sound, <strong>DATA</strong> picks, the <strong>middle</strong> button listens, <strong>right</strong> (or PUSH) loads it onto the pad. A folder opens; a saved <strong>kit</strong> loads all 16 pads at once.</li>
+<li><strong>SHIFT + PUSH</strong> in the LIBRARY <strong>chops</strong> the pick into 16 equal pieces across the bank's 16 pads, ready to play.</li>
+<li>An empty pad asks first: <strong>left</strong> for SAMPLE IN, <strong>right</strong> for the LIBRARY.</li>
+<li><strong>SAMPLE IN</strong> records onto a pad from the rear inputs, a phone or computer over USB-C, or FM-STEP's own mix, with an input EQ, a level meter, and the key and BPM it hears.</li>
+<li><strong>CHOP</strong> opens the picked pad in the <strong>pad shaper</strong>, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. <strong>TRIM</strong> shows the real waveform down to single samples; <strong>KEY</strong> plays one pad's sound across all 16 pads as keys.</li>
+</ul>
+<h3 id="9-mix-and-perform">9. Mix and perform</h3>
+<p><img alt="The mixer" src="press/now/mixer.png" /></p>
+<ul>
+<li><strong>KNOB FX</strong> opens the <strong>MIXER</strong> (also the <strong>middle</strong> button or DATA in the tracks view): a fader per track, sends A and B, pan, mute. Pads pick the track; K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN. DATA push switches which send K3 sets.</li>
+<li><strong>PAD FX</strong> opens the <strong>EFFECTS</strong>. <strong>Hold PAD FX + pads 1–8</strong> to pick what the <strong>fader</strong> rides: LOW PASS, HIGH PASS, SLICER, STUTTER, DELAY, REVERB, PAN, VOLUME. <strong>DATA</strong> sets the picked effect's second setting (resonance, rate, repeats, size…). <strong>Hold PAD FX + pads 9–16</strong> switches effects on and off; <strong>SHIFT + KNOB FX</strong> turns them all off.</li>
+<li><strong>MUTE</strong> cycles track mutes → track solos → pad mutes → pad solos. <strong>SHIFT + MUTE</strong> clears them all.</li>
+<li><strong>SHIFT + PAD FX</strong> (or KNOB FX a second time) opens the <strong>RACK</strong>: the master bus (level, compressor, limiter) and, on the middle button, GLOBAL (tempo, swing, key, dub delay, reverb, warmth, tape).</li>
+</ul>
+<h3 id="10-the-visualizer">10. The visualizer</h3>
+<p><img alt="The visualizer" src="press/now/visualizer.png" /></p>
+<p><strong>16 LEVELS</strong> switches between the pages and the <strong>VISUALIZER</strong>: the last two seconds of the mix as a landscape (the front ridge is now), with <strong>LOUD</strong> (LUFS), <strong>PEAK</strong>, <strong>PUNCH</strong>, a <strong>STEREO</strong> dial and the <strong>LOW / MID / HIGH</strong> balance, plus the key and BPM it hears. The knobs keep working while it's up.</p>
+<h3 id="11-record-the-jam-mixtape">11. Record the jam: MIXTAPE</h3>
+<ul>
+<li>Tap <strong>SAMPLE RECORD</strong>: everything you hear records to the card as <code>FMSTEP/MIXTAPE/take 001.wav</code> (up to 20 minutes). Keep playing and switching views; a red counter stays in the top bar.</li>
+<li>Tap again to stop, then choose <strong>DELETE · LISTEN · KEEP</strong> on the screen buttons. Kept takes show up in the sampler's LIBRARY.</li>
+</ul>
+<h3 id="12-save">12. Save</h3>
+<ul>
+<li>Sessions save themselves (every 30 s and on exit).</li>
+<li><strong>SHIFT + SAMPLE SELECT</strong> opens <strong>Sounds</strong> (banks A–D) for the selected track: pad = load, <strong>hold SAMPLE RECORD + pad = save</strong>.</li>
+<li><strong>SHIFT + pad 16 (PROJECT)</strong> opens the <strong>PROJECT</strong> menu: SAVE, PROJECT SLOTS, NEW PROJECT, CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO. DATA picks, PUSH does it.</li>
+<li><strong>PROJECT SLOTS</strong> holds 16 projects: pad = load, hold SAMPLE RECORD + pad = save, ERASE + pad = a new project with these sounds.</li>
+<li>The other <strong>SHIFT + pad</strong> shortcuts follow the MPC's pad labels (half / double pattern, half / double tempo, record quantize, time correct, trim…): see the shortcuts table in Part 3.</li>
+</ul>
+<hr />
+<h2 id="part-3-controls-reference">Part 3 · Controls reference</h2>
+<p>The bottom pill on every screen says what the controls do there. This is the full list.</p>
+<h3 id="everywhere">Everywhere</h3>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Screen buttons (top)</td>
+<td><strong>left</strong> page down · <strong>right</strong> page up · <strong>middle</strong> the other face of this view (a page ↔ its visualizer, tracks notes ↔ mixer, step view follow ↔ hold bar; elsewhere back to the play view)</td>
+</tr>
+<tr>
+<td>K1 · K2 · K3</td>
+<td><strong>pick-up</strong>: a knob changes nothing until it reaches the value, then the value follows it. Wherever the knob sits away from the value, its dial, fader or bar shows a hollow mark where the knob is, a dotted path and an arrow the way to turn (0.9.53: all the time, the mixer's faders too)</td>
+</tr>
+<tr>
+<td>DATA encoder</td>
+<td>turn: page (play view), length (step view), notes ↔ mixer (tracks) · SHIFT + turn: fine-tune the last knob · SHIFT + push: reset the last knob to neutral (twice quickly: the whole page)</td>
+</tr>
+<tr>
+<td>K1 · K2 · K3</td>
+<td>the three settings shown (colours: K1 cyan, K2 orange, K3 magenta); SHIFT for the alternates shown in orange</td>
+</tr>
+<tr>
+<td>PLAY / STOP</td>
+<td>start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms</td>
+</tr>
+<tr>
+<td>SHIFT + STOP, then STOP</td>
+<td><strong>Exit to stock</strong> (saves first)</td>
+</tr>
+<tr>
+<td>SHIFT + 16 LEVELS</td>
+<td><strong>HELP</strong> (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close</td>
+</tr>
+<tr>
+<td>TAP TEMPO</td>
+<td>tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL</td>
+</tr>
+<tr>
+<td>RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK)</td>
+<td><strong>MASTER</strong> (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: <strong>GLOBAL</strong> (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up) · DATA picks the row</td>
+</tr>
+<tr>
+<td>− / +</td>
+<td>octave</td>
+</tr>
+<tr>
+<td>SHIFT + − / SHIFT + +</td>
+<td><strong>UNDO / REDO</strong> (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing</td>
+</tr>
+<tr>
+<td>NOTE REPEAT</td>
+<td><strong>hold + pads: note repeat</strong> (on the grid while playing; SEQ RECORD records the hits) · tap: next rate (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) · SHIFT + hold: dub throw into the delay</td>
+</tr>
+<tr>
+<td>SEQ RECORD</td>
+<td>arm recording: pads record notes, knobs record locks</td>
+</tr>
+<tr>
+<td>MUTE</td>
+<td>TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all)</td>
+</tr>
+<tr>
+<td>KNOB FX</td>
+<td><strong>MIXER</strong> (the tracks view, mixer face) · again: the <strong>RACK</strong> · SHIFT + KNOB FX: all pad effects off</td>
+</tr>
+<tr>
+<td>PAD FX</td>
+<td>tap: the <strong>EFFECTS</strong> view · hold PAD FX + pads 1–8: pick the fader effect · hold + pads 9–16: switch effects on / off · SHIFT + PAD FX: the <strong>RACK</strong></td>
+</tr>
+<tr>
+<td>Fader</td>
+<td>rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · DELAY (synced ping-pong) · REVERB · PAN · VOLUME. <strong>DATA</strong> (in the EFFECTS view, or while PAD FX is held) sets the picked one's second setting, <strong>PUSH</strong> puts it back (0.9.55): LOW / HIGH PASS <strong>RESONANCE</strong> · SLICER <strong>RATE</strong> and STUTTER <strong>LENGTH</strong> (AUTO or 1/4 … 1/32) · DELAY <strong>REPEATS</strong>, SHIFT + DATA <strong>TIME</strong> (1/16 … 1/2) · REVERB <strong>SIZE</strong> (ROOM → HALL → WASH as the fader comes up) · PAN the pan itself (PUSH: centre) · VOLUME <strong>MASTER or T1–T16</strong> (the fader picks the track's level up; its number lights in the track colour while it sounds; PUSH: MASTER)</td>
+</tr>
+<tr>
+<td>LOOP (tap) / hold LOOP + pad</td>
+<td><strong>PATTERN LENGTH</strong> of the playing pattern (a tap keeps it up until LOOP again; works over CHOP / SAMPLE too): pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pad 15 / 16 = one step less / more</td>
+</tr>
+<tr>
+<td>SHIFT + LOOP</td>
+<td><strong>PATTERNS</strong> (banks A–H, 128 patterns) from anywhere · again: the <strong>PAD MAP</strong> of that bank · again: PATTERNS</td>
+</tr>
+<tr>
+<td>ERASE + LOOP</td>
+<td>clear the chain</td>
+</tr>
+<tr>
+<td>SHIFT + ERASE (twice)</td>
+<td>erase all: the selected track in the step view, or the whole pattern elsewhere · a third press within 5 s undoes · in CHOP / SAMPLE: <strong>copy a pad</strong> (hit the pad to copy, then where it goes; PAD BANK in between for another bank; ERASE cancels)</td>
+</tr>
+<tr>
+<td>16 LEVELS</td>
+<td>the VISUALIZER ↔ the pages (knobs keep working): the mix as a landscape of its last ~2 s (front = now), with LOUD (LUFS), PEAK, PUNCH, STEREO (correlation, width), LOW / MID / HIGH balance, KEY and BPM</td>
+</tr>
+<tr>
+<td>SAMPLE SELECT</td>
+<td><strong>LIBRARY</strong> (sampler): takes, WAVs and kits on the card · again: the pad shaper · SHIFT + SAMPLE SELECT: <strong>SOUNDS</strong> (sound slots)</td>
+</tr>
+<tr>
+<td>CHOP</td>
+<td>the pad shaper for the picked pad · again: the next page (ENV → … → REVERB, then it leaves) · SHIFT + CHOP: leave the sampler</td>
+</tr>
+<tr>
+<td>SAMPLE RECORD (tap)</td>
+<td><strong>MIXTAPE</strong>: start recording the jam to the card · tap again: stop, then DELETE · LISTEN · KEEP on the screen buttons · SHIFT + tap: show the cassette · (holding it with a pad still saves a sound / project)</td>
+</tr>
+<tr>
+<td>MAIN VOLUME</td>
+<td>output level</td>
+</tr>
+</tbody>
+</table>
+<h3 id="views">Views</h3>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>View</th>
+<th>Pads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(start)</td>
+<td><strong>Play</strong>: 8 sound pages (INSTRUMENT, VOICE, OSCILLATOR, GAIN + COMP, LFO, AMP, SUB + FILTER, EQ)</td>
+<td>play notes on the selected track</td>
+</tr>
+<tr>
+<td>SEQ</td>
+<td><strong>Tracks</strong>: all tracks' notes · SEQ again (or SHIFT + SEQ): <strong>Step edit</strong> of the selected track</td>
+<td>tracks: 1–8 select a track, 9–16 mute · steps: tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar</td>
+</tr>
+<tr>
+<td>Middle button / DATA (in Tracks)</td>
+<td><strong>Mixer</strong> face of the tracks view (also KNOB FX)</td>
+<td>K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track)</td>
+</tr>
+<tr>
+<td>SAMPLE</td>
+<td>the selected track's <strong>sound</strong>: the 8 synth pages (tracks 1–8) or the pad shaper (tracks 9–16)</td>
+<td>play notes / pads</td>
+</tr>
+<tr>
+<td>SHIFT + LOOP</td>
+<td><strong>Patterns</strong> (banks A–H: left / right, DATA or PAD BANK change the bank)</td>
+<td>tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here</td>
+</tr>
+<tr>
+<td>PAD FX</td>
+<td><strong>Effects</strong></td>
+<td>1–8 pick, 9–16 on/off</td>
+</tr>
+<tr>
+<td>SAMPLE SELECT</td>
+<td><strong>Library</strong> (sampler)</td>
+<td>pick the pad that gets the sound</td>
+</tr>
+<tr>
+<td>SHIFT + SAMPLE SELECT</td>
+<td><strong>Sounds</strong> (banks A–D)</td>
+<td>load · hold SAMPLE RECORD + pad = save · PAD BANK = next bank</td>
+</tr>
+<tr>
+<td>SHIFT + pad 16 → PROJECT SLOTS</td>
+<td><strong>Projects</strong> (16 slots)</td>
+<td>load · hold SAMPLE RECORD + pad = save · ERASE + pad = new project with these sounds</td>
+</tr>
+</tbody>
+</table>
+<h3 id="shift-pad-shortcuts">SHIFT + pad shortcuts</h3>
+<p>The pads' MPC labels, as far as FM-STEP has them. Shortcuts marked "—" do nothing yet.</p>
+<table>
+<thead>
+<tr>
+<th>Pad</th>
+<th>Does</th>
+<th>Pad</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 FULL LEVEL</td>
+<td>every hit at 127, on / off</td>
+<td>9 FADER</td>
+<td>the EFFECTS view (fader effects)</td>
+</tr>
+<tr>
+<td>2 HALF SEQ</td>
+<td>pattern half as long (undoable)</td>
+<td>10 REC QUANTIZE</td>
+<td>record quantize on/off</td>
+</tr>
+<tr>
+<td>3 DOUBLE SEQ</td>
+<td>pattern played twice over, locks too</td>
+<td>11 RESAMPLE</td>
+<td>MIXTAPE (record what you hear)</td>
+</tr>
+<tr>
+<td>4 COUNT-IN</td>
+<td>—</td>
+<td>12 SONG</td>
+<td>PATTERNS and the chain</td>
+</tr>
+<tr>
+<td>5 COMPRESSOR</td>
+<td>the MIXTAPE's COMP + FX page</td>
+<td>13 TRIM SAMPLE</td>
+<td>the picked pad's TRIM page</td>
+</tr>
+<tr>
+<td>6 HALF SPEED</td>
+<td>half tempo</td>
+<td>14 TIME CORRECT</td>
+<td>the track's notes onto the steps (undoable)</td>
+</tr>
+<tr>
+<td>7 DOUBLE SPEED</td>
+<td>double tempo</td>
+<td>15 WARP</td>
+<td>—</td>
+</tr>
+<tr>
+<td>8 MIDI CONFIG</td>
+<td>—</td>
+<td>16 PROJECT</td>
+<td><strong>PROJECT</strong> menu: SAVE · PROJECT SLOTS · NEW PROJECT · CLEAR PATTERN · CLEAR AUTOMATION · SAVE KIT · LOAD KIT · UNDO (DATA picks, PUSH does)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="seq-steps-grid-song-0949">SEQ: STEPS | GRID | SONG (0.9.49)</h3>
+<p>The screen buttons pick the face: left <strong>STEPS</strong>, middle <strong>GRID</strong>, right <strong>SONG</strong> (0.9.57). SHIFT + PAD BANK holds the bar (no following).</p>
+<table>
+<thead>
+<tr>
+<th>GRID</th>
+<th>Synth track (piano roll)</th>
+<th>Sample track (drum grid)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rows</td>
+<td>pitch, the KEY's notes shaded</td>
+<td>pads (names), 1-8 or 9-16</td>
+</tr>
+<tr>
+<td>DATA · SHIFT + DATA</td>
+<td>row up / down · an octave</td>
+<td>row · pads 1-8 / 9-16</td>
+</tr>
+<tr>
+<td>Pads</td>
+<td>the 16 steps of the bar (PAD BANK: next bar): put the row's note there; a tap on it takes it off</td>
+<td>the same, for the row's pad</td>
+</tr>
+<tr>
+<td>K1 · K2 · K3</td>
+<td>NOTE · VELOCITY · LENGTH of the picked note</td>
+<td>VELOCITY · TIMING · LENGTH</td>
+</tr>
+<tr>
+<td>Take a note off</td>
+<td>tap it again (the row's note on that step)</td>
+<td>tap it again</td>
+</tr>
+<tr>
+<td>ERASE + pad</td>
+<td>clear the step</td>
+<td>clear the step</td>
+</tr>
+</tbody>
+</table>
+<p>A step holds up to 7 notes (a chord, or several pads); they share its length and timing.</p>
+<p><strong>SONG</strong> (0.9.57): the arranger. The song is a row of sections, each a pattern played a number of times (up to 64 sections); the lanes under it show what each track plays in each section.</p>
+<table>
+<thead>
+<tr>
+<th>SONG</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pads</td>
+<td>drop the bank's pattern in after the picked section (lit: in the song; green: playing)</td>
+</tr>
+<tr>
+<td>PAD BANK</td>
+<td>the next pattern bank (A–H)</td>
+</tr>
+<tr>
+<td>DATA</td>
+<td>pick a section</td>
+</tr>
+<tr>
+<td>K1 · K2 · K3</td>
+<td>the picked section's PATTERN · REPEATS (×1–16) · MOVE it earlier / later</td>
+</tr>
+<tr>
+<td>ERASE</td>
+<td>take the picked section out</td>
+</tr>
+<tr>
+<td>PLAY</td>
+<td>the song from the picked section; it <strong>stops at the end</strong> (arm the MIXTAPE to record the whole song in one take). PLAY in STEPS / GRID plays the patterns as before</td>
+</tr>
+</tbody>
+</table>
+<h3 id="eq-page">EQ page</h3>
+<p>K1 LOW, K2 MID, K3 HIGH: centre is flat, right boosts to +18 dB, left cuts to a full kill (−36 dB). SHIFT + K1 / K2 / K3 move each band's frequency: low shelf 40–400 Hz, mid 200 Hz–5 kHz, high shelf 2–16 kHz. The low band also acts on the track's sub oscillator.</p>
+<h3 id="mixtape-the-cassette-recorder">MIXTAPE (the cassette recorder)</h3>
+<p>Tap SAMPLE RECORD and everything you hear is recorded to the card (after the effects, before MAIN VOLUME) as <code>FMSTEP/MIXTAPE/take 001.wav</code>, <code>take 002.wav</code>, … (16-bit stereo 48 kHz). A take can run 20 minutes, or less when the card is nearly full; the cassette shows the time left. Keep playing and switching views while it records: a red counter stays in the top bar. Tap SAMPLE RECORD again to stop.</p>
+<table>
+<thead>
+<tr>
+<th>On stop</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>left: DELETE</td>
+<td>throw the take away (press twice)</td>
+</tr>
+<tr>
+<td>middle: LISTEN</td>
+<td>play it back (again: pause)</td>
+</tr>
+<tr>
+<td>right: KEEP</td>
+<td>keep it (trimmed to IN–OUT if you trimmed it); SAMPLE SELECT finds it</td>
+</tr>
+<tr>
+<td>DATA</td>
+<td>trim: moves IN (PUSH switches to OUT and back; SHIFT + PUSH: fine)</td>
+</tr>
+</tbody>
+</table>
+<p>The question stays on screen until you answer it. Starting a new take keeps the last one whole.</p>
+<p>The file is safe on the card even if FM-STEP stops unexpectedly (good up to the last second). Takes shorter than half a second aren't kept.</p>
+<h3 id="sampler-library">Sampler LIBRARY</h3>
+<p>SAMPLE SELECT opens the <strong>LIBRARY</strong>: your MIXTAPE takes (newest first), then the WAVs and kits in <code>FMSTEP/samples</code>. Pads pick which pad gets the sound.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DATA</td>
+<td>pick a take, file, folder or kit</td>
+</tr>
+<tr>
+<td>Left</td>
+<td>up a folder</td>
+</tr>
+<tr>
+<td>Middle</td>
+<td>LISTEN / stop</td>
+</tr>
+<tr>
+<td>Right or PUSH</td>
+<td>load onto the picked pad (opens the shaper) · a folder: open it · a kit: load all 16 pads</td>
+</tr>
+<tr>
+<td>SHIFT + PUSH</td>
+<td>CHOP: 16 equal pieces over the bank's 16 pads (mute group 1)</td>
+</tr>
+<tr>
+<td>K1</td>
+<td>a take: where the part that loads starts</td>
+</tr>
+<tr>
+<td>SAMPLE SELECT</td>
+<td>the pad shaper</td>
+</tr>
+</tbody>
+</table>
+<p>PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO, − / +, NOTE REPEAT, LOOP and PAD BANK keep working inside the sampler; any other view button leaves it.</p>
+<h3 id="chop-pad-design-0946">CHOP: pad design (0.9.46)</h3>
+<p>CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copies a pattern). CHOP (or the right button) turns the pages: <strong>ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB</strong>, then CHOP leaves. Hit a pad to hear it and pick it.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Middle button</td>
+<td><strong>PAD ↔ TRACK</strong> (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank)</td>
+</tr>
+<tr>
+<td>EQ</td>
+<td>K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments)</td>
+</tr>
+<tr>
+<td>Left / right</td>
+<td>ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after</td>
+</tr>
+<tr>
+<td>TRIM</td>
+<td>K1 IN · K2 HEIGHT (SHIFT: SNAP to zero crossings) · K3 OUT · DATA zooms on the marker moved last (close up you see the samples themselves, 0.9.56) · PUSH: the whole sound · <strong>SHIFT + PUSH: FOLLOW</strong> (0.9.53): the view rides the playhead and DATA zooms on it; a marker you move holds the view for a moment</td>
+</tr>
+<tr>
+<td>KEY (0.9.52)</td>
+<td>the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · <strong>PUSH: keep as keys on the bank</strong> (its track's pads play them everywhere) · <strong>SHIFT + pad: tune the pad to that key</strong> · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note)</td>
+</tr>
+<tr>
+<td>FILTER (0.9.50)</td>
+<td>K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT; MOD is heard only once you turn AMOUNT up)</td>
+</tr>
+<tr>
+<td>DELAY</td>
+<td>K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE</td>
+</tr>
+<tr>
+<td>REVERB</td>
+<td>K1 SIZE · K2 TONE · K3 AMOUNT</td>
+</tr>
+<tr>
+<td>SHIFT + LOOP</td>
+<td><strong>PATTERNS</strong>; from PATTERNS, SHIFT + LOOP opens the <strong>PAD MAP</strong>: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: PATTERNS</td>
+</tr>
+</tbody>
+</table>
+<p>SAMPLE IN (0.9.50): <strong>the pad being sampled onto records</strong> (again: stop; another pad picks the target) · middle: <strong>INPUT EQ</strong> (K1 LOW · K2 MID · K3 HIGH, SHIFT: frequencies, ERASE: flat; also while recording) · left: BACK · DATA / right: INPUT · <strong>PUSH: MONITOR on / off</strong> (off each time SAMPLE IN opens; it fades in) · <strong>SHIFT + PUSH: MONITOR stays on</strong> outside SAMPLE IN · K1 GAIN (the marker under the meters) · K2 MONITOR level · <strong>K3 LENGTH</strong>: FREE (up to 5 minutes) or 1 / 2 BEATS, 1 / 2 / 4 / 8 / 16 BARS (in the BPM heard on an input when sure, else the tempo; starts on the first hit, stops exactly on length). It shows the level on a dB scale, the spectrum, and the KEY and BPM it hears.</p>
+<p>AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The track's effects are its own settings, saved with the project and lockable on steps.</p>
+<h3 id="instruments-0940">Instruments (0.9.40)</h3>
+<p>Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>K1 · K2 · K3 (SHIFT: the orange one)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>INSTRUMENT</td>
+<td>the synth (loads its first sound) · its factory sounds · voices</td>
+</tr>
+<tr>
+<td>VOICE</td>
+<td>the synth's own controls, its picture on screen (e.g. ADDITIVE: BRIGHT, ODD/EVEN, PARTIAL DECAY, SHIFT+K1 STRETCH; FM: ALGORITHM, RATIO, INDEX, SHIFT+K3 FEEDBACK)</td>
+</tr>
+<tr>
+<td>OSCILLATOR</td>
+<td>one layer per oscillator / operator: the <strong>middle screen button</strong> steps through them (MONO OSC 1-3, SUBTRACTIVE OSC 1-2, FM OP 1-4, BASS OSC + FILTER / SUB, NOISE BAND / TEXTURE, ADDITIVE PARTIALS / COLOUR, GRANULAR SOURCE / MOTION). SHAPE is smooth: sine → tri → saw → square → narrow pulse. TUNE rests on the semitones; SHIFT+K3 FINE (every instrument's SHIFT knob is K3)</td>
+</tr>
+<tr>
+<td>GAIN + COMP</td>
+<td>GAIN (+24 dB) · COMP (with its own make-up; 0 = off) · ATTACK · SHIFT+K3 RELEASE: the start of the track's chain</td>
+</tr>
+<tr>
+<td>LFO</td>
+<td>middle button: CUTOFF · RESONANCE · DEPTH (the LFO drawn around the cutoff) · SHAPE (smooth: sine, tri, saw, square, S&amp;H) · RATE (synced) · DEPTH · SHIFT+K3 TARGET (cutoff, pitch, VOICE K1, level, pan)</td>
+</tr>
+</tbody>
+</table>
+<p>A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.</p>
+<hr />
+<h2 id="part-4-safety-and-troubleshooting">Part 4 · Safety and troubleshooting</h2>
+<h3 id="if-something-goes-wrong">If something goes wrong</h3>
+<ul>
+<li><strong>Frozen or black screen:</strong> hold <strong>POWER</strong> until off, remove the card, power on. The MPC starts as normal.</li>
+<li><strong>FM-STEP crashes:</strong> its supervisor brings the stock software back by itself.</li>
+<li><strong>Red screen ("stock could not be restarted"):</strong> press any <strong>pad</strong> to reboot now, or push <strong>DATA</strong> to retry; with no input the MPC reboots after 60 s.</li>
+<li><strong>FM-STEP won't start and the MPC goes straight to stock:</strong> check the firmware is 1.3.0.12, and that <code>FMSTEP/ENABLE</code> is still on the card. After two failed starts in a row FM-STEP switches itself off and writes <code>FMSTEP/DISABLED_BY_BREAKER.txt</code>; read the logs, then put an empty <code>ENABLE</code> file back in <code>FMSTEP</code> to switch it on again.</li>
+<li><strong>The menu doesn't appear:</strong> the card's autorun doesn't run when a computer is connected by USB-C at power-on. Unplug, power on again.</li>
+</ul>
+<h3 id="turning-fm-step-off-or-removing-it">Turning FM-STEP off or removing it</h3>
+<p>Delete <code>FMSTEP/ENABLE</code> (FM-STEP stays off, your projects stay), delete the <code>autorun</code> folder (no menu: the MPC starts as normal), or delete both folders.</p>
+<h3 id="logs">Logs</h3>
+<p><code>FMSTEP/logs/</code> on the card: <code>launcher.log</code> (startup checks), <code>recovery.log</code> (supervisor and hand-back to stock), <code>app.log</code> (FM-STEP itself). Attach them to any bug report on <a href="https://github.com/DarrenAlexanderCole/fm-step/issues">GitHub</a>.</p>
+<h3 id="files-on-the-card">Files on the card</h3>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>autorun/</code></td>
+<td>HS Boot, the boot menu (its licence and notices in <code>autorun/boot/</code>)</td>
+</tr>
+<tr>
+<td><code>autorun/os/fm-step/</code></td>
+<td>FM-STEP's entry in the menu</td>
+</tr>
+<tr>
+<td><code>FMSTEP/bin/</code></td>
+<td>FM-STEP's programs</td>
+</tr>
+<tr>
+<td><code>FMSTEP/user/</code></td>
+<td>your projects and sounds</td>
+</tr>
+<tr>
+<td><code>FMSTEP/samples/</code></td>
+<td>put your own WAVs here to chop them</td>
+</tr>
+<tr>
+<td><code>FMSTEP/MIXTAPE/</code></td>
+<td>MIXTAPE recordings</td>
+</tr>
+<tr>
+<td><code>FMSTEP/logs/</code></td>
+<td>logs</td>
+</tr>
+<tr>
+<td><code>FMSTEP/ENABLE</code></td>
+<td>FM-STEP is on while this file exists</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="credits">Credits</h2>
+<p>FM-STEP is made by <strong>Darren Alexander Cole</strong>, with the help of Claude, Anthropic's AI. The release card's boot menu is <strong>HS Boot by Henry Skillz</strong> (<a href="https://github.com/Holla-Back-Entertainment/hs-boot-loader">hs-boot-loader</a>, MIT). FM-STEP is free software under the GNU GPL v3.0 or later; its source code is at <a href="https://github.com/DarrenAlexanderCole/fm-step">github.com/DarrenAlexanderCole/fm-step</a>. Third-party components and their licences: <code>FMSTEP/THIRD_PARTY.txt</code>.</p></body></html>
