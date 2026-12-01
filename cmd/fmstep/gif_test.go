@@ -109,9 +109,38 @@ func TestGifFrames(t *testing.T) {
 		shot("eq", i)
 		time.Sleep(frameDur)
 	}
+	// 3. knob pick-up (0.10.0 press): K2 starts below CUTOFF's stored value, the marker, dotted path and
+	// arrow show the way, it catches the value and then the value follows; K1 rests away from SUB's value
+	// and keeps its standing mark.
 	a.ui.hits = nil
 	a.ui.touchKey = ""
-	// 4. the spectrum face while CUTOFF sweeps
+	a.pageIdx = pageIndex("SUB + FILTER")
+	a.setVal("sub_level", 0.62)
+	a.setVal("cutoff", 0.70)
+	a.setVal("resonance", 0.35)
+	a.kp = [3]knobPickState{}
+	a.ccKnown = [128]bool{}
+	a.lastCC = [128]int{}
+	a.onKnob(0, 12) // K1 resting low: SUB stays at 62%
+	a.onKnob(2, 44) // K3 sits on its value
+	a.onKnob(1, 18) // K2 starts low
+	for i := 0; i < 52; i++ {
+		cc := 18 + i*2
+		if i >= 46 {
+			cc = 18 + 45*2 // hold at the top
+		}
+		if i > 0 {
+			a.onKnob(1, cc)
+		}
+		spec(i, 0)
+		step(i)
+		a.updateSpec()
+		shot("pickup", i)
+		time.Sleep(frameDur)
+	}
+	a.ui.hits = nil
+	a.ui.touchKey = ""
+	// 4. the visualizer while CUTOFF sweeps
 	a.ui.scope = 1
 	a.pageIdx = pageIndex("SUB + FILTER")
 	for i := 0; i < 36; i++ {
@@ -121,7 +150,8 @@ func TestGifFrames(t *testing.T) {
 		spec(i, 0)
 		step(i)
 		a.updateSpec()
-		shot("spectrum", i)
+		a.ui.ter.at = time.Now().Add(-terStep)
+		shot("visualizer", i)
 		time.Sleep(frameDur)
 	}
 	// 5. all tracks' notes with the playhead
