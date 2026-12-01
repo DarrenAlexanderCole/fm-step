@@ -29,7 +29,7 @@
 3. Insert the card and power on. **HS Boot**, Henry Skillz's boot menu, appears: turn the encoder or tap a pad to pick **FM-STEP**, push the encoder to start it. **Stock** starts the normal MPC. (If the MPC is plugged into a computer by USB-C when it powers on, the card's autorun doesn't run, so unplug it first.)
 4. **Help:** SHIFT + 16 LEVELS opens a quick reference on the MPC (it also opens once on the first start).
 5. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC, and the menu comes back.
-6. **Power off from the menu:** POWER, then **B3** (the right-hand button under the screen) for yes, B1 for no. Emergency: hold POWER until off, remove the card, power on.
+6. **Switching off:** pick **Stock** in the menu, then switch off as usual. (HS Boot 1.3's own POWER → B3 power-off currently opens its text list instead; reported to Henry.) Emergency: hold POWER until off, remove the card, power on.
 
 Full steps: [`docs/INSTALL.md`](docs/INSTALL.md). Controls: [`docs/CONTROLS.md`](docs/CONTROLS.md). Tested firmware: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 

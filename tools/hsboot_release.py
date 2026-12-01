@@ -41,9 +41,9 @@ Leaving FM-STEP
   MPC restarts and HS Boot's menu comes back. Pick Stock there for the normal
   MPC.
 
-Powering off from the menu
-  Press POWER. The menu asks POWER OFF? - B3 (the right-hand button under the
-  screen) is yes, B1 (the left-hand one) is no.
+Switching off
+  Pick Stock in the menu, then switch off as usual. (In this HS Boot build,
+  POWER then B3 in the menu opens its text list instead of switching off.)
 
 If something goes wrong
   Hold POWER until the MPC turns off, take the card out, and power on: the MPC

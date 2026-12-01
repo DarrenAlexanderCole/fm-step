@@ -38,9 +38,9 @@ EXIT TO STOCK
   If FM-STEP crashes or freezes, the normal software is started
   automatically.
 
-POWER OFF FROM THE MENU
-  Press POWER. At "POWER OFF?" press B3 (the right-hand button under
-  the screen) for yes, B1 (left-hand) for no.
+SWITCHING OFF
+  Pick Stock in the menu, then switch off as usual. (POWER then B3 in
+  this HS Boot build opens its text list instead of switching off.)
 
 IF THE STOCK SOFTWARE CANNOT BE RESTARTED
   A red screen appears: press any PAD to reboot now, or push the DATA

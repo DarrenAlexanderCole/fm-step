@@ -33,9 +33,9 @@ The first time, a HELP screen opens: six pages of quick reference (screen button
 - **SHIFT + STOP, then STOP**: saves and restarts the MPC (about 20 s). HS Boot's menu comes back: Stock for the stock software, FM-STEP to return. (For a faster hand-back without a restart, about 6 s, set `exit_mode = restore` in `FMSTEP/fmstep.conf`; the stock software sometimes switches the MPC off after it.)
 - If FM-STEP crashes or freezes, the supervisor brings the stock software back by itself.
 
-## Powering off from the menu
+## Switching off
 
-Press **POWER**. The menu asks **POWER OFF?**: **B3**, the right-hand button under the screen, is yes; **B1**, the left-hand one, is no.
+Pick **Stock** in the menu, then switch off as you normally would. (In this HS Boot build, POWER → B3 in the menu opens HS Boot's text list instead of switching off; reported to HS Boot's author.) Holding POWER until the MPC turns off is always safe once your session is saved.
 
 ## Turning it off / removing it
 
