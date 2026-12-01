@@ -23,7 +23,9 @@ Needs Go 1.24.x, gcc/g++, git, python3, make.
 ```sh
 make test        # go vet, go test, host recovery simulation (25 cases)
 make dsp         # dsp/build.sh: fetch Plaits/Clouds/stmlib at pinned commits, build fmstep-dsp
-make release     # test + arm64 Go binaries + dsp + dist/fmstep-<version>-sd.zip (OFF until FMSTEP/ENABLE exists)
+make dsp         # the sound engine (native arm64)
+make release     # test + arm64 Go binaries + HS Boot (pinned, built unchanged) + dist/fm-step-<version>-experimental-mpc-sample-1.3.zip (+ .sha256)
+make release-plain   # FM-STEP alone, started by the stock autorun question; OFF until FMSTEP/ENABLE exists
 ```
 
 On an x86 machine you can build and test the Go parts (`make test arm64`); build `fmstep-dsp` on an arm64 host (or in an arm64 container) and copy it to `build/arm64/fmstep-dsp` before packaging.

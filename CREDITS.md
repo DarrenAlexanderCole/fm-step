@@ -20,6 +20,10 @@ For listening to way too many conversations about how to make this:
 - Doctor Igor
 - Ben Olsen
 
+## Collaboration
+- Henry Skillz (Holla Back Entertainment): the release card boots into his HS Boot menu, used with his blessing
+
 ## Open-source components
+- HS Boot by Henry Skillz (MIT licence)
 - Plaits and Clouds reverb by Émilie Gillet / Mutable Instruments (MIT licence)
 - Inter typeface by Rasmus Andersson (SIL Open Font License 1.1)

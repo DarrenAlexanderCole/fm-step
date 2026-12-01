@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.10.0 — 1 Dec (first experimental release, with HS Boot by Henry Skillz)
+- 0.9.59 test: clean (12 min, no xruns, no crashes; the visualizer and its readings ran on the MPC).
+- **The first experimental release.** One card zip for the MPC Sample on stock firmware 1.3.0.12: `fm-step-0.10.0-experimental-mpc-sample-1.3.zip`. It boots into **HS Boot**, Henry Skillz's boot menu (official D.S.B look, Records theme), where FM-STEP is an entry next to Stock. Exit to Stock restarts the MPC into the menu; POWER then B3 powers off from it.
+- `make release` builds that card: it fetches HS Boot at a pinned commit, builds it unchanged from its source (`tools/hsboot_release.py`), adds FM-STEP's entry (`launcher/hsboot/`: `start.sh`, cover, label) and the `FMSTEP` folder with `ENABLE` (picking FM-STEP in the menu is the opt-in), and writes the zip and its `.sha256`. Builds are byte-for-byte reproducible. `make release-plain` keeps the old FM-STEP-only card.
+- The entry script that ran on the test cards since 0.9.58 moves into the repo. README, INSTALL, the card's README and a new READ-ME-FIRST.txt describe the menu, the exit and power-off; credits and third-party notices name HS Boot.
+- The app is unchanged from 0.9.59 apart from its version.
+
 ## 0.9.59 — 1 Dec (the visualizer, redone: TERRAIN + MIX READINGS)
 - 16 LEVELS is a new visualizer. The spectrum of the last ~1.7 s is a wireframe landscape: the front ridge is now and older moments roll back toward the horizon, so a kick is a ridge that rolls away, a held pad a mountain range, a melody a ridge that steps from side to side. The loudest frequency is marked on the front ridge. A knob that sets a frequency flags it, and the mesh takes the colour of the knob being turned.
 - Beside it, live readings of the mix: **LOUD** (LUFS, ITU-R BS.1770: short-term 3 s as the number, momentary 0.4 s as the bar, with a mark at -14), **PEAK** (dB FS, last second), **PUNCH** (peak over RMS: how far the hits stand out of the mix), **STEREO** (a correlation dial: right = in phase, left = out of phase; W = how much of the mix is side), and the **LOW / MID / HIGH** balance leaning toward how it sounds (half an A-weighting, so raw bass energy does not swamp it), with the KEY and BPM it hears.

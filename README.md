@@ -5,7 +5,7 @@
 ![SONG: the arranger, with each track's lanes under the sections and the playhead running through](docs/press/now/song.png)
 ![The knob flag riding with CUTOFF on the SUB + FILTER page](docs/press/media/flag.gif)
 
-> **Early concept (v0.9.58), no public download yet.** FM-STEP works and is played every day, but it is young. The first experimental release is being prepared; until then you can build it from source (below). Expect rough edges, and back up your card. It has been tested on one MPC Sample with stock firmware **1.3.0.12** only; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+> **First experimental release: v0.10.0, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
 
 **Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -24,11 +24,11 @@
 
 ## Install (players)
 
-1. Download the SD-card zip from the [Releases](../../releases) page once the first experimental release is out (or build it yourself, below) and check it against its `.sha256` file.
-2. **Back up your SD card.** Unzip and copy the `autorun` and `FMSTEP` folders to the root of the card.
-3. FM-STEP is **off** until you create an empty file named `ENABLE` inside the `FMSTEP` folder.
-4. Insert the card and power on. The MPC asks whether to run the card's autorun: yes starts FM-STEP; no (or doing nothing) keeps the normal MPC. If the MPC is plugged into a computer by USB-C when it powers on, it doesn't ask, so unplug it first.
-5. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC (about 20 seconds). Emergency: hold POWER until off, remove the card, power on.
+1. Download `fm-step-0.10.0-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
+2. **Use a spare exFAT SD card** (or back yours up). Unzip and copy everything to the root of the card, keeping the `autorun` and `FMSTEP` folders as they are.
+3. Insert the card and power on. **HS Boot**, Henry Skillz's boot menu, appears: turn the encoder or tap a pad to pick **FM-STEP**, push the encoder to start it. **Stock** starts the normal MPC. (If the MPC is plugged into a computer by USB-C when it powers on, the card's autorun doesn't run, so unplug it first.)
+4. **Exit to stock:** SHIFT + STOP, then STOP. FM-STEP saves and restarts the MPC, and the menu comes back.
+5. **Power off from the menu:** POWER, then **B3** (the right-hand button under the screen) for yes, B1 for no. Emergency: hold POWER until off, remove the card, power on.
 
 Full steps: [`docs/INSTALL.md`](docs/INSTALL.md). Controls: [`docs/CONTROLS.md`](docs/CONTROLS.md). Tested firmware: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 
@@ -38,15 +38,16 @@ The Go parts (UI app, supervisor) cross-compile anywhere; the C++ sound engine b
 
 ```sh
 ./build-on-mac.sh            # = docker (linux/arm64): make release
-# -> dist/fmstep-<version>-sd.zip (+ .sha256)
+# -> dist/fm-step-<version>-experimental-mpc-sample-1.3.zip (+ .sha256)
 ```
 
-Details, reproducibility notes and the offline renderer (audition the engine on a computer): [`docs/BUILD.md`](docs/BUILD.md).
+`make release` also fetches HS Boot at a pinned commit and builds it unchanged from its source for the release card; `make release-plain` builds FM-STEP alone, started by the stock autorun question. Details, reproducibility notes and the offline renderer (audition the engine on a computer): [`docs/BUILD.md`](docs/BUILD.md).
 
 ## How it works
 
 ```
-MPC boot → stock autorun prompt → launcher (autorun/autorun.sh: firmware + hash checks, copies to RAM)
+MPC boot → HS Boot menu → FM-STEP entry (autorun/os/fm-step/start.sh)
+  → launcher (firmware + hash checks, copies to RAM)
   → fmstep-supervisor (stops the stock app, watchdog, restores stock on exit / crash)
     → fmstep-app (Go: UI, sequencer state, pads, knobs, screen)
       → fmstep-dsp (C++: synths, sampler, effects, sequencer clock, audio, spectrum)
@@ -56,13 +57,13 @@ Nothing is written outside RAM and the SD card. Layout: `cmd/` (app, supervisor,
 
 ## Credits
 
-Built by **Darren Alexander Cole**, a moving-image and sound artist studying computational media in the Interactive Media & Game Development department at Worcester Polytechnic Institute, with the help of Claude, Anthropic's AI. Inspiration, thanks and open-source components: [`CREDITS.md`](CREDITS.md) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
+Built by **Darren Alexander Cole**, a moving-image and sound artist studying computational media in the Interactive Media & Game Development department at Worcester Polytechnic Institute, with the help of Claude, Anthropic's AI. The release card's boot menu is **HS Boot by Henry Skillz** ([hs-boot-loader](https://github.com/Holla-Back-Entertainment/hs-boot-loader), MIT), used with his blessing and built unchanged from his source. Inspiration, thanks and open-source components: [`CREDITS.md`](CREDITS.md) and [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ## Licence
 
 FM-STEP is free software: Copyright (C) 2026 Darren Alexander Cole, licensed under the **GNU General Public License v3.0 or later**; see [`LICENSE`](LICENSE). You can use, study, share and change it, and share your changed versions, as long as they stay under the GPL with their source available. (Versions up to 0.9.28 were first published under MIT; from 7 Nov 2026 the project is GPL-3.0-or-later.)
 
-Third-party components keep their own licences (Plaits / Clouds / stmlib by Émilie Gillet: MIT; Inter: SIL OFL 1.1); see [`THIRD_PARTY.md`](THIRD_PARTY.md).
+Third-party components keep their own licences (Plaits / Clouds / stmlib by Émilie Gillet: MIT; Inter: SIL OFL 1.1; HS Boot on the release card: MIT, with its LICENSE and NOTICE in `autorun/boot/`); see [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ## Contributing
 

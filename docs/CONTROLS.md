@@ -1,4 +1,4 @@
-# FM-STEP controls (v0.9.59)
+# FM-STEP controls (v0.10.0)
 
 The bottom pill on every screen says what the controls do there. This is the full list.
 
