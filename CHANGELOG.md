@@ -2,9 +2,9 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
-## Unreleased (0.10.1)
+## 0.10.1 — HELP fixed, switch off from the menu (1 Dec 2026)
 - **Switching off from HS Boot's menu works.** POWER then B3 in the record menu used to open the text list: hsrecords exits 3 for power off, and boot.sh took every non-zero exit as a failed menu. Henry Skillz fixed it in HS Boot (commit 7f0c19d, "Honor the graphical picker power-off request on firmware 1.3", now on HS Boot's main), and the release builds from that commit. FM-STEP's own patch for it is gone. `make release` can still apply patches from `launcher/hsboot/patches/` and lists them in FMSTEP/HSBOOT.txt, but there are none. Tested on hardware: POWER then B3 switches off.
-- **HELP had wrong buttons.** An audit of the button code found that HELP, `docs/CONTROLS.md` and the code's own header described SEQ, SAMPLE, KNOB FX, PAD FX and SAMPLE SELECT as they were before 0.9.28. HELP now says: SEQ tracks (again: step edit), SAMPLE the track's sound, KNOB FX mixer (again: rack), PAD FX effects (hold + pads 1-8 pick, 9-16 on / off), SAMPLE SELECT the library (SHIFT: sounds), CHOP the pad shaper, SHIFT + pad 16 PROJECT. Needs a hardware check.
+- **HELP had wrong buttons.** An audit of the button code found that HELP, `docs/CONTROLS.md` and the code's own header described SEQ, SAMPLE, KNOB FX, PAD FX and SAMPLE SELECT as they were before 0.9.28. HELP now says: SEQ tracks (again: step edit), SAMPLE the track's sound, KNOB FX mixer (again: rack), PAD FX effects (hold + pads 1-8 pick, 9-16 on / off), SAMPLE SELECT the library (SHIFT: sounds), CHOP the pad shaper, SHIFT + pad 16 PROJECT. Checked on hardware.
 - `docs/CONTROLS.md` corrected the same way, with a new table of the SHIFT + pad shortcuts, the mixer knobs (K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN) and the sampler LIBRARY as it works now (the old LIBRARY · CHOP · SLICE table is gone).
 - **The manual**: `docs/MANUAL.md` (getting started, a first session in 12 steps, the controls reference, safety) and `docs/FM-STEP-manual.pdf` (`python3 tools/manual_pdf.py`).
 - Press page: the mixer next to the tracks, "(XR)", Open Graph tags and a share card for social posts, and a callout for HS Boot by Henry Skillz. Promo theme for 9:16 stories (`tools/promo.py`, outputs in `promo/`).
