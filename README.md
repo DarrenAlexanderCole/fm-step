@@ -3,7 +3,7 @@
 **A synth and sampler groovebox that runs on the Akai MPC Sample.** Eight synth tracks, eight sample tracks, a step sequencer with a piano roll and a song arranger, live performance effects, and an interface that draws the sound as you play. It launches from the SD card next to the stock firmware: nothing is flashed, and the normal MPC is always one exit away.
 
 ![Knob pick-up: K2's marker travels to the CUTOFF value, catches it, and the value follows the knob](docs/press/media/pickup.gif)
-![FM-STEP as a record in HS Boot's menu, next to Stock](docs/press/now/hsboot-menu.png)
+![FM-STEP as a record in HS Boot's menu, next to Stock. Boot menu: HS Boot by Henry Skillz](docs/press/now/hsboot-menu-credit.png)
 
 > **Experimental release v0.10.1, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
 
