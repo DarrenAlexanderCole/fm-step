@@ -9,6 +9,8 @@
 
 **New in 0.10.1:** HELP shows the right buttons, and POWER then B3 in the menu switches off (fixed in HS Boot by Henry Skillz). **New in 0.10.0:** it boots from [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, knobs pick up the value instead of jumping (a marker shows where the knob is and which way to turn), the visualizer reads the mix as a landscape with loudness, punch and stereo, and SHIFT + 16 LEVELS opens HELP on the MPC.
 
+**📖 The manual:** [`FM-STEP-manual.pdf`](docs/FM-STEP-manual.pdf) (getting started, a first session in 12 steps, every control, safety), also as [`docs/MANUAL.md`](docs/MANUAL.md). Quick reference: [`docs/CONTROLS.md`](docs/CONTROLS.md). On the MPC: SHIFT + 16 LEVELS opens HELP.
+
 **Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## What it does
