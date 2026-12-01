@@ -42,8 +42,8 @@ Leaving FM-STEP
   MPC.
 
 Switching off
-  Pick Stock in the menu, then switch off as usual. (In this HS Boot build,
-  POWER then B3 in the menu opens its text list instead of switching off.)
+  In the menu, press POWER, then B3 to confirm. Or pick Stock and switch off
+  as usual.
 
 If something goes wrong
   Hold POWER until the MPC turns off, take the card out, and power on: the MPC
@@ -71,10 +71,25 @@ def build_loader(src, commit, cc):
     work = tempfile.mkdtemp(prefix="hsboot-")
     arch = subprocess.run(["git", "archive", commit], cwd=src, capture_output=True, check=True).stdout
     subprocess.run(["tar", "-x", "-C", work], input=arch, check=True)
+    apply_patches(work)
     env = dict(os.environ, CC=cc)
     run(["sh", "build.sh"], work, env)
     run([sys.executable, "tools/make_card.py", "--layout", "1.3", "--theme", "records"], work)
     return os.path.join(work, "out", "card-1.3-records")
+
+
+# FM-STEP's fixes to HS Boot, applied to the pinned source before it is built (so its pins cover them). Each one
+# is also sent to Henry Skillz; drop it here once his loader has it and HSBOOT_COMMIT moves past it.
+PATCHES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "launcher", "hsboot", "patches")
+
+
+def apply_patches(work):
+    if not os.path.isdir(PATCHES):
+        return
+    for name in sorted(os.listdir(PATCHES)):
+        if name.endswith(".patch"):
+            run(["patch", "-p1", "--forward", "--batch", "-d", os.path.join(work, "src", "boot"),
+                 "-i", os.path.abspath(os.path.join(PATCHES, name))], work)
 
 
 # What stays of HS Boot's boot/ folder besides the program files: its licences and notices, and the one cover
@@ -135,8 +150,14 @@ def main():
         f.write("This card's boot menu is HS Boot by Henry Skillz, built from\n"
                 "https://github.com/Holla-Back-Entertainment/hs-boot-loader at commit %s\n"
                 "(MIT licence: autorun/boot/LICENSE.txt, NOTICE.txt and STB-LICENSE.txt).\n"
-                "Its program and scripts are unchanged; of its artwork only the Stock cover is\n"
-                "included, since that is the only one this card shows.\n" % a.loader_commit)
+                "Its programs are unchanged. Its boot script carries FM-STEP's fixes, listed in\n"
+                "autorun/boot/FM-STEP-CHANGES.txt and sent to Henry. Of its artwork only the\n"
+                "Stock cover is included, since that is the only one this card shows.\n" % a.loader_commit)
+    with open(os.path.join(a.out, "autorun", "boot", "FM-STEP-CHANGES.txt"), "w") as f:
+        f.write("Changes FM-STEP made to HS Boot's source before building this card:\n\n")
+        for name in sorted(os.listdir(PATCHES)) if os.path.isdir(PATCHES) else []:
+            if name.endswith(".patch"):
+                f.write("== %s ==\n%s\n" % (name, open(os.path.join(PATCHES, name)).read()))
 
     # Deterministic zip, same rules as tools/package.py; scripts and binaries keep their execute bit.
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "1767225600"))

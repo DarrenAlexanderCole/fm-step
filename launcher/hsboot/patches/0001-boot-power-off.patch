@@ -1,0 +1,24 @@
+HS Boot: power off from the record menu.
+hsrecords exits 3 after POWER then B3 (records/hsrecords.c: "3 = power off"), but boot.sh
+treated every non-zero exit as a failed menu and opened the text menu. Exit 3 now shows
+"Shutting down" and powers off; other exits behave as before.
+
+--- a/boot.sh
++++ b/boot.sh
+@@ -112,7 +112,15 @@
+ while :; do
+     # ponytail: tmpfs log, emptied past 256 KB (appended to, so truncating in place is safe)
+     [ "$(wc -c < /run/hs-boot/boot.log 2>/dev/null || echo 0)" -gt 262144 ] && : > /run/hs-boot/boot.log
+-    if [ -x "$RUN/hsrecords" ] && grep -q '  boot/hsrecords$' "$RUN/pins" && HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice"; then :
++    RC=1
++    if [ -x "$RUN/hsrecords" ] && grep -q '  boot/hsrecords$' "$RUN/pins"; then
++        HSBOOT_NOAUTO="$BACK" "$RUN/hsrecords" pick "$DIR" "$STATE" > "$RUN/choice"; RC=$?
++    fi
++    if [ "$RC" = 3 ]; then                      # POWER then B3 in the record menu: power off (hsrecords.c: exit 3)
++        log "record menu: power off"
++        "$HSBOOT" splash "" "Shutting down" 2>/dev/null
++        sync; poweroff; exit 0
++    elif [ "$RC" = 0 ]; then :
+     else
+         [ -x "$RUN/hsrecords" ] && log "record menu failed: text menu"
+         HSBOOT_NOAUTO="$BACK" "$HSBOOT" pick "$DIR" "$STATE" > "$RUN/choice" || stock "menu exit $?"
