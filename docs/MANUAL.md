@@ -128,7 +128,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - An empty pad asks first: **left** for SAMPLE IN, **right** for the LIBRARY.
 - **SAMPLE IN** records onto a pad from the rear inputs, a phone or computer over USB-C, or FM-STEP's own mix, with an input EQ, a level meter, and the key and BPM it hears.
 - **RTS** (the **left** button in SAMPLE IN) slices in real time: play the music, and **each pad you tap cuts a slice onto that pad**, from that moment to your next tap. The first tap starts the take; **PAD BANK** carries on onto the track's next bank; **left** (or **STOP**) finishes and cuts the slices; **K3 SNAP** puts each tap on the beat (1/16 to start). Then **CHOP** to shape them.
-- **RTS on a pad**: a sound already on a pad slices the same way. Open it in CHOP, go to **TRIM**, press **left**: the first tap plays it from IN, each tap cuts a slice onto the pad you hit.
+- **RTS on a pad**: a sound already on a pad slices the same way. Open it in CHOP, go to **TRIM**, press **left**: the first tap plays it from IN, each tap cuts a slice onto the pad you hit. The slice points stay with the pad: come back with **left** on TRIM, **DATA** picks a slice, **SHIFT + middle** sends it to the next pad you tap, **SHIFT + right** sends them all from pad 1 of the bank, **ERASE + pad** empties a pad.
 - **CHOP** opens the picked pad in the **pad shaper**, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. **TRIM** shows the real waveform down to single samples; **KEY** plays one pad's sound across all 16 pads as keys.
 
 ### 9. Mix and perform

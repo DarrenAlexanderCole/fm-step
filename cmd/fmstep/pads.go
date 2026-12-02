@@ -49,6 +49,9 @@ type padSlot struct {
 	Rev   bool    `json:"rev,omitempty"`
 	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group on a track cut each other, across its banks)
 	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
+	// 0.11.3 RTS on a pad: its slice points (seconds into the part that
+	// plays) and the pad each went to, kept until it is cut again
+	Slices []padCut `json:"slices,omitempty"`
 
 	frames  int // loaded in the engine (0: empty or still loading)
 	loading bool
@@ -629,4 +632,10 @@ func groupName(g int) string {
 		return "OFF"
 	}
 	return fmt.Sprint(g)
+}
+
+// padCut (0.11.3): one slice point of a pad's sound (RTS on a pad)
+type padCut struct {
+	T    float64 `json:"t"`    // seconds into the played part (IN .. OUT)
+	Slot int     `json:"slot"` // the pad it is on (-1: none)
 }

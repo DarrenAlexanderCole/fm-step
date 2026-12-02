@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.3 — in progress (RTS on a pad: the slices are kept, and sent where you want)
+- **The slice points stay with the pad** they were cut from (saved in the kit, and in undo) until you cut it again. The 2 Dec test cut T15 A16 twice; the second cut replaced the first with nothing to go back to. Now LEFT on TRIM shows the kept slices on the sound, and the view stays on them after a cut.
+- **DATA picks a slice** (it plays, and shows where it is). **SHIFT + MIDDLE: SEND**: the next pad you tap gets the picked slice (PAD BANK first for another bank). **SHIFT + RIGHT: SEND ALL**: every slice, in order, from pad 1 of the bank on screen (on into the next banks past 16). **ERASE + pad empties that pad**; its point stays, so the other slices keep their lengths, and it can be sent again.
+- Tapping a pad still starts a new cut (it replaces the kept points when it ends). The pad being cut can't receive a slice of itself.
+- The legend shows SEND / SEND ALL while SHIFT is held.
+
 ## 0.11.2 — in progress (tempo to the hundredth)
 - **Tempo to the hundredth, e.g. 120.84 BPM.** Hold TAP TEMPO and turn DATA: 1 BPM a click as before (the hundredths stay); **add SHIFT for 0.01 a click** (0.1 when turned fast). The tempo panel, the header, the RACK and the views show 120.84 (a whole tempo still reads 120). HALF / DOUBLE SPEED keep the hundredths. The engine always ran on the exact value; only the controls and the screens rounded it. Tapping still gives a whole BPM (taps are not that steady).
 

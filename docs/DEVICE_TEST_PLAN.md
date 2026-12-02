@@ -32,3 +32,26 @@ Stop at the first failure. Back up the SD card first.
 | B13 | Stock services after return | after B1 | Compare `SERVICES_BEFORE` list with `systemctl list-units` (via SSH) |
 
 Results go into `COMPATIBILITY.md`.
+
+## C. Feature tests, 0.11.x (2 Dec 2026)
+
+Each line: what to do, then what should happen. Send `app.log` after.
+
+| # | Test | Expected |
+|---|---|---|
+| C1 | Track 10: PAD BANK in the play view, the sampler and PAD MUTES | the banks page A–H; the track stays; the header reads SAMPLES · BANK X |
+| C2 | Mute group 1 on a bank A pad and a bank C pad of the same track | each cuts the other; a pad in group 1 on another track does not |
+| C3 | Pad mute / solo on bank B (MUTE to PAD MUTES, PAD BANK, pad) | that pad drops out of the pattern; other banks play |
+| C4 | SAMPLE IN → left (RTS), K3 SNAP 1/16, tap along to a loop | slices land on the 1/16 grid; the line shows bars, beats, steps |
+| C5 | K3 SNAP to OFF, same | slices start exactly where tapped |
+| C6 | STOP during an RTS take | the take ends and is cut, as left does (log: RTS_STOP) |
+| C7 | A pad with a sound: CHOP → TRIM → left, tap pads while it plays, left | slices on the pads tapped (log: PRTS_START / PRTS_DONE) |
+| C8 | Leave, come back: TRIM → left on the same pad | the same points show |
+| C9 | DATA to slice 2, SHIFT + middle, PAD BANK, a pad | that pad plays slice 2 |
+| C10 | ERASE + a pad in that view | the pad empties, the point stays (grey) |
+| C11 | SHIFT + right | all slices in order from pad 1 of the bank on screen |
+| C12 | Exit (SHIFT + STOP), start again, TRIM → left | the points are still there (kit) |
+| C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
+| C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
+| C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |
+| C16 | HALF / DOUBLE SPEED (SHIFT + pad 6 / 7) at 120.84 | 60.42, then back to 120.84 |

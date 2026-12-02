@@ -9,10 +9,18 @@ package main
 // tap). LEFT or STOP ends it, and so does the end of the sound (OUT). As with
 // RTS on the input, nothing is resampled: each slice points into the pad's
 // file, keeps the pad's tune, and starts on a zero crossing.
+//
+// 0.11.3: the slice points stay with the pad (saved in the kit) until it is
+// cut again: LEFT on TRIM shows them, DATA picks one, SHIFT + MIDDLE sends the
+// picked slice to the next pad tapped (PAD BANK: another bank), SHIFT + RIGHT
+// sends them all, in order, from pad 1 of the bank on screen; ERASE + pad
+// empties that pad (its point stays, so the others keep their lengths).
+// Tapping a pad starts a new cut, which replaces the points when it ends.
 
 import (
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"fmstep/internal/gfx"
@@ -56,8 +64,8 @@ func (a *app) prtsToggle() {
 		a.prtsDone()
 		return
 	case a.in.prts:
-		a.in.prts, a.in.prtsMarks = false, nil
-		a.say("RTS OFF  ·  LEFT: RTS ON " + padName(a.in.prtsSrc) + " AGAIN")
+		a.in.prts, a.in.prtsMarks, a.in.prtsSend = false, nil, false
+		a.say("RTS OFF  ·  ITS SLICES ARE KEPT  ·  LEFT: BACK TO THEM")
 	default:
 		i := a.padSel()
 		s := a.pslot(i)
@@ -72,8 +80,16 @@ func (a *app) prtsToggle() {
 			a.say(padName(i) + " IS STILL LOADING")
 			return
 		}
-		a.in.prts, a.in.prtsTake, a.in.prtsSrc, a.in.prtsMarks = true, false, i, nil
-		a.say(fmt.Sprintf("RTS ON %s  ·  TAP A PAD: IT PLAYS FROM IN AND EACH TAP CUTS A SLICE ONTO THAT PAD  ·  LEFT / STOP: DONE", s.Name))
+		a.in.prts, a.in.prtsTake, a.in.prtsSrc, a.in.prtsSend, a.in.prtsSel = true, false, i, false, 0
+		a.in.prtsMarks = nil
+		for _, c := range s.Slices { // 0.11.3: its points from last time
+			a.in.prtsMarks = append(a.in.prtsMarks, rtsMark{c.T, c.Slot})
+		}
+		if len(a.in.prtsMarks) > 0 {
+			a.say(fmt.Sprintf("RTS ON %s  ·  %d SLICES KEPT  ·  DATA: PICK  ·  SHIFT + MIDDLE: SEND ONE  ·  SHIFT + RIGHT: SEND ALL  ·  TAP A PAD: CUT AGAIN", s.Name, len(a.in.prtsMarks)))
+		} else {
+			a.say(fmt.Sprintf("RTS ON %s  ·  TAP A PAD: IT PLAYS FROM IN AND EACH TAP CUTS A SLICE ONTO THAT PAD  ·  LEFT / STOP: DONE", s.Name))
+		}
 	}
 	a.paintPads()
 	a.dirty = true
@@ -82,9 +98,51 @@ func (a *app) prtsToggle() {
 // prtsPad: a pad tapped in RTS on a pad. The first one starts the sound.
 func (a *app) prtsPad(idx int) {
 	slot := a.slotIdx(idx)
+	switch {
+	case a.sq.eraseHeld && !a.in.prtsTake: // 0.11.3: ERASE + pad: empty it (its point stays)
+		a.padClear(slot)
+		for k := range a.in.prtsMarks {
+			if a.in.prtsMarks[k].slot == slot {
+				a.in.prtsMarks[k].slot = -1
+			}
+		}
+		a.prtsSave()
+		a.say(padName(slot) + " EMPTIED  ·  ITS SLICE CAN BE SENT AGAIN (SHIFT + MIDDLE)")
+		a.paintPads()
+		a.dirty = true
+		return
+	case a.in.prtsSend && !a.in.prtsTake: // 0.11.3: the picked slice goes here
+		a.in.prtsSend = false
+		if slot == a.in.prtsSrc {
+			a.say("THAT PAD HOLDS THE SOUND BEING CUT  ·  PICK ANOTHER")
+			return
+		}
+		ms := a.prtsSorted()
+		if len(ms) == 0 {
+			return
+		}
+		k := max(0, min(len(ms)-1, a.in.prtsSel))
+		for j := range ms { // a pad holds one slice of the map
+			if ms[j].slot == slot {
+				ms[j].slot = -1
+			}
+		}
+		ms[k].slot = slot
+		a.in.prtsMarks = ms
+		a.prtsAssign(k, slot)
+		a.prtsSave()
+		a.say(fmt.Sprintf("SLICE %d ONTO %s", k+1, slotName(slot)))
+		a.in.rtsFlash, a.in.rtsFlashAt = slot, time.Now()
+		a.paintPads()
+		a.dirty = true
+		return
+	case slot == a.in.prtsSrc:
+		a.say("THAT PAD HOLDS THE SOUND BEING CUT  ·  TAP ANOTHER")
+		return
+	}
 	if !a.in.prtsTake {
-		a.in.prtsTake, a.in.prtsStart = true, time.Now()
-		a.in.prtsMarks = []rtsMark{{0, slot}}
+		a.in.prtsTake, a.in.prtsStart, a.in.prtsSel = true, time.Now(), 0
+		a.in.prtsMarks = []rtsMark{{0, slot}} // a new cut: it replaces the kept points when it ends
 		if a.dsp != nil {
 			a.dsp.send("PN %d 1", a.in.prtsSrc)
 		}
@@ -115,39 +173,182 @@ func (a *app) prtsTick() {
 	}
 }
 
-// prtsDone: cut the slices onto the pads
+// prtsSorted: the points in time order, one per moment and per pad (a pad
+// hit twice keeps its last; a point under 10 ms from the next is dropped)
+func (a *app) prtsSorted() []rtsMark {
+	_, length, _ := a.prtsRegion()
+	ms := append([]rtsMark(nil), a.in.prtsMarks...)
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].secs < ms[j].secs })
+	var out []rtsMark
+	for k, m := range ms {
+		end := length
+		if k+1 < len(ms) {
+			end = ms[k+1].secs
+		}
+		if m.secs >= length || end-m.secs < 0.01 {
+			continue
+		}
+		out = append(out, m)
+	}
+	last := map[int]int{}
+	for k, m := range out {
+		if m.slot >= 0 {
+			if j, ok := last[m.slot]; ok {
+				out[j].slot = -1
+			}
+			last[m.slot] = k
+		}
+	}
+	return out
+}
+
+// prtsAssign: slice k (of prtsSorted) onto slot
+func (a *app) prtsAssign(k, slot int) {
+	src := *a.pslot(a.in.prtsSrc)
+	from, length, _ := a.prtsRegion()
+	ms := a.prtsSorted()
+	if k < 0 || k >= len(ms) || slot < 0 || slot >= padSlots || slot == a.in.prtsSrc {
+		return
+	}
+	end := length
+	if k+1 < len(ms) {
+		end = ms[k+1].secs
+	}
+	st := from + ms[k].secs
+	if ms[k].secs > 0 { // on a zero crossing, so the slice doesn't click
+		if z := wavZero(src.Path, st); math.Abs(z-st) < 0.01 {
+			st = z
+		}
+	}
+	a.padAssign(slot, src.Path, st, from+end-st)
+	s := a.pslot(slot)
+	s.Pitch, s.Fine = src.Pitch, src.Fine // it sounds as it did while you cut it
+	a.padSend(slot)
+}
+
+// prtsSave: the points onto the source pad (kept in the kit)
+func (a *app) prtsSave() {
+	ms := a.prtsSorted()
+	cuts := make([]padCut, len(ms))
+	for k, m := range ms {
+		cuts[k] = padCut{m.secs, m.slot}
+	}
+	a.pslot(a.in.prtsSrc).Slices = cuts
+	a.in.prtsMarks = ms
+	a.in.prtsSel = max(0, min(len(ms)-1, a.in.prtsSel))
+	a.padsChanged()
+}
+
+// prtsSendAll (0.11.3): SHIFT + right: every slice, in order, from pad 1 of
+// the bank on screen on (on into the next banks past 16; the pad being cut
+// is skipped)
+func (a *app) prtsSendAll() {
+	ms := a.prtsSorted()
+	if len(ms) == 0 {
+		a.say("NO SLICES YET  ·  TAP PADS WHILE IT PLAYS TO CUT IT")
+		return
+	}
+	t := a.sampleTrack()
+	p := a.pads.bank * 16
+	n := 0
+	for k := range ms {
+		for p < trackPads && trackSlot(t, p) == a.in.prtsSrc {
+			p++
+		}
+		if p >= trackPads {
+			break
+		}
+		ms[k].slot = trackSlot(t, p)
+		p++
+		n++
+	}
+	for k := n; k < len(ms); k++ {
+		ms[k].slot = -1
+	}
+	a.in.prtsMarks = ms
+	for k := 0; k < n; k++ {
+		a.prtsAssign(k, ms[k].slot)
+	}
+	a.prtsSave()
+	a.say(fmt.Sprintf("%d SLICES ONTO TRACK %d FROM BANK %s PAD 1", n, t+1, bankName(a.pads.bank)))
+	a.log("PRTS_SEND_ALL src=%s slices=%d from=%s", slotName(a.in.prtsSrc), n, slotName(bankSlot(t, a.pads.bank, 0)))
+	a.paintPads()
+	a.dirty = true
+}
+
+// prtsShiftButton (0.11.3): SHIFT + middle: send the picked slice (to the
+// next pad tapped); SHIFT + right: send them all
+func (a *app) prtsShiftButton(b int) {
+	if a.in.prtsTake {
+		return
+	}
+	a.util.shiftUsed = true
+	switch b {
+	case 1:
+		if len(a.prtsSorted()) == 0 {
+			a.say("NO SLICES YET  ·  TAP PADS WHILE IT PLAYS TO CUT IT")
+			return
+		}
+		a.in.prtsSend = !a.in.prtsSend
+		if a.in.prtsSend {
+			a.say(fmt.Sprintf("SEND SLICE %d  ·  HIT THE PAD IT GOES TO  ·  PAD BANK: ANOTHER BANK", a.in.prtsSel+1))
+		} else {
+			a.say("SEND OFF")
+		}
+	case 2:
+		a.prtsSendAll()
+	}
+	a.dirty = true
+}
+
+// prtsData (0.11.3): DATA picks a slice (it plays)
+func (a *app) prtsData(d int) {
+	if a.in.prtsTake {
+		return
+	}
+	ms := a.prtsSorted()
+	if len(ms) == 0 {
+		return
+	}
+	a.in.prtsSel = max(0, min(len(ms)-1, a.in.prtsSel+d))
+	m := ms[a.in.prtsSel]
+	on := "ON NO PAD"
+	if m.slot >= 0 {
+		on = "ON " + slotName(m.slot)
+		if a.dsp != nil && !a.pslot(m.slot).empty() {
+			a.dsp.send("PN %d 0.8", m.slot)
+		}
+	}
+	a.say(fmt.Sprintf("SLICE %d OF %d  ·  AT %s  ·  %s  ·  SHIFT + MIDDLE: SEND", a.in.prtsSel+1, len(ms), fmtSecs(m.secs), on))
+	a.dirty = true
+}
+
+// prtsDone: cut the slices onto the pads, and keep the points on the source
 func (a *app) prtsDone() {
 	if !a.in.prtsTake {
 		return
 	}
-	src := *a.pslot(a.in.prtsSrc) // before any slice lands on it
-	from, length, _ := a.prtsRegion()
-	marks := a.in.prtsMarks
-	a.in.prts, a.in.prtsTake, a.in.prtsMarks = false, false, nil
+	a.in.prtsTake = false
 	if a.dsp != nil {
 		a.dsp.send("PO %d", a.in.prtsSrc)
 		a.dsp.send("PX") // the sound stops here (a one shot or a latched loop would play on)
 	}
-	cuts := rtsCuts(marks, length)
-	for slot, c := range cuts {
-		st := from + c[0]
-		if c[0] > 0 { // on a zero crossing, so the slice doesn't click
-			if z := wavZero(src.Path, st); math.Abs(z-st) < 0.01 {
-				st = z
-			}
-		}
-		a.padAssign(slot, src.Path, st, from+c[0]+c[1]-st)
-		s := a.pslot(slot)
-		s.Pitch, s.Fine = src.Pitch, src.Fine // it sounds as it did while you cut it
-		a.padSend(slot)
-	}
-	a.padsChanged()
+	ms := a.prtsSorted()
+	a.in.prtsMarks = ms
+	n := 0
 	banks := map[int]bool{}
-	for slot := range cuts {
-		banks[slotBank(slot)] = true
+	for k, m := range ms {
+		if m.slot >= 0 {
+			a.prtsAssign(k, m.slot)
+			banks[slotBank(m.slot)] = true
+			n++
+		}
 	}
-	a.log("PRTS_DONE src=%s slices=%d banks=%d track=%d secs=%.2f", slotName(a.in.prtsSrc), len(cuts), len(banks), a.sampleTrack()+1, length)
-	a.say(fmt.Sprintf("RTS: %s IN %d SLICES ON TRACK %d%s  ·  HIT THEM", src.Name, len(cuts), a.sampleTrack()+1,
+	a.prtsSave()
+	src := a.pslot(a.in.prtsSrc)
+	_, length, _ := a.prtsRegion()
+	a.log("PRTS_DONE src=%s slices=%d banks=%d track=%d secs=%.2f", slotName(a.in.prtsSrc), n, len(banks), a.sampleTrack()+1, length)
+	a.say(fmt.Sprintf("RTS: %s IN %d SLICES ON TRACK %d%s  ·  KEPT: DATA PICKS, SHIFT + MIDDLE / RIGHT SENDS", src.Name, n, a.sampleTrack()+1,
 		map[bool]string{true: fmt.Sprintf(", %d BANKS", len(banks)), false: ""}[len(banks) > 1]))
 	a.paintPads()
 	a.dirty = true
@@ -158,7 +359,7 @@ func (a *app) prtsEnd() {
 	if a.in.prtsTake {
 		a.prtsDone()
 	}
-	a.in.prts, a.in.prtsMarks = false, nil
+	a.in.prts, a.in.prtsMarks, a.in.prtsSend = false, nil, false
 }
 
 // drawPadRTS: the source pad's sound with the cuts on it, the beats under it
@@ -168,7 +369,14 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	src := a.in.prtsSrc
 	s := a.pslot(src)
 	col := tcol(a.sampleTrack())
-	btnLegend(c, [3]string{"RTS", "", ""}, 0)
+	lg, on := [3]string{"RTS", "", ""}, 0
+	if a.shift && !a.in.prtsTake { // 0.11.3
+		lg = [3]string{"RTS", "SEND", "SEND ALL"}
+	}
+	if a.in.prtsSend {
+		lg[1], on = "SEND", 1
+	}
+	btnLegend(c, lg, on)
 	w := c.Text(10, 46, "RTS", gfx.Big, uRed, gfx.Left|gfx.Mid)
 	c.Text(10+w+8, 47, fmt.Sprintf("%s (%s)  ·  ONTO TRACK %d BANK %s", s.Name, padName(src), a.sampleTrack()+1, bankName(a.pads.bank)), gfx.Small, uDim, gfx.Left|gfx.Mid)
 	_, length, _ := a.prtsRegion()
@@ -190,12 +398,27 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	}
 	bpm := a.prtsBpm()
 	rtsGrid(c, gx0, gx1, y0+hh-9, 0, length, bpm, a.rtsStep(bpm))
-	for k, m := range a.in.prtsMarks {
+	marks := a.in.prtsMarks
+	if !a.in.prtsTake {
+		marks = a.prtsSorted()
+	}
+	for k, m := range marks {
 		x := X(m.secs)
-		mc := tcol(slotBank(m.slot))
-		c.Line(x, y0+6, x, y0+hh-14, 1.4, mc, 1)
-		if len(a.in.prtsMarks) <= 24 || k%2 == 0 {
-			c.Text(x+2, y0+10, fmt.Sprintf("%s%d", bankName(slotBank(m.slot)), m.slot%16+1), gfx.Small, mc, gfx.Left|gfx.Mid)
+		mc, lab := uint32(uFaint), "-"
+		if m.slot >= 0 {
+			mc, lab = tcol(slotBank(m.slot)), fmt.Sprintf("%s%d", bankName(slotBank(m.slot)), m.slot%16+1)
+		}
+		sel := !a.in.prtsTake && k == a.in.prtsSel
+		if sel { // 0.11.3: the slice DATA picked
+			end := length
+			if k+1 < len(marks) {
+				end = marks[k+1].secs
+			}
+			c.Rect(x, y0+6, X(end)-x, hh-20, shLime, 0.12)
+		}
+		c.Line(x, y0+6, x, y0+hh-14, map[bool]float64{true: 2.2, false: 1.4}[sel], mc, 1)
+		if len(marks) <= 24 || k%2 == 0 || sel {
+			c.Text(x+2, y0+10, lab, gfx.Small, mc, gfx.Left|gfx.Mid)
 		}
 	}
 	now := a.prtsNow()
@@ -225,6 +448,12 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 		}
 	}
 	msg := "THE FIRST PAD YOU TAP STARTS IT"
+	if n := len(marks); n > 0 && !a.in.prtsTake {
+		msg = fmt.Sprintf("%d SLICES KEPT  ·  SLICE %d PICKED  ·  TAP A PAD: CUT AGAIN", n, a.in.prtsSel+1)
+		if a.in.prtsSend {
+			msg = fmt.Sprintf("SLICE %d: HIT THE PAD IT GOES TO", a.in.prtsSel+1)
+		}
+	}
 	if a.in.prtsTake {
 		msg = fmt.Sprintf("%d SLICES  ·  %s OF %s  ·  TAP A PAD TO CUT THERE", len(a.in.prtsMarks), fmtSecs(now), fmtSecs(length))
 	}
@@ -232,5 +461,9 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	sn := rtsSnaps[a.rtsSnapIdx()].name
 	mockKnobs(c, [3]string{"", "", "SNAP"}, [3]string{"", "", fmt.Sprintf("%s  %.0f", sn, bpm)},
 		[3]float64{0, 0, float64(a.rtsSnapIdx()) / float64(len(rtsSnaps)-1)}, a.smpHot())
-	a.uiBottom(c, "PADS: CUT  ·  PAD BANK: NEXT BANK  ·  K3: SNAP  ·  LEFT / STOP: DONE")
+	hint := "PADS: CUT  ·  PAD BANK: NEXT BANK  ·  K3: SNAP  ·  LEFT / STOP: DONE"
+	if !a.in.prtsTake && len(marks) > 0 {
+		hint = "DATA: PICK  ·  SHIFT + MIDDLE: SEND  ·  SHIFT + RIGHT: ALL  ·  ERASE + PAD: EMPTY"
+	}
+	a.uiBottom(c, hint)
 }

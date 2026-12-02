@@ -282,7 +282,10 @@ func (a *app) smpScreen(b int) {
 	case smpMap: // 0.9.46: left / right: the bank · middle: CHOP the pad
 		a.padMapButton(b)
 	case smpShaper:
-		if a.in.prts && b != 0 { // 0.11.1: in RTS on a pad only LEFT does (done / off)
+		if a.in.prts && b != 0 { // 0.11.1: in RTS on a pad only LEFT does (done / off); 0.11.3: SHIFT + middle / right send
+			if a.shift {
+				a.prtsShiftButton(b)
+			}
 			return
 		}
 		if b == 1 { // 0.9.46: the middle button: PAD <-> TRACK (hit the pad to hear it)
@@ -414,6 +417,10 @@ func (a *app) smpData(d2 byte) {
 	d := 1
 	if d2 > 64 {
 		d = -1
+	}
+	if a.in.prts && a.smp.view == smpShaper { // 0.11.3: RTS on a pad: DATA picks a slice
+		a.prtsData(d)
+		return
 	}
 	switch a.smp.view {
 	case smpRecIn: // DATA opens the INPUT list (0.9.32), then moves it

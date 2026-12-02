@@ -126,6 +126,8 @@ type inState struct {
 	prtsSrc   int       // the pad played (slot)
 	prtsStart time.Time // when it started
 	prtsMarks []rtsMark // secs: into the played part, at the pad's own speed
+	prtsSel   int       // 0.11.3: the slice DATA picked (in time order)
+	prtsSend  bool      // SHIFT + middle: the next pad tapped gets the picked slice
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }

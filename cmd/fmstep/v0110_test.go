@@ -293,9 +293,9 @@ func TestPadRts(t *testing.T) {
 	a.in.prtsStart = time.Now().Add(-3 * time.Second)
 	a.onPad(0, 100, true) // bank B pad 1 at 3.0
 	shotPNG(t, a, "v0111-pad-rts-cutting")
-	a.onButton(controls.BtnScreenLeft, true) // done
-	if a.in.prts || a.in.prtsTake {
-		t.Fatal("left ends it")
+	a.onButton(controls.BtnScreenLeft, true) // done (0.11.3: the view stays, with the slices kept)
+	if !a.in.prts || a.in.prtsTake {
+		t.Fatal("left ends the cut")
 	}
 	tr := a.sampleTrack()
 	p1, p2, p3 := a.pslot(bankSlot(tr, 0, 8)), a.pslot(bankSlot(tr, 0, 9)), a.pslot(bankSlot(tr, 1, 0))
@@ -334,4 +334,69 @@ func TestFineTempo(t *testing.T) {
 	a.tapHeld = false
 	a.setMode(modeRack)
 	shotPNG(t, a, "v0112-rack-tempo")
+}
+
+// 0.11.3: RTS on a pad keeps its points; DATA picks, SHIFT + MIDDLE sends
+// one, SHIFT + RIGHT sends all, ERASE + pad empties one
+func TestPadRtsKept(t *testing.T) {
+	a, _ := chopApp(t)
+	a.proj.G["tempo"] = 120
+	a.char["rts_snap"] = 3 // 1/4: 0.5 s
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 8, 8*48000
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	a.onPad(8, 100, true)
+	a.in.prtsStart = time.Now().Add(-1400 * time.Millisecond)
+	a.onPad(9, 100, true)
+	a.in.prtsStart = time.Now().Add(-3 * time.Second)
+	a.onPad(10, 100, true)
+	a.onButton(controls.BtnScreenLeft, true) // done
+	if len(s.Slices) != 3 || s.Slices[1].T != 1.5 || s.Slices[2].Slot != a.slotIdx(10) {
+		t.Fatalf("points kept on the pad: %+v", s.Slices)
+	}
+	// they survive the kit
+	b := newTestApp(t)
+	b.padsInit()
+	if !b.kitApply(a.kitJSON()) || len(b.pslot(src).Slices) != 3 {
+		t.Fatal("kit keeps the points")
+	}
+	// off, then back to them
+	a.onButton(controls.BtnScreenLeft, true)
+	a.onButton(controls.BtnScreenLeft, true)
+	if !a.in.prts || len(a.in.prtsMarks) != 3 {
+		t.Fatalf("re-armed with %d marks", len(a.in.prtsMarks))
+	}
+	a.prtsData(1) // slice 2
+	a.shift = true
+	a.onButton(controls.BtnScreenMiddle, true) // SEND
+	a.shift = false
+	a.onButton(controls.BtnPadBank, true) // bank B
+	a.onPad(3, 100, true)
+	dst := a.slotIdx(3)
+	if d := a.pslot(dst); d.Path != s.Path || math.Abs(d.Start-3.5) > 0.011 || s.Slices[1].Slot != dst {
+		t.Fatalf("send one: %+v %+v", *a.pslot(dst), s.Slices)
+	}
+	shotPNG(t, a, "v0113-pad-rts-kept")
+	// ERASE + pad empties it, the point stays
+	a.sq.eraseHeld = true
+	a.onPad(3, 100, true)
+	a.sq.eraseHeld = false
+	if !a.pslot(dst).empty() || len(s.Slices) != 3 || s.Slices[1].Slot != -1 {
+		t.Fatalf("erase: %+v", s.Slices)
+	}
+	// SHIFT + RIGHT: all, from pad 1 of bank B
+	a.shift = true
+	a.onButton(controls.BtnScreenRight, true)
+	a.shift = false
+	tr := a.sampleTrack()
+	for k := 0; k < 3; k++ {
+		if a.pslot(bankSlot(tr, 1, k)).Path != s.Path || s.Slices[k].Slot != bankSlot(tr, 1, k) {
+			t.Fatalf("send all %d: %+v", k, s.Slices)
+		}
+	}
+	a.shift = true
+	shotPNG(t, a, "v0113-pad-rts-shift")
+	a.shift = false
 }
