@@ -367,6 +367,12 @@ func (a *app) smpLeave() {
 	if a.dsp != nil {
 		a.dsp.send("SCRUB 0")
 	}
+	if a.in.rtsTake && !a.pads.recStop { // 0.10.2: leaving ends an RTS take (its slices are still cut)
+		a.rtsToggle()
+	}
+	if !a.in.rtsTake {
+		a.in.rts = false
+	}
 	a.inActive(false)
 	a.mtListenStop()
 	if a.pads.dirty { // 0.9.31: in the background (was on the spot, on the UI loop)

@@ -84,12 +84,13 @@ type padsState struct {
 
 // padData: engine replies (written by the DSP reader goroutine)
 type padData struct {
-	mu      sync.Mutex
-	events  []string
-	recLen  int
-	recWait bool       // 0.9.49: the take waits for its first hit
-	mgr     [2]float64 // RACK MASTER gain: comp, limiter (1 = none)
-	mgrAt   time.Time
+	mu       sync.Mutex
+	events   []string
+	recLen   int
+	recLenAt time.Time  // 0.10.2: when recLen came (RTS times its taps from it)
+	recWait  bool       // 0.9.49: the take waits for its first hit
+	mgr      [2]float64 // RACK MASTER gain: comp, limiter (1 = none)
+	mgrAt    time.Time
 }
 
 func (d *padData) parse(line string) bool {
@@ -103,7 +104,7 @@ func (d *padData) parse(line string) bool {
 		var n, w int
 		fmt.Sscanf(line, "PRECLEN %d %d", &n, &w) // 0.9.49: and whether it still waits for the first hit
 		d.mu.Lock()
-		d.recLen, d.recWait = n, w != 0
+		d.recLen, d.recWait, d.recLenAt = n, w != 0, time.Now()
 		d.mu.Unlock()
 		return true
 	case strings.HasPrefix(line, "MGR "):
@@ -330,6 +331,15 @@ func (a *app) padsTick() {
 			a.log("PAD_LOADERR %s %s", slotName(i), l)
 		case "PRECDONE":
 			n, _ := strconv.Atoi(f[2])
+			if a.in.rtsTake && i == a.pads.recSlot { // 0.10.2: an RTS take: cut it onto the pads
+				path := ""
+				if len(f) >= 4 {
+					path = strings.Join(f[3:], " ")
+				}
+				a.rtsDone(n, path)
+				defer a.paintPads()
+				break
+			}
 			a.pads.recOn = false
 			defer a.paintPads()
 			if n <= 0 || len(f) < 4 || f[3] == "-" {
