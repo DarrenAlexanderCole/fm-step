@@ -1,0 +1,249 @@
+package main
+
+// rts.go (0.10.2): RTS, realtime slicing, on SAMPLE IN's left button.
+//
+// RTS turns the pads into slice buttons. The first pad tapped starts one take
+// of the input (FREE, up to 5 minutes); every tap after that cuts the take
+// there, and the piece from that tap to the next one lands on the pad that
+// was hit, on the selected sample track. PAD BANK moves to the next sample
+// track without stopping, so one take can fill all eight tracks: 128 pads.
+// A pad hit twice keeps its last piece. LEFT again ends the take; the slices
+// are cut when the file is on the card, and CHOP opens on the track to work
+// on them. Nothing is resampled: each pad points into the one recorded file
+// (start and length), as a chopped kit does.
+
+import (
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"fmstep/internal/gfx"
+	"fmstep/internal/seq"
+)
+
+type rtsMark struct {
+	secs float64 // into the take
+	slot int     // bank * 16 + pad
+}
+
+// rtsNow: how far the take has got, from the engine's frame count (PRECLEN,
+// every few blocks) and the time since that report; the wall clock until the
+// first report
+func (a *app) rtsNow() float64 {
+	if a.dsp == nil {
+		return time.Since(a.pads.recStart).Seconds()
+	}
+	a.dsp.pads.mu.Lock()
+	n, at := a.dsp.pads.recLen, a.dsp.pads.recLenAt
+	a.dsp.pads.mu.Unlock()
+	if n > 0 && at.After(a.pads.recStart) {
+		return float64(n)/48000 + time.Since(at).Seconds()
+	}
+	return time.Since(a.pads.recStart).Seconds()
+}
+
+// rtsToggle: the left button. Off -> RTS waits for the first pad; waiting ->
+// off; a take running -> stop it and cut the slices.
+func (a *app) rtsToggle() {
+	switch {
+	case a.in.rtsTake:
+		if a.pads.recStop {
+			return
+		}
+		a.pads.recStop, a.pads.stopAt = true, time.Now()
+		a.dsp.send("PRECSTOP %s", a.pui.recPath)
+		a.say(fmt.Sprintf("RTS DONE  ·  %d SLICES  ·  CUTTING THEM ONTO THE PADS", len(a.in.rtsMarks)))
+		a.log("RTS_STOP marks=%d secs=%.2f", len(a.in.rtsMarks), a.rtsNow())
+	case a.pads.recOn:
+		a.say("RECORDING ONTO " + slotName(a.padSel()) + "  ·  HIT IT TO STOP FIRST")
+		return
+	case a.in.rts:
+		a.in.rts = false
+		a.say("RTS OFF  ·  HIT " + slotName(a.padSel()) + " TO RECORD")
+	default:
+		if !seq.IsSample(a.proj.Track) {
+			a.selectTrack(8 + a.pads.bank)
+		}
+		a.in.rts, a.in.eqView = true, false
+		a.in.rtsMarks = nil
+		a.say(fmt.Sprintf("RTS  ·  TRACK %d  ·  PLAY IT, THEN TAP PADS: EACH TAP CUTS A SLICE ONTO THAT PAD", a.proj.Track+1))
+	}
+	a.paintPads()
+	a.dirty = true
+}
+
+// rtsPad: a pad in RTS. The first one starts the take at that moment.
+func (a *app) rtsPad(idx int) {
+	if a.pads.recStop {
+		return
+	}
+	slot := a.slotIdx(idx)
+	if !a.in.rtsTake {
+		dir := filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "samples", "recorded")
+		if os.Getenv("FMSTEP_SD") == "" {
+			dir = filepath.Join(a.user, "recorded")
+		}
+		os.MkdirAll(dir, 0755)
+		for n := 1; ; n++ {
+			p := filepath.Join(dir, fmt.Sprintf("RTS %03d.wav", n))
+			if _, err := os.Stat(p); err != nil {
+				a.pui.recPath = p
+				break
+			}
+		}
+		a.pads.recSlot, a.pads.recOn, a.pads.recStart, a.pads.recStop, a.pads.recFrames = slot, true, time.Now(), false, 0
+		a.dsp.pads.mu.Lock()
+		a.dsp.pads.recLen, a.dsp.pads.recWait = 0, false
+		a.dsp.pads.mu.Unlock()
+		a.dsp.send("PREC %d 0 0", slot)
+		a.in.rtsTake = true
+		a.in.rtsMarks = []rtsMark{{0, slot}}
+		a.say(fmt.Sprintf("RTS RECORDING  ·  %s FROM HERE  ·  KEEP TAPPING  ·  LEFT: DONE", slotName(slot)))
+		a.log("RTS_START %s input=%s gain_db=%.1f path=%s", slotName(slot), inNames[a.inSrc()], a.char["in_gain"], a.pui.recPath)
+	} else {
+		t := a.rtsNow()
+		if t >= inFreeMax {
+			return
+		}
+		a.in.rtsMarks = append(a.in.rtsMarks, rtsMark{t, slot})
+		a.say(fmt.Sprintf("%s  ·  SLICE %d AT %s", slotName(slot), len(a.in.rtsMarks), fmtSecs(t)))
+	}
+	a.in.rtsFlash, a.in.rtsFlashAt = slot, time.Now()
+	a.paintPads()
+	a.dirty = true
+}
+
+// rtsCuts: the marks as pieces, in time order, each to the next mark (the
+// last to the end of the take); a pad hit again keeps its last piece
+func rtsCuts(marks []rtsMark, total float64) map[int][2]float64 {
+	ms := append([]rtsMark(nil), marks...)
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].secs < ms[j].secs })
+	out := map[int][2]float64{}
+	for k, m := range ms {
+		end := total
+		if k+1 < len(ms) {
+			end = ms[k+1].secs
+		}
+		if m.secs >= total || end-m.secs < 0.01 {
+			continue
+		}
+		out[m.slot] = [2]float64{m.secs, end - m.secs}
+	}
+	return out
+}
+
+// rtsDone: the take is on the card (PRECDONE): cut it onto the pads
+func (a *app) rtsDone(n int, path string) {
+	marks := a.in.rtsMarks
+	a.in.rtsTake, a.in.rts, a.in.rtsMarks = false, false, nil
+	a.pads.recOn = false
+	if n <= 0 || path == "" || path == "-" {
+		a.say("RTS: NOTHING RECORDED")
+		a.padLoad(a.pads.recSlot) // the engine put the take on the first pad: back to what the pad had
+		return
+	}
+	total := float64(n) / 48000
+	cuts := rtsCuts(marks, total)
+	for slot, c := range cuts {
+		st := c[0]
+		if st > 0 { // on a zero crossing, so the slice doesn't click
+			z := wavZero(path, st)
+			if math.Abs(z-st) < 0.01 {
+				st = z
+			}
+		}
+		a.padAssign(slot, path, st, c[0]+c[1]-st)
+	}
+	if _, ok := cuts[a.pads.recSlot]; !ok {
+		a.padLoad(a.pads.recSlot)
+	}
+	tracks := map[int]bool{}
+	for slot := range cuts {
+		tracks[slot/16] = true
+	}
+	a.log("RTS_DONE frames=%d slices=%d tracks=%d %s", n, len(cuts), len(tracks), path)
+	if len(tracks) > 1 {
+		a.say(fmt.Sprintf("RTS: %d SLICES ON %d TRACKS  ·  %.1f S  ·  CHOP: WORK ON THEM", len(cuts), len(tracks), total))
+	} else {
+		a.say(fmt.Sprintf("RTS: %d SLICES ON TRACK %d  ·  %.1f S  ·  CHOP: WORK ON THEM", len(cuts), a.proj.Track+1, total))
+	}
+}
+
+// rtsPaintPads: this take's slices in the track's colour, the pad just hit white
+func (a *app) rtsPaintPads() {
+	have := map[int]bool{}
+	for _, m := range a.in.rtsMarks {
+		have[m.slot] = true
+	}
+	tc := trackColours[8+a.pads.bank%8]
+	r, g, b := tc[0], tc[1], tc[2]
+	for i := 0; i < 16; i++ {
+		slot := a.slotIdx(i)
+		switch {
+		case slot == a.in.rtsFlash && time.Since(a.in.rtsFlashAt) < 150*time.Millisecond:
+			a.padColour(i, 127, 127, 127)
+		case have[slot]:
+			a.padColour(i, r, g, b)
+		case a.in.rtsTake:
+			a.padColour(i, r/6, g/6, b/6)
+		default:
+			a.padColour(i, r/3, g/3, b/3)
+		}
+	}
+}
+
+// drawRTS: in the spectrum's place, the take as a line with a tick for each
+// slice, and the track's 16 pads with the ones that have a slice lit
+func (a *app) drawRTS(c *gfx.Canvas) {
+	const gx, gy, cell = 18.0, 98.0, 9.0
+	col := tcol(8 + a.pads.bank%8)
+	have := map[int]bool{}
+	for _, m := range a.in.rtsMarks {
+		have[m.slot] = true
+	}
+	for p := 0; p < 16; p++ {
+		x := gx + float64(p%4)*(cell+1)
+		y := gy + float64(3-p/4)*(cell+1) // pad 1 bottom left, as on the MPC
+		slot := a.slotIdx(p)
+		switch {
+		case slot == a.in.rtsFlash && time.Since(a.in.rtsFlashAt) < 150*time.Millisecond:
+			c.RoundRect(x, y, cell, cell, 2, uText, 1)
+		case have[slot]:
+			c.RoundRect(x, y, cell, cell, 2, col, 1)
+		default:
+			c.RoundRectLine(x, y, cell, cell, 2, 0.8, col, 0.4)
+		}
+	}
+
+	const lx0, lx1, ly = 70.0, 304.0, 114.0
+	now := 0.0
+	if a.in.rtsTake {
+		now = a.rtsNow()
+	}
+	span := math.Max(8, now*1.15)
+	c.Line(lx0, ly, lx1, ly, 3, uPanel2, 1)
+	if now > 0 {
+		c.Line(lx0, ly, lx0+(lx1-lx0)*now/span, ly, 3, uRed, 0.9)
+	}
+	ms := append([]rtsMark(nil), a.in.rtsMarks...)
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].secs < ms[j].secs })
+	for k, m := range ms {
+		x := lx0 + (lx1-lx0)*m.secs/span
+		mc := tcol(8 + m.slot/16)
+		c.Line(x, ly-9, x, ly+9, 1.4, mc, 1)
+		if len(ms) <= 24 || k%2 == 0 {
+			c.Text(x+2, ly-13, fmt.Sprintf("%d", m.slot%16+1), gfx.Small, mc, gfx.Left|gfx.Mid)
+		}
+	}
+	switch {
+	case a.pads.recStop:
+		c.Text((lx0+lx1)/2, ly+18, "CUTTING THE SLICES", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	case a.in.rtsTake:
+		c.Text((lx0+lx1)/2, ly+18, fmt.Sprintf("%d SLICES  ·  TAP A PAD TO CUT THERE", len(ms)), gfx.Small, uDim, gfx.Center|gfx.Mid)
+	default:
+		c.Text((lx0+lx1)/2, ly+18, "THE FIRST PAD YOU TAP STARTS THE TAKE", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	}
+}

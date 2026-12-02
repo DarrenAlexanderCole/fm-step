@@ -112,6 +112,12 @@ type inState struct {
 	hotAt    time.Time   // last time the input went over -1 dBFS
 	lastSrc  int
 	lastStat int
+	// 0.10.2 RTS: realtime slicing (rts.go)
+	rts        bool      // the left button: pads cut slices
+	rtsTake    bool      // the take is running (or being saved)
+	rtsMarks   []rtsMark // where each tap cut, and onto which pad
+	rtsFlash   int       // the slot just hit
+	rtsFlashAt time.Time
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }
@@ -230,6 +236,10 @@ func (a *app) inKnob(k, delta int) {
 			a.say(fmt.Sprintf("MONITOR %d%% (OFF)  ·  PUSH: LISTEN", int(math.Round(m*100))))
 		}
 	case 2: // 0.9.48: LENGTH
+		if a.in.rts { // 0.10.2
+			a.say("RTS: THE TAKE RUNS UNTIL LEFT (UP TO 5 MINUTES)")
+			return
+		}
 		if a.pads.recOn {
 			a.say("STOP RECORDING TO CHANGE THE LENGTH")
 			return
@@ -345,11 +355,23 @@ func (d *dsp) inGapRecent() bool {
 func (a *app) drawRecIn(c *gfx.Canvas) {
 	i := a.padSel()
 	src := a.inSrc()
-	btnLegend(c, [3]string{"BACK", "EQ", "INPUT"}, map[bool]int{true: 1, false: -1}[a.in.eqView])
+	lit := -1
+	switch {
+	case a.in.rts:
+		lit = 0
+	case a.in.eqView:
+		lit = 1
+	}
+	btnLegend(c, [3]string{"RTS", "EQ", "INPUT"}, lit)
 	a.recAutoStop()
 	if !a.in.eqView {
-		w := c.Text(10, 46, "SAMPLE IN", gfx.Big, uText, gfx.Left|gfx.Mid)
-		c.Text(10+w+8, 47, "ONTO "+slotName(i)+"  ·  "+inNames[src], gfx.Small, uDim, gfx.Left|gfx.Mid)
+		if a.in.rts { // 0.10.2
+			w := c.Text(10, 46, "RTS", gfx.Big, uRed, gfx.Left|gfx.Mid)
+			c.Text(10+w+8, 47, fmt.Sprintf("REALTIME SLICES ONTO TRACK %d  ·  %s", 9+a.pads.bank%8, inNames[src]), gfx.Small, uDim, gfx.Left|gfx.Mid)
+		} else {
+			w := c.Text(10, 46, "SAMPLE IN", gfx.Big, uText, gfx.Left|gfx.Mid)
+			c.Text(10+w+8, 47, "ONTO "+slotName(i)+"  ·  "+inNames[src], gfx.Small, uDim, gfx.Left|gfx.Mid)
+		}
 	}
 
 	// the level and the analysis (both faces)
@@ -512,44 +534,50 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		}
 	}
 	// the spectrum, as on the parameter pages: a soft fill, a bright line,
-	// the peaks falling slowly, the + grid behind
+	// the peaks falling slowly, the + grid behind. 0.10.2: RTS draws its
+	// slices there instead.
 	const sx0, sx1, sy0, sy1 = 16.0, 304.0, 96.0, 134.0
-	for _, f := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} {
-		x := sx0 + math.Log(f/40)/math.Log(300)*(sx1-sx0)
-		for _, fy := range []float64{0.25, 0.5, 0.75} {
-			y := sy0 + (sy1-sy0)*fy
-			c.Line(x-1.5, y, x+1.5, y, 0.6, 0xFFFFFF, 0.10)
-			c.Line(x, y-1.5, x, y+1.5, 0.6, 0xFFFFFF, 0.10)
-		}
+	if a.in.rts {
+		a.drawRTS(c)
 	}
-	c.Line(sx0, sy1, sx1, sy1, 0.6, 0xFFFFFF, 0.14)
-	// 0.9.52: a dot matrix: a column of dots per band (the bars' clarity,
-	// finer), coloured low to high, the falling peak a brighter dot
-	nb = max(2, a.in.nb)
-	cw := (sx1 - sx0) / float64(nb)
-	pitch := 3.0
-	rows := int((sy1 - sy0) / pitch)
-	for b := 0; b < nb; b++ {
-		x := sx0 + (float64(b)+0.5)*cw
-		col := gfx.Mix(knobCols[0], knobCols[2], float64(b)/float64(nb-1))
-		lit := int(math.Round(a.in.bandS[b] * float64(rows)))
-		for r := 0; r < rows; r++ {
-			y := sy1 - 1.5 - float64(r)*pitch
-			if r < lit {
-				c.Circle(x, y, 1.05, col, 0.55+0.45*float64(r)/float64(rows))
-			} else {
-				c.Circle(x, y, 0.55, 0xFFFFFF, 0.07)
+	if !a.in.rts {
+		for _, f := range []float64{50, 100, 200, 500, 1000, 2000, 5000, 10000} {
+			x := sx0 + math.Log(f/40)/math.Log(300)*(sx1-sx0)
+			for _, fy := range []float64{0.25, 0.5, 0.75} {
+				y := sy0 + (sy1-sy0)*fy
+				c.Line(x-1.5, y, x+1.5, y, 0.6, 0xFFFFFF, 0.10)
+				c.Line(x, y-1.5, x, y+1.5, 0.6, 0xFFFFFF, 0.10)
 			}
 		}
-		if pk := int(math.Round(a.in.bandPk[b] * float64(rows))); pk > 0 && pk <= rows {
-			c.Circle(x, sy1-1.5-float64(pk-1)*pitch, 1.15, uText, 0.85)
+		c.Line(sx0, sy1, sx1, sy1, 0.6, 0xFFFFFF, 0.14)
+		// 0.9.52: a dot matrix: a column of dots per band (the bars' clarity,
+		// finer), coloured low to high, the falling peak a brighter dot
+		nb = max(2, a.in.nb)
+		cw := (sx1 - sx0) / float64(nb)
+		pitch := 3.0
+		rows := int((sy1 - sy0) / pitch)
+		for b := 0; b < nb; b++ {
+			x := sx0 + (float64(b)+0.5)*cw
+			col := gfx.Mix(knobCols[0], knobCols[2], float64(b)/float64(nb-1))
+			lit := int(math.Round(a.in.bandS[b] * float64(rows)))
+			for r := 0; r < rows; r++ {
+				y := sy1 - 1.5 - float64(r)*pitch
+				if r < lit {
+					c.Circle(x, y, 1.05, col, 0.55+0.45*float64(r)/float64(rows))
+				} else {
+					c.Circle(x, y, 0.55, 0xFFFFFF, 0.07)
+				}
+			}
+			if pk := int(math.Round(a.in.bandPk[b] * float64(rows))); pk > 0 && pk <= rows {
+				c.Circle(x, sy1-1.5-float64(pk-1)*pitch, 1.15, uText, 0.85)
+			}
 		}
-	}
-	for _, l := range []struct {
-		f float64
-		t string
-	}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
-		c.Text(sx0+math.Log(l.f/40)/math.Log(300)*(sx1-sx0), sy1+5, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+		for _, l := range []struct {
+			f float64
+			t string
+		}{{100, "100"}, {1000, "1K"}, {10000, "10K"}} {
+			c.Text(sx0+math.Log(l.f/40)/math.Log(300)*(sx1-sx0), sy1+5, l.t, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+		}
 	}
 	chip := func(xr float64, big, small string, sure bool) {
 		bwd := gfx.Label.Width(big) + gfx.Small.Width(small) + 20
@@ -602,6 +630,9 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	}
 	secs := float64(n) / 48000
 	limit := a.inLenSecs()
+	if a.in.rts {
+		limit = inFreeMax
+	}
 	switch {
 	case a.pads.recOn && a.pads.recStop:
 		secs = math.Max(secs, float64(a.pads.recFrames)/48000)
@@ -675,6 +706,10 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	a.animate(time.Now().Add(80 * time.Millisecond))
 	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
 		a.uiBottom(c, "DATA / RIGHT: MOVE  ·  PUSH: PICK")
+	} else if a.in.rts && a.in.rtsTake {
+		a.uiBottom(c, "PADS: CUT A SLICE  ·  PAD BANK: NEXT TRACK  ·  LEFT: DONE")
+	} else if a.in.rts {
+		a.uiBottom(c, "TAP A PAD TO START  ·  PAD BANK: TRACK  ·  LEFT: RTS OFF")
 	} else {
 		a.uiBottom(c, "PAD "+slotName(i)+": RECORD · STOP  ·  MIDDLE: EQ  ·  PUSH: MONITOR")
 	}
@@ -683,6 +718,10 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 // recAutoStop: a take stops at its LENGTH (or 5 minutes), on either face
 func (a *app) recAutoStop() {
 	if !a.pads.recOn || a.dsp == nil {
+		return
+	}
+	if a.in.rtsTake && !a.pads.recStop && time.Since(a.pads.recStart).Seconds() >= inFreeMax+0.2 { // 0.10.2
+		a.rtsToggle()
 		return
 	}
 	if a.pads.recStop {

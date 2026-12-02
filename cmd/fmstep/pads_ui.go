@@ -26,6 +26,7 @@ import (
 
 	"fmstep/internal/controls"
 	"fmstep/internal/gfx"
+	"fmstep/internal/seq"
 )
 
 const (
@@ -94,6 +95,12 @@ func (a *app) sampOn() bool { return a.smp.view != smpOff }
 func (a *app) samplerOpen(view int) {
 	a.smpInit()
 	a.padsInit()
+	// 0.10.2: the sampler works on a sample track, so the selected track
+	// moves there (CHOP from a synth track left the track on the synth: its
+	// knobs, recording and step edit then went to the wrong track)
+	if a.dsp != nil && !seq.IsSample(a.proj.Track) {
+		a.selectTrack(8 + a.pads.bank)
+	}
 	a.mt.view = false
 	if a.mode == modeRack || a.mode == modeConfirmExit || a.mode == modeFX {
 		a.setMode(modePlay)
@@ -178,9 +185,17 @@ func (a *app) smpButton(note byte, down bool) bool {
 		}
 		return true
 	case controls.BtnPadBank:
+		if down && a.smp.view == smpRecIn && a.in.rts { // 0.10.2: RTS: the next sample track, the take keeps going
+			a.selectTrack(8 + (a.pads.bank+1)%8)
+			a.say(fmt.Sprintf("RTS  ·  TRACK %d  ·  BANK %s  ·  TAPS CUT ONTO ITS PADS", a.proj.Track+1, bankName(a.pads.bank)))
+			a.paintPads()
+			a.dirty = true
+			return true
+		}
 		if down {
 			if a.smp.view == smpBanks {
 				a.pads.bank = (a.pads.bank + 1) % 8
+				a.selectTrack(8 + a.pads.bank) // 0.10.2: the track follows the bank
 			} else {
 				a.smp.view = smpBanks
 				a.smpEnter(smpBanks)
@@ -233,13 +248,8 @@ func (a *app) smpScreen(b int) {
 		}
 	case smpRecIn:
 		switch b {
-		case 0:
-			if !a.pads.recOn {
-				a.in.eqView = false
-				a.samplerOpen(smpShaper)
-			} else {
-				a.say("RECORDING  ·  HIT " + slotName(i) + " TO STOP FIRST")
-			}
+		case 0: // 0.10.2: RTS, realtime slicing (rts.go); SAMPLE goes back
+			a.rtsToggle()
 		case 1: // 0.9.49: the input EQ (the pad being sampled onto records)
 			a.in.eqView = !a.in.eqView
 			if a.in.eqView {
@@ -446,6 +456,10 @@ func (a *app) smpPad(idx int, vel byte, on bool) {
 		if !on {
 			return
 		}
+		if a.in.rts { // 0.10.2: RTS: the pad gets the slice from here
+			a.rtsPad(idx)
+			return
+		}
 		switch {
 		case idx == a.smp.sel:
 			a.recInToggle()
@@ -551,6 +565,10 @@ func (a *app) smpPaintPad(i int) {
 }
 
 func (a *app) smpPaintPads() {
+	if a.smp.view == smpRecIn && a.in.rts { // 0.10.2
+		a.rtsPaintPads()
+		return
+	}
 	if a.smp.view == smpShaper && a.pui.page == pageKey && !a.pui.track && a.smp.ask < 0 { // 0.9.49
 		a.paintKeyPads()
 		return
