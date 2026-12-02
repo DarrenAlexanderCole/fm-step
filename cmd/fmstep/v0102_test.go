@@ -146,3 +146,63 @@ func TestChopMovesToSampleTrack(t *testing.T) {
 		t.Fatalf("bank %d track %d", a.pads.bank, a.proj.Track+1)
 	}
 }
+
+// 0.10.3: a second RTS take starts (recStop stayed set after the first)
+func TestRtsSecondTake(t *testing.T) {
+	a, w := chopApp(t)
+	a.smpEnter(smpRecIn)
+	for take := 1; take <= 2; take++ {
+		a.onButton(controls.BtnScreenLeft, true)
+		w.Reset()
+		a.onPad(0, 100, true)
+		if !a.in.rtsTake || !sentHas(w, "PREC ") {
+			t.Fatalf("take %d did not start: %q", take, w.String())
+		}
+		a.pads.recStart = time.Now().Add(-time.Second)
+		a.onPad(1, 100, true)
+		a.onButton(controls.BtnScreenLeft, true)
+		path := filepath.Join(t.TempDir(), fmt.Sprintf("RTS %03d.wav", take))
+		writeRtsWav(t, path, 2*48000)
+		a.dsp.pads.mu.Lock()
+		a.dsp.pads.events = append(a.dsp.pads.events, fmt.Sprintf("PRECDONE %d %d %s", a.pads.recSlot, 2*48000, path))
+		a.dsp.pads.mu.Unlock()
+		a.padsTick()
+		if a.pslot(a.slotIdx(1)).Path != path {
+			t.Fatalf("take %d: pad 2 has %q", take, a.pslot(a.slotIdx(1)).Path)
+		}
+	}
+}
+
+// 0.10.3: GLOBAL MUTE GROUPS: new sounds start in the group; PUSH moves the pads
+func TestMuteGroupStartAndMove(t *testing.T) {
+	a, _ := chopApp(t)
+	if a.padGroupStart() != 1 {
+		t.Fatalf("default start %d", a.padGroupStart())
+	}
+	path := filepath.Join(t.TempDir(), "x.wav")
+	writeRtsWav(t, path, 48000)
+	a.padClear(a.slotIdx(9))
+	a.padAssign(a.slotIdx(9), path, 0, 1)
+	if g := a.pslot(a.slotIdx(9)).Group; g != 1 {
+		t.Fatalf("new sound group %d", g)
+	}
+	a.char["pad_group_start"] = 3
+	a.smpLeave()
+	a.setMode(modeRack)
+	a.ui.rackFace, a.ui.globSlot = 1, rowMuteGroups
+	a.rackPush()
+	for p := 0; p < 16; p++ {
+		if s := a.pslot(a.slotIdx(p)); !s.empty() && s.Group != 3 {
+			t.Fatalf("pad %d group %d", p+1, s.Group)
+		}
+	}
+	other := ((a.pads.bank + 1) % 8) * 16
+	a.padAssign(other, path, 0, 1)
+	a.pslot(other).Group = 0
+	a.char["pad_group_scope"] = 1
+	a.rackPush()
+	if a.pslot(other).Group != 3 {
+		t.Fatalf("all tracks: %d", a.pslot(other).Group)
+	}
+	shotPNG(t, a, "v0103-global-mutegroups")
+}

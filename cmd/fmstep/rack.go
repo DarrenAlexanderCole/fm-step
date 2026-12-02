@@ -131,6 +131,73 @@ var globalRows = []rackRow{
 	{"R", "REVERB", knobCols[2], [3]*param{&pRvSize, &pRvTone, &pRvAmt}, [3]*param{}},
 	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pWarmAmt}, [3]*param{&pSoftness, nil, nil}},
 	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pTapeAmt}, [3]*param{&pGlue, &pHiss, &pCrackle}},
+	{"M", "MUTE GROUPS", uOrange, [3]*param{&pGrpStart, &pGrpScope, &pNone}, [3]*param{}}, // 0.10.3
+}
+
+// 0.10.3 MUTE GROUPS (GLOBAL): the group a new pad sound starts in (the pads
+// of a group on a track cut each other, so a track's sounds don't pile up),
+// and PUSH moves the pads already there into it, on this track or on all.
+const rowMuteGroups = 7
+
+var (
+	pGrpStart = param{key: "pad_group_start", label: "START IN", max: 8, steps: 9, show: func(v float64) string {
+		if v < 0.5 {
+			return "OFF"
+		}
+		return fmt.Sprintf("GROUP %d", int(math.Round(v)))
+	}}
+	pGrpScope = param{key: "pad_group_scope", label: "PUSH MOVES", max: 1, steps: 2, show: func(v float64) string {
+		if v > 0.5 {
+			return "ALL TRACKS"
+		}
+		return "THIS TRACK"
+	}}
+)
+
+func init() {
+	charDefaults["pad_group_start"] = 1 // sample pads start in group 1: one sound at a time per track
+	charDefaults["pad_group_scope"] = 0
+}
+
+func (a *app) padGroupStart() int {
+	if a.char == nil {
+		return 0
+	}
+	return max(0, min(8, int(math.Round(a.char["pad_group_start"]))))
+}
+
+// padGroupsMove: PUSH on MUTE GROUPS: every pad with a sound, on this sample
+// track (or all eight), into the START IN group
+func (a *app) padGroupsMove() {
+	a.padsInit()
+	g := a.padGroupStart()
+	all := a.char["pad_group_scope"] > 0.5
+	lo, hi := a.pads.bank*16, a.pads.bank*16+16
+	if all {
+		lo, hi = 0, padSlots
+	}
+	n := 0
+	for i := lo; i < hi; i++ {
+		s := a.pslot(i)
+		if s.empty() {
+			continue
+		}
+		s.Group = g
+		a.padSend(i)
+		n++
+	}
+	a.padsChanged()
+	where := fmt.Sprintf("TRACK %d", 9+a.pads.bank%8)
+	if all {
+		where = "ALL SAMPLE TRACKS"
+	}
+	if g == 0 {
+		a.say(fmt.Sprintf("MUTE GROUPS OFF  ·  %d PADS ON %s PLAY TOGETHER", n, where))
+	} else {
+		a.say(fmt.Sprintf("%d PADS ON %s MOVED TO GROUP %d  ·  THEY CUT EACH OTHER", n, where, g))
+	}
+	a.log("PAD_GROUPS_MOVE group=%d all=%t pads=%d", g, all, n)
+	a.dirty = true
 }
 
 func (a *app) rackRows() []rackRow {
@@ -272,13 +339,14 @@ func (a *app) drawRack(c *gfx.Canvas) {
 		}
 	} else {
 		for i, r := range rows {
-			y := 42 + float64(i)*20.5
+			y := 42 + float64(i)*18.5 // 0.10.3: eight rows (was 20.5 for seven)
 			if i == sel {
-				glass(c, 8, y, 304, 18, 5, r.col)
-				c.RoundRectLine(7, y-0.5, 306, 19, 5.5, 1.1, uText, 0.85)
+				glass(c, 8, y, 304, 16.5, 5, r.col)
+				c.RoundRectLine(7, y-0.5, 306, 17.5, 5.5, 1.1, uText, 0.85)
 			} else {
-				c.RoundRect(8, y, 304, 18, 5, uPanel, 0.8)
+				c.RoundRect(8, y, 304, 16.5, 5, uPanel, 0.8)
 			}
+			y -= 0.75 // the labels sit on the slimmer row's middle
 			c.RoundRect(13, y+3, 14, 12, 4, r.col, 0.9)
 			c.Text(20, y+9, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
 			c.Text(33, y+9, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
@@ -337,6 +405,8 @@ func (a *app) drawRack(c *gfx.Canvas) {
 			hint = "K3 AMOUNT  ·  SHIFT + K1  SOFTNESS"
 		case 6:
 			hint = "K3 AMOUNT  ·  SHIFT: GLUE · HISS · CRACKLE"
+		case rowMuteGroups:
+			hint = "K1 NEW PAD SOUNDS START IN  ·  PUSH: MOVE THE PADS THERE"
 		}
 	} else if sel > 0 {
 		hint = "PUSH: ON / OFF  ·  OFF UNTIL YOU SWITCH IT ON"
@@ -360,6 +430,10 @@ func pct2(v float64) int { return int(v*99 + 0.5) }
 
 // rackPush: DATA push on MASTER switches the comp / limiter
 func (a *app) rackPush() {
+	if a.ui.rackFace == 1 && a.ui.globSlot == rowMuteGroups { // 0.10.3
+		a.padGroupsMove()
+		return
+	}
 	if a.ui.rackFace != 0 {
 		return
 	}

@@ -2,6 +2,10 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.10.3 — in progress (second RTS take, mute groups from GLOBAL)
+- **A second RTS take never started.** After the first take the "stop is on its way" flag stayed set, so every pad tap after it was ignored (the 2 Dec logs: 15 PAD BANK presses and no RTS_START). It is cleared when the slices are cut.
+- **GLOBAL MUTE GROUPS.** K1 START IN: the mute group a new pad sound starts in, GROUP 1 to begin with, so a sample track plays one sound at a time unless you say otherwise (OFF and groups 1-8). K2: what PUSH moves, THIS TRACK or ALL TRACKS. DATA push moves every pad with a sound there into the START IN group. A pad given a new sound keeps its group now (it fell back to none).
+
 ## 0.10.2 — in progress (RTS realtime slicing, CHOP selects the sample track)
 - **RTS, realtime slicing** on SAMPLE IN's left button (it was BACK; SAMPLE still goes back to the pad). Tap pads while the music plays: the first tap starts a take of the input, and each tap cuts the take there and sends the piece up to the next tap onto the pad you hit, on the selected sample track. PAD BANK moves to the next sample track mid-take, so one take can fill all 128 pads; a pad hit twice keeps its last piece. Left again ends it, and the slices are cut once the file is on the card (each pad points into the one take, from a zero crossing), ready for CHOP. Taps are timed from the engine's own frame count, not the screen's clock. The take is `samples/recorded/RTS nnn.wav`.
 - **CHOP (or SAMPLE SELECT) from a synth track left the selected track on the synth**, so knobs, recording and step edit went to a track you weren't looking at. Opening the sampler now selects the bank's sample track (9-16), and changing the bank in the sampler moves the track with it.
