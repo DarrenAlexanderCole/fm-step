@@ -150,7 +150,7 @@ var (
 	pEngine = param{key: "engine", label: "MODEL", max: 23, choices: modelChoices, show: func(v float64) string { return engineNames[int(v)] }}
 	pWobDiv = param{key: "wobble_div", label: "RATE", max: 10, steps: 11, show: func(v float64) string { return divNames[int(v)] }}
 	pDlyDiv = param{key: "delay_div", label: "TIME", max: 10, steps: 11, show: func(v float64) string { return divNames[int(v)] }}
-	pTempo  = param{key: "tempo", label: "TEMPO", min: 40, max: 200, steps: 161, show: func(v float64) string { return fmt.Sprintf("%d BPM", int(v)) }}
+	pTempo  = param{key: "tempo", label: "TEMPO", min: 40, max: 200, steps: 161, show: func(v float64) string { return bpmText(v) + " BPM" }}
 	pSwing  = param{key: "swing", label: "SWING", max: 1, show: func(v float64) string {
 		if v < 0.01 {
 			return "OFF"
@@ -530,7 +530,8 @@ type app struct {
 	fxGoal       [8]float64
 	fxLast       [8]float64 // value before an effect was toggled off
 	faderMoved   bool
-	lastKey      string // last parameter touched by K1-K3 (for SHIFT+DATA fine tune)
+	lastKey      string    // last parameter touched by K1-K3 (for SHIFT+DATA fine tune)
+	tapFineAt    time.Time // 0.11.2: the last fine tempo click (fast turning: 0.1)
 	usedFine     bool
 	changedBank  bool
 	changedFader bool
@@ -1275,6 +1276,36 @@ func (a *app) glideFader() {
 	}
 }
 
+// bpmText (0.11.2): a tempo as it reads: whole (120) or to the hundredth (120.84)
+func bpmText(v float64) string {
+	v = math.Round(v*100) / 100
+	if v == math.Round(v) {
+		return fmt.Sprintf("%d", int(v))
+	}
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", v), "0"), ".")
+}
+
+// tapData (0.11.2): DATA while TAP TEMPO is held: 1 BPM a click; with SHIFT
+// 0.01 (0.1 turned fast), so a tempo like 120.84 can be set
+func (a *app) tapData(d2 byte) {
+	step := 1.0
+	if a.shift {
+		a.util.shiftUsed = true
+		step = 0.01
+		if time.Since(a.tapFineAt) < 40*time.Millisecond {
+			step = 0.1
+		}
+		a.tapFineAt = time.Now()
+	}
+	if d2 == 127 {
+		step = -step
+	}
+	bpm := math.Max(40, math.Min(200, math.Round((a.proj.G["tempo"]+step)*100)/100))
+	a.setVal("tempo", bpm)
+	a.tapTurned = true
+	a.say("TEMPO " + bpmText(bpm) + " BPM" + map[bool]string{true: "  ·  SHIFT + DATA: 0.01", false: "  ·  + SHIFT: FINE"}[a.shift])
+}
+
 func (a *app) tapTempo() {
 	now := time.Now()
 	if len(a.taps) > 0 && now.Sub(a.taps[len(a.taps)-1]) > 2*time.Second {
@@ -1603,7 +1634,7 @@ func (a *app) draw() {
 	if a.tapHeld {
 		s.Fill(cBg)
 		s.Text(6, 20, 2, cGreen, "SET TEMPO")
-		s.Text(40, 80, 6, cWhite, fmt.Sprintf("%d", int(math.Round(a.proj.G["tempo"]))))
+		s.Text(40, 80, 6, cWhite, bpmText(a.proj.G["tempo"]))
 		s.Text(6, 150, 1, cAmber, "KEEP HOLDING TAP TEMPO, TURN DATA: 1 BPM PER CLICK")
 		s.Text(6, 164, 1, cGrey, "OR JUST TAP IT IN (RELEASE WITHOUT TURNING)")
 	}
@@ -1896,14 +1927,7 @@ func main() {
 						a.utilMenuData(-1)
 					}
 				case st == 0xB0 && d1 == controls.CCData && a.tapHeld:
-					step := 1.0
-					if d2 == 127 {
-						step = -1
-					}
-					bpm := math.Max(40, math.Min(200, math.Round(a.proj.G["tempo"])+step))
-					a.setVal("tempo", bpm)
-					a.tapTurned = true
-					a.say(fmt.Sprintf("TEMPO %d BPM", int(bpm)))
+					a.tapData(d2)
 				case st == 0xB0 && d1 == controls.CCData && a.mt.view:
 					a.mtDataTurn(d2)
 				case st == 0xB0 && d1 == controls.CCData && a.smp.view != smpOff:

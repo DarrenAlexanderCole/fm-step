@@ -13,7 +13,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
 | SHIFT + 16 LEVELS | **HELP** (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close |
-| TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
+| TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click (+ SHIFT: 0.01 BPM, e.g. 120.84) · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
 | RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up · **MUTE GROUPS**: K1 START IN, the group a new pad sound starts in (GROUP 1 to start, OFF to 8; the pads of a group on a track cut each other, across all 8 of its banks), K2 PUSH MOVES THIS TRACK / ALL TRACKS, DATA push moves the pads there) · DATA picks the row |
 | − / + | octave |
 | SHIFT + − / SHIFT + + | **UNDO / REDO** (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing |

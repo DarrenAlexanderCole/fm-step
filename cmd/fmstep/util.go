@@ -170,9 +170,9 @@ func (a *app) utilDo(idx int) {
 		} else {
 			bpm *= 2
 		}
-		bpm = math.Max(40, math.Min(200, math.Round(bpm)))
+		bpm = math.Max(40, math.Min(200, math.Round(bpm*100)/100)) // 0.11.2: to the hundredth
 		a.setVal("tempo", bpm)
-		a.say(fmt.Sprintf("TEMPO %d BPM", int(bpm)))
+		a.say("TEMPO " + bpmText(bpm) + " BPM")
 	case 8: // FADER: the fader effects
 		a.mt.view = false
 		if a.smp.view != smpOff {

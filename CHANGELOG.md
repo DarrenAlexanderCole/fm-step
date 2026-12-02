@@ -2,6 +2,9 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.2 — in progress (tempo to the hundredth)
+- **Tempo to the hundredth, e.g. 120.84 BPM.** Hold TAP TEMPO and turn DATA: 1 BPM a click as before (the hundredths stay); **add SHIFT for 0.01 a click** (0.1 when turned fast). The tempo panel, the header, the RACK and the views show 120.84 (a whole tempo still reads 120). HALF / DOUBLE SPEED keep the hundredths. The engine always ran on the exact value; only the controls and the screens rounded it. Tapping still gives a whole BPM (taps are not that steady).
+
 ## 0.11.1 — in progress (RTS on a pad's own sound, SNAP, STOP ends RTS)
 - **RTS on a sample already on a pad.** On the pad's TRIM page, **LEFT is now RTS** (SHIFT + LEFT: back to ENV). The first pad you tap starts the pad's sound playing from IN, at its tune, and puts a slice there; every tap after that cuts the sound at that moment, the piece up to the next tap going to the pad you hit. PAD BANK moves on through the track's banks while it plays. LEFT or STOP ends it, and so does the sound reaching OUT. The slices point into the pad's file (no resampling), keep its tune and start on a zero crossing; the screen shows the sound with each cut, the beats under it and the bank's pads.
 - **K3 SNAP in RTS** (input and pad): each tap lands on the beat grid, from the first tap: OFF, 1 BAR, 1/2, 1/4 (a beat), 1/8, **1/16 (to start)**, 1/32. On the input it counts in the BPM heard when sure, else FM-STEP's tempo, caught at the first tap; on a pad, in FM-STEP's tempo at the pad's tune. The 2 Dec takes were tapped by hand on 94 BPM beats (0.59 to 0.69 s apart); with SNAP they land on the beat. The RTS line now shows bars, beats and the SNAP steps between them.

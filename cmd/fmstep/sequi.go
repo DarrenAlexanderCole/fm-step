@@ -1195,7 +1195,7 @@ func (a *app) drawSeqStatus(y int) {
 	} else {
 		put(cGrey, "STOPPED")
 	}
-	put(cGrey, fmt.Sprintf("%d BPM", int(math.Round(a.proj.G["tempo"]))))
+	put(cGrey, bpmText(a.proj.G["tempo"])+" BPM")
 	if len(a.proj.Chain) > 0 {
 		put(cAmber, "CHAIN")
 	}

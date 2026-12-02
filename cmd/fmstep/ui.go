@@ -104,7 +104,7 @@ func (a *app) uiHeader(c *gfx.Canvas) {
 		c.Dots(x+11, 8.5, s, dotGlyph, 1.42, uLime, 0x283019)
 	} else {
 		c.RoundRect(x, 10, 7, 7, 1.5, uDim, 1)
-		c.Dots(x+11, 8.5, fmt.Sprintf("%s %d", patName(a.proj.Sel), int(math.Round(a.proj.G["tempo"]))), dotGlyph, 1.42, uDim, 0x24241F)
+		c.Dots(x+11, 8.5, patName(a.proj.Sel)+" "+bpmText(a.proj.G["tempo"]), dotGlyph, 1.42, uDim, 0x24241F)
 	}
 	if a.sq.recArm {
 		c.Circle(306, 13.5, 3, uRed, 1)
@@ -741,9 +741,13 @@ func (a *app) graphWarmth(c *gfx.Canvas, col uint32) {
 }
 
 func (a *app) graphGlobal(c *gfx.Canvas, col uint32) {
-	bpm := fmt.Sprintf("%d", int(math.Round(a.proj.G["tempo"])))
-	c.Dots(gx0+8, gy0+8, bpm, dotGlyph, 5, uText, 0x26271F)
-	c.Text(gx0+8+float64(len(bpm))*30+4, gy0+38, "BPM", gfx.Label, uDim, gfx.Left|gfx.Mid)
+	bpm := bpmText(a.proj.G["tempo"])
+	pitch := 5.0
+	if len(bpm) > 3 { // 0.11.2: 120.84
+		pitch = 3
+	}
+	c.Dots(gx0+8, gy0+8+(5-pitch)*7, bpm, dotGlyph, pitch, uText, 0x26271F)
+	c.Text(gx0+8+float64(len(bpm))*6*pitch+4, gy0+38, "BPM", gfx.Label, uDim, gfx.Left|gfx.Mid)
 	n := int(a.val("voices"))
 	for i := 0; i < 6; i++ {
 		x := gx1 - 90 + float64(i)*14
@@ -1216,11 +1220,15 @@ func sheet(c *gfx.Canvas, y float64) {
 func (a *app) overlayTempo(c *gfx.Canvas) {
 	sheet(c, 92)
 	c.Text(22, 112, "TEMPO", gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(22, 128, "HOLD TAP TEMPO + TURN DATA", gfx.Small, uDim, gfx.Left|gfx.Mid)
+	c.Text(22, 128, "HOLD TAP + DATA · SHIFT: 0.01", gfx.Small, uDim, gfx.Left|gfx.Mid)
 	c.Text(22, 140, "OR RELEASE AND KEEP TAPPING", gfx.Small, uDim, gfx.Left|gfx.Mid)
-	bpm := fmt.Sprintf("%d", int(math.Round(a.proj.G["tempo"])))
-	w := float64(len(bpm)) * 6 * 6
-	c.Dots(292-w, 104, bpm, dotGlyph, 6, uLime, 0x2A3018)
+	bpm := bpmText(a.proj.G["tempo"])
+	pitch := 6.0
+	if len(bpm) > 3 { // 0.11.2: 120.84 fits in smaller dots
+		pitch = 3.6
+	}
+	w := float64(len(bpm)) * 6 * pitch
+	c.Dots(292-w, 104+(6-pitch)*3.5, bpm, dotGlyph, pitch, uLime, 0x2A3018)
 	c.Text(292, 160, "BPM", gfx.Label, uDim, gfx.Right|gfx.Mid)
 	// a beat pulse row
 	beat := int(time.Now().UnixMilli()/int64(60000/math.Max(40, a.proj.G["tempo"]))) % 4

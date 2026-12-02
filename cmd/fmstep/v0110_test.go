@@ -306,3 +306,32 @@ func TestPadRts(t *testing.T) {
 		t.Fatalf("slices 2/3: %.3f %.3f+%.3f", p2.Start, p3.Start, p3.Len)
 	}
 }
+
+// 0.11.2: tempo to the hundredth: TAP TEMPO + SHIFT + DATA
+func TestFineTempo(t *testing.T) {
+	if bpmText(120) != "120" || bpmText(120.84) != "120.84" || bpmText(120.5) != "120.5" || bpmText(94.0000001) != "94" {
+		t.Fatal("bpmText")
+	}
+	a, _ := chopApp(t)
+	a.smpLeave()
+	a.setVal("tempo", 120)
+	a.tapHeld = true
+	a.tapData(1) // +1
+	a.shift = true
+	for i := 0; i < 84; i++ {
+		a.tapFineAt = time.Time{} // slow clicks: 0.01 each
+		a.tapData(1)
+	}
+	a.shift = false
+	if g := a.proj.G["tempo"]; math.Abs(g-121.84) > 1e-9 {
+		t.Fatalf("tempo %.4f", g)
+	}
+	a.tapData(127)
+	if bpmText(a.proj.G["tempo"]) != "120.84" {
+		t.Fatalf("whole click keeps the hundredths: %s", bpmText(a.proj.G["tempo"]))
+	}
+	shotPNG(t, a, "v0112-tempo-120.84") // tapTurned: the panel shows
+	a.tapHeld = false
+	a.setMode(modeRack)
+	shotPNG(t, a, "v0112-rack-tempo")
+}

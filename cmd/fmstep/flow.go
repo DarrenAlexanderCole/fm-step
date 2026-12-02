@@ -38,7 +38,7 @@ func (a *app) addHit(track, note int, vel float64, step, length int) {
 func (a *app) drawFlowV2(c *gfx.Canvas) {
 	now := time.Now()
 	c.Text(10, 31, "FLOW", gfx.Big, uText, gfx.Left|gfx.Mid)
-	info := fmt.Sprintf("%d BPM", int(math.Round(a.proj.G["tempo"])))
+	info := bpmText(a.proj.G["tempo"]) + " BPM"
 	if a.sq.playing && a.sq.posPat >= 0 {
 		info = fmt.Sprintf("%s  ·  BAR %d  ·  %s", patName(a.sq.posPat), a.sq.posStep/16+1, info)
 	}

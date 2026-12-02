@@ -117,7 +117,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **SHIFT + LOOP** opens **PATTERNS**: 128 patterns in banks A–H. Tap a pad to play that pattern; **SHIFT + pads** chain patterns.
 - **LOOP + pad** sets the playing pattern's **length**: pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pads 15 / 16 = one step less / more.
 - **SEQ RECORD** arms recording: pads record notes, knobs record locks. **NOTE REPEAT + pads** rolls notes (tap NOTE REPEAT for the next rate).
-- **TAP TEMPO**: tap the tempo, or hold it + DATA (1 BPM per click). Hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL.
+- **TAP TEMPO**: tap the tempo, or hold it + DATA (1 BPM per click; **+ SHIFT: 0.01 BPM**, for tempos like 120.84). Hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL.
 
 ### 8. Samples: record, chop, play
 
