@@ -87,7 +87,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ### 4. Pick a track and shape its sound
 
-- **Tracks 1–8 are synths**: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE. **Tracks 9–16 are sample tracks** (16 pads each).
+- **Tracks 1–8 are synths**: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE. **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
 - Press **SEQ** for the **tracks view**: all 16 tracks' notes. **Pads 1–8 pick a track**, pads 9–16 mute. Pick track 5 (the bass), then press **SAMPLE** to open the selected track's **sound**: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.
 - The eight sound pages: **INSTRUMENT** (pick the synth and its factory sounds), **VOICE**, **OSCILLATOR**, **GAIN + COMP**, **LFO**, **AMP**, **SUB + FILTER**, **EQ**. Play the pads to hear the selected track; **− / +** change the octave.
 - **EQ**: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.
@@ -123,11 +123,11 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ![SAMPLE IN with the input EQ](press/now/samplein-eq.png)
 
-- **SAMPLE SELECT** opens the sampler's **LIBRARY**: your MIXTAPE takes, then the WAVs and kits in `FMSTEP/samples` on the card. Hit a pad to choose which pad gets the sound, **DATA** picks, the **middle** button listens, **right** (or PUSH) loads it onto the pad. A folder opens; a saved **kit** loads all 16 pads at once.
-- **SHIFT + PUSH** in the LIBRARY **chops** the pick into 16 equal pieces across the bank's 16 pads, ready to play.
+- **SAMPLE SELECT** opens the sampler's **LIBRARY**: your MIXTAPE takes, then the WAVs and kits in `FMSTEP/samples` on the card. Hit a pad to choose which pad gets the sound, **DATA** picks, the **middle** button listens, **right** (or PUSH) loads it onto the pad. A folder opens; a saved **kit** loads every sample track's pads at once.
+- **SHIFT + PUSH** in the LIBRARY **chops** the pick into 16 equal pieces across the 16 pads of the bank on screen, ready to play.
 - An empty pad asks first: **left** for SAMPLE IN, **right** for the LIBRARY.
 - **SAMPLE IN** records onto a pad from the rear inputs, a phone or computer over USB-C, or FM-STEP's own mix, with an input EQ, a level meter, and the key and BPM it hears.
-- **RTS** (the **left** button in SAMPLE IN) slices in real time: play the music, and **each pad you tap cuts a slice onto that pad**, from that moment to your next tap. The first tap starts the take; **PAD BANK** carries on onto the next sample track; **left** again finishes and cuts the slices. Then **CHOP** to shape them.
+- **RTS** (the **left** button in SAMPLE IN) slices in real time: play the music, and **each pad you tap cuts a slice onto that pad**, from that moment to your next tap. The first tap starts the take; **PAD BANK** carries on onto the track's next bank; **left** again finishes and cuts the slices. Then **CHOP** to shape them.
 - **CHOP** opens the picked pad in the **pad shaper**, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. **TRIM** shows the real waveform down to single samples; **KEY** plays one pad's sound across all 16 pads as keys.
 
 ### 9. Mix and perform

@@ -2,6 +2,16 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.0 — in progress (8 banks of 16 pads on every sample track)
+- **Each sample track (9-16) holds 8 banks, A-H, of 16 pads: 128 sounds per track, 1,024 in all** (there were 128, one bank per track). **PAD BANK pages the selected track's banks**; the track no longer changes with it. Each track remembers the bank it was left on. This is what broke RTS across banks: PAD BANK used to jump to the next track, so a take spread over several tracks.
+- PAD BANK pages the banks wherever the pads play a sample track: the sampler and its BANKS view, the play view (SHIFT + PAD BANK: back a bank), RTS mid-take, the PAD MAP (left / right), and PAD MUTES / PAD SOLOS (MUTE stays on).
+- **Mute groups, pad mutes and pad solos cover the whole track**: a pad cuts the others of its group in any of the track's banks, never another track's. GLOBAL MUTE GROUPS' THIS TRACK moves all 128 pads of the track. KEY is kept per track.
+- **GRID on a sample track** has a row for each of the 128 pads (A01-H16), opening on the bank on the pads; SHIFT + DATA jumps a bank. STEP EDIT names a pad step by its pad (D05); - / + on a held step moves it a bank.
+- The header reads SAMPLES · BANK X on a sample track. Recordings are named by track, bank and pad (`T10 C05 001.wav`).
+- **Old projects and kits play as they did.** A kit's bank B was track 10, so its pads land on track 10's bank A (and its KEY pad with them); bank A keeps notes 36-51, so old patterns and pad mutes find the same pads. Banks B-H play on notes 144-255; notes 52-127 are still KEY.
+- Engine: 1,024 pad slots, pad mutes and solos per slot (PMUTECLR / PSOLOCLR clear them), mute groups and the track bus by slot / 128, step notes up to 255. Checked by offline renders: a bank A pad cuts a bank C pad in its group and not one on another track; muted and soloed pads in other banks fall silent.
+- The undo list keeps only the pads that have a sound (1,024 empty slots made every snapshot big), and startup sends nothing for empty pads.
+
 ## 0.10.3 — in progress (second RTS take, mute groups from GLOBAL)
 - **A second RTS take never started.** After the first take the "stop is on its way" flag stayed set, so every pad tap after it was ignored (the 2 Dec logs: 15 PAD BANK presses and no RTS_START). It is cleared when the slices are cut.
 - **GLOBAL MUTE GROUPS.** K1 START IN: the mute group a new pad sound starts in, GROUP 1 to begin with, so a sample track plays one sound at a time unless you say otherwise (OFF and groups 1-8). K2: what PUSH moves, THIS TRACK or ALL TRACKS. DATA push moves every pad with a sound there into the START IN group. A pad given a new sound keeps its group now (it fell back to none).

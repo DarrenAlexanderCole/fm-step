@@ -99,7 +99,7 @@ func (a *app) samplerOpen(view int) {
 	// moves there (CHOP from a synth track left the track on the synth: its
 	// knobs, recording and step edit then went to the wrong track)
 	if a.dsp != nil && !seq.IsSample(a.proj.Track) {
-		a.selectTrack(8 + a.pads.bank)
+		a.selectTrack(a.sampleTrack())
 	}
 	a.mt.view = false
 	if a.mode == modeRack || a.mode == modeConfirmExit || a.mode == modeFX {
@@ -185,22 +185,21 @@ func (a *app) smpButton(note byte, down bool) bool {
 		}
 		return true
 	case controls.BtnPadBank:
-		if down && a.smp.view == smpRecIn && a.in.rts { // 0.10.2: RTS: the next sample track, the take keeps going
-			a.selectTrack(8 + (a.pads.bank+1)%8)
-			a.say(fmt.Sprintf("RTS  ·  TRACK %d  ·  BANK %s  ·  TAPS CUT ONTO ITS PADS", a.proj.Track+1, bankName(a.pads.bank)))
+		if down && a.smp.view == smpRecIn && a.in.rts { // RTS: the next bank of the track (0.11.0), the take keeps going
+			a.setPadBank(a.pads.bank + 1)
+			a.say(fmt.Sprintf("RTS  ·  TRACK %d BANK %s  ·  TAPS CUT ONTO ITS PADS", a.sampleTrack()+1, bankName(a.pads.bank)))
 			a.paintPads()
 			a.dirty = true
 			return true
 		}
 		if down {
 			if a.smp.view == smpBanks {
-				a.pads.bank = (a.pads.bank + 1) % 8
-				a.selectTrack(8 + a.pads.bank) // 0.10.2: the track follows the bank
+				a.setPadBank(a.pads.bank + 1) // 0.11.0: the track's next bank (the track stays)
 			} else {
 				a.smp.view = smpBanks
 				a.smpEnter(smpBanks)
 			}
-			a.say("BANK " + bankName(a.pads.bank))
+			a.say(fmt.Sprintf("TRACK %d  ·  BANK %s  ·  PAD BANK: NEXT BANK", a.sampleTrack()+1, bankName(a.pads.bank)))
 			a.paintPads()
 		}
 		return true
@@ -400,7 +399,7 @@ func (a *app) smpData(d2 byte) {
 			a.pui.bidx = max(0, min(n-1, a.pui.bidx+d*a.padAccel()))
 		}
 	case smpBanks:
-		a.pads.bank = (a.pads.bank + d + 8) % 8
+		a.setPadBank(a.pads.bank + d)
 		a.paintPads()
 	case smpMap: // 0.9.46: DATA picks the pad
 		a.smp.sel = (a.smp.sel + d + 16) % 16
@@ -475,8 +474,8 @@ func (a *app) smpPad(idx int, vel byte, on bool) {
 	}
 	i := a.slotIdx(idx)
 	rec := a.sq.recArm && a.sq.playing
-	t := 8 + a.pads.bank // 0.9.28: the bank's sample track; note 36 + pad
-	note := 36 + idx
+	t := a.sampleTrack() // 0.9.28: the sample track; 0.11.0: the note of the pad on its bank
+	note := padNote(i)
 	if !on {
 		if a.smp.held[idx] {
 			if rec {
@@ -981,12 +980,18 @@ func (a *app) browseLoad(chop bool) {
 		return
 	case e.kit:
 		b, err := os.ReadFile(e.path)
+		var had [padSlots]bool
+		for i := range a.pads.s {
+			had[i] = !a.pads.s[i].empty()
+		}
 		if err != nil || !a.kitApply(b) {
 			a.say("CAN'T READ THAT KIT")
 			return
 		}
 		for i := range a.pads.s {
-			a.padLoad(i)
+			if had[i] || !a.pads.s[i].empty() { // 0.11.0: only the slots that change
+				a.padLoad(i)
+			}
 		}
 		a.padsChanged()
 		a.say("KIT " + strings.ToUpper(strings.TrimSuffix(e.name, ".json")) + " LOADED")
@@ -1006,7 +1011,7 @@ func (a *app) browseLoad(chop bool) {
 			a.padSend(a.slotIdx(p))
 		}
 		a.smp.sel = 0
-		a.say(fmt.Sprintf("CHOPPED OVER BANK %s  ·  16 PADS OF %.2f S", bankName(a.pads.bank), piece))
+		a.say(fmt.Sprintf("CHOPPED OVER TRACK %d BANK %s  ·  16 PADS OF %.2f S", a.sampleTrack()+1, bankName(a.pads.bank), piece))
 		a.samplerOpen(smpBanks)
 		return
 	}
@@ -1518,17 +1523,18 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 	a.uiBottom(c, "DATA: PICK  ·  PUSH: OPEN / ONTO THE PAD  ·  PADS: WHICH PAD")
 }
 
-// PAD BANK: 8 banks x 16 pads
+// PAD BANK: the sample track's 8 banks x 16 pads (0.11.0: each track has its own)
 func (a *app) drawBanks(c *gfx.Canvas) {
 	btnLegend(c, [3]string{"", "SHAPE", ""}, -1)
+	t := a.sampleTrack()
 	full := 0
-	for i := range a.pads.s {
-		if !a.pads.s[i].empty() {
+	for p := 0; p < trackPads; p++ {
+		if !a.pads.s[trackSlot(t, p)].empty() {
 			full++
 		}
 	}
 	c.Text(10, 46, "PAD BANKS", gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(112, 47, fmt.Sprintf("%d SOUNDS  ·  BANK %s", full, bankName(a.pads.bank)), gfx.Small, uDim, gfx.Left|gfx.Mid)
+	c.Text(112, 47, fmt.Sprintf("TRACK %d  ·  %d SOUNDS  ·  BANK %s", t+1, full, bankName(a.pads.bank)), gfx.Small, uDim, gfx.Left|gfx.Mid)
 	for b := 0; b < 8; b++ {
 		bx := 8 + float64(b%4)*77
 		by := 58 + float64(b/4)*68
@@ -1539,7 +1545,7 @@ func (a *app) drawBanks(c *gfx.Canvas) {
 		glass(c, bx, by, 73, 64, 6, tint)
 		n := 0
 		for p := 0; p < 16; p++ {
-			if !a.pads.s[b*16+p].empty() {
+			if !a.pads.s[bankSlot(t, b, p)].empty() {
 				n++
 			}
 		}
@@ -1548,7 +1554,7 @@ func (a *app) drawBanks(c *gfx.Canvas) {
 		for p := 0; p < 16; p++ {
 			px := bx + 6 + float64(p%4)*16.5
 			py := by + 54 - float64(p/4)*10.5
-			s := &a.pads.s[b*16+p]
+			s := &a.pads.s[bankSlot(t, b, p)]
 			if s.empty() {
 				c.Circle(px+6, py, 1, uDim, 0.4)
 				continue
@@ -1557,7 +1563,7 @@ func (a *app) drawBanks(c *gfx.Canvas) {
 			if b == a.pads.bank && p == a.smp.sel {
 				c.RoundRect(px-1, py-5, 14, 10, 2, uText, 0.25)
 			}
-			if pk := a.padPeaks(b*16 + p); len(pk) > 0 {
+			if pk := a.padPeaks(bankSlot(t, b, p)); len(pk) > 0 {
 				for k := 0; k < 12; k++ {
 					v := pk[k*len(pk)/12]
 					c.Line(px+float64(k), py-v*4, px+float64(k), py+v*4, 1, col, 0.85)

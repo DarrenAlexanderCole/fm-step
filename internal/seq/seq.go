@@ -218,11 +218,11 @@ type Track struct {
 	Slot  int          `json:"slot"` // sound slot it was loaded from (0 = unsaved)
 	Muted bool         `json:"muted"`
 	Note  int          `json:"note"` // note for new steps (last pad played)
-	// 0.9.28 sample tracks: pads muted in the sequence (bit = pad)
-	PadMute uint16 `json:"padmute,omitempty"`
+	// 0.9.28 sample tracks: pads muted in the sequence (0.11.0: all 128 of its 8 banks)
+	PadMute PadBits `json:"padmute,omitzero"`
 }
 
-// IsSample: tracks 9-16 play the pads of bank A-H (note 36 = pad 1).
+// IsSample: tracks 9-16 play pads (0.11.0: 8 banks of 16 each; see PadNote).
 func IsSample(t int) bool { return t >= Synths && t < Tracks }
 
 type Project struct {
@@ -347,10 +347,10 @@ func (p *Project) UnmarshalJSON(b []byte) error {
 			if s.T < 0 || s.T >= Tracks || s.S < 0 || s.S >= Steps {
 				continue
 			}
-			st := Step{On: s.On, Note: clampInt(s.Note, 0, 127), Vel: clamp(s.Vel, 0, 1), Gate: clamp(s.Gate, 0.05, 16), Micro: clamp(s.Micro, -0.45, 0.45)}
+			st := Step{On: s.On, Note: clampInt(s.Note, 0, MaxNote(s.T)), Vel: clamp(s.Vel, 0, 1), Gate: clamp(s.Gate, 0.05, 16), Micro: clamp(s.Micro, -0.45, 0.45)}
 			for _, x := range s.Ext {
-				if len(st.Ext) < MaxExt && st.HasNote(clampInt(x.N, 0, 127)) < 0 {
-					st.Ext = append(st.Ext, Note{clampInt(x.N, 0, 127), clamp(x.V, 0, 1)})
+				if len(st.Ext) < MaxExt && st.HasNote(clampInt(x.N, 0, MaxNote(s.T))) < 0 {
+					st.Ext = append(st.Ext, Note{clampInt(x.N, 0, MaxNote(s.T)), clamp(x.V, 0, 1)})
 				}
 			}
 			for _, l := range s.Locks {
@@ -583,9 +583,12 @@ func (p *Project) Commands() []string {
 			m = 1
 		}
 		out = append(out, fmt.Sprintf("M %d %d", t, m))
-		if IsSample(t) {
-			for pad := 0; pad < 16; pad++ {
-				out = append(out, fmt.Sprintf("PMUTE %d %d", (t-Synths)*16+pad, (p.Tracks[t].PadMute>>pad)&1))
+		if IsSample(t) { // 0.11.0: clear the track's 128, then the muted ones
+			out = append(out, fmt.Sprintf("PMUTECLR %d", t-Synths))
+			for pad := 0; pad < TrackPads; pad++ {
+				if p.Tracks[t].PadMute.Get(pad) {
+					out = append(out, fmt.Sprintf("PMUTE %d 1", (t-Synths)*TrackPads+pad))
+				}
 			}
 		}
 	}
@@ -624,7 +627,7 @@ func (p *Project) ApplyReply(line string) (pat, t, s int, ok bool) {
 			return
 		}
 		st := &p.Pat[pat].S[t][s]
-		n := clampInt(int(num(4)), 0, 127)
+		n := clampInt(int(num(4)), 0, MaxNote(t))
 		if st.On && st.Note == n { // the same note again (the engine keeps the rest)
 			st.Vel = clamp(num(5), 0, 1)
 			ok = true
@@ -642,7 +645,7 @@ func (p *Project) ApplyReply(line string) (pat, t, s int, ok bool) {
 			return
 		}
 		st := &p.Pat[pat].S[t][s]
-		st.AddNote(clampInt(int(num(4)), 0, 127), clamp(num(5), 0, 1))
+		st.AddNote(clampInt(int(num(4)), 0, MaxNote(t)), clamp(num(5), 0, 1))
 		ok = true
 	case "RECG":
 		if !ints(5) {

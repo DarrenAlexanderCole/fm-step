@@ -11,7 +11,8 @@ package main
 // (seq.Step.Ext): chords, or several pads at once on a sample track.
 //
 // Pads are the 16 steps of the bar (PAD BANK: next bar, as in STEPS).
-// DATA moves the row (pitch or pad), SHIFT + DATA an octave / 8 pads.
+// DATA moves the row (pitch or pad), SHIFT + DATA an octave / a bank of 16 pads
+// (0.11.0: a sample track's rows are its 128 pads, banks A-H).
 // A pad puts the row's note on its step; a tap on one that is there takes it
 // off; held, or after, K1 K2 K3 change the picked note: NOTE (pad on a
 // sample track) / VELOCITY / LENGTH on a synth; VELOCITY / TIMING / LENGTH
@@ -52,7 +53,7 @@ func (a *app) gridDrum() bool { return seq.IsSample(a.proj.Track) }
 // gridRowNote: the note of the cursor row
 func (a *app) gridRowNote() int {
 	if a.gridDrum() {
-		return 36 + max(0, min(15, a.grid.row))
+		return seq.PadNote(a.grid.row) // 0.11.0: any of the track's 128 pads
 	}
 	return max(0, min(127, a.grid.row))
 }
@@ -63,7 +64,7 @@ func (a *app) gridInit() {
 	}
 	a.grid.rowSet, a.grid.pickS = true, -1
 	if a.gridDrum() {
-		a.grid.row = 0
+		a.grid.row = a.trackBank(a.proj.Track) * 16 // 0.11.0: the bank on the pads
 	} else {
 		a.grid.row = a.proj.Tracks[a.proj.Track].Note
 	}
@@ -73,7 +74,7 @@ func (a *app) gridInit() {
 // gridFit keeps the cursor row on screen
 func (a *app) gridFit() {
 	if a.gridDrum() {
-		a.grid.row = max(0, min(15, a.grid.row))
+		a.grid.row = max(0, min(trackPads-1, a.grid.row))
 		return
 	}
 	a.grid.row = max(0, min(127, a.grid.row))
@@ -119,12 +120,12 @@ func (a *app) gridData(dir int) {
 	a.gridInit()
 	n := dir
 	if a.shift {
-		n *= map[bool]int{true: 8, false: 12}[a.gridDrum()]
+		n *= map[bool]int{true: 16, false: 12}[a.gridDrum()]
 	}
 	a.grid.row += n
 	a.gridFit()
 	if a.gridDrum() {
-		a.say(fmt.Sprintf("ROW: PAD %d  ·  %s", a.grid.row+1, a.gridPadName(a.grid.row)))
+		a.say(fmt.Sprintf("ROW: PAD %s  ·  %s", padName(a.grid.row), a.gridPadName(a.grid.row)))
 	} else {
 		a.say("ROW: " + noteName(a.grid.row))
 		if !a.sq.playing {
@@ -140,7 +141,7 @@ func (a *app) gridPadName(pad int) string {
 	if !seq.IsSample(t) {
 		return ""
 	}
-	s := a.pslot((t-seq.Synths)*16 + pad)
+	s := a.pslot(trackSlot(t, pad))
 	if s.empty() {
 		return "EMPTY"
 	}
@@ -358,16 +359,16 @@ func (a *app) drawGrid(c *gfx.Canvas) {
 				bc = col
 			}
 			c.RoundRect(8, y+1, gx0-12, rh-2, 3, bc, map[bool]float64{true: 0.35, false: 1}[cur])
-			c.Text(12, y+rh/2, fmt.Sprintf("%02d", r+1), gfx.Small, uFaint, gfx.Left|gfx.Mid)
+			c.Text(12, y+rh/2, padName(r), gfx.Small, uFaint, gfx.Left|gfx.Mid) // 0.11.0: bank and pad
 			name := a.gridPadName(r)
-			if len(name) > 7 {
-				name = name[:7]
+			if len(name) > 5 {
+				name = name[:5]
 			}
 			nc := uint32(uDim)
 			if cur {
 				nc = uText
 			}
-			c.Text(25, y+rh/2, name, gfx.Small, nc, gfx.Left|gfx.Mid)
+			c.Text(33, y+rh/2, name, gfx.Small, nc, gfx.Left|gfx.Mid)
 		} else {
 			pc := ((r-root)%12 + 12) % 12
 			if inKey[pc] {
@@ -425,7 +426,7 @@ func (a *app) drawGrid(c *gfx.Canvas) {
 		for _, nt := range st.Notes() {
 			r := nt.N
 			if drum {
-				r = nt.N - 36
+				r = seq.NotePad(nt.N)
 			}
 			y, ok := rowY[r]
 			if !ok {
@@ -476,7 +477,7 @@ func (a *app) drawGrid(c *gfx.Canvas) {
 		for _, nt := range p.S[t][s].Notes() {
 			v := float64(nt.N%24) / 24
 			if drum {
-				v = float64(nt.N-36) / 16
+				v = float64(max(0, seq.NotePad(nt.N))) / trackPads
 			}
 			c.Rect(gx0+float64(s)/L*(gx1-gx0), oy+7-v*6, math.Max(1, (gx1-gx0)/L*0.8), 1, col, 0.8)
 		}

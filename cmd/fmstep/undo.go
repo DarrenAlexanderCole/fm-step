@@ -58,7 +58,13 @@ func (a *app) histTake() *histSnap {
 	if err != nil {
 		return nil
 	}
-	pd, err := json.Marshal(a.pads.s[:])
+	pm := map[int]*padSlot{} // 0.11.0: only the pads with a sound (1024 slots now)
+	for i := range a.pads.s {
+		if !a.pads.s[i].empty() {
+			pm[i] = &a.pads.s[i]
+		}
+	}
+	pd, err := json.Marshal(pm)
 	if err != nil {
 		return nil
 	}
@@ -171,12 +177,23 @@ func (a *app) histApply(s *histSnap) string {
 		a.sendPadSolos()
 		a.sq.projDirty = true
 	}
-	var pads []padSlot
-	if json.Unmarshal(s.pads, &pads) == nil && len(pads) == len(a.pads.s) {
+	var pm map[int]padSlot
+	if json.Unmarshal(s.pads, &pm) == nil {
+		pads := make([]padSlot, len(a.pads.s))
+		for i := range pads {
+			if p, ok := pm[i]; ok {
+				pads[i] = p
+			} else {
+				pads[i] = newSlot()
+			}
+		}
 		changed := false
 		for i := range pads {
 			old := &a.pads.s[i]
 			nw := pads[i]
+			if old.empty() && nw.empty() {
+				continue
+			}
 			oj, _ := json.Marshal(old)
 			nj, _ := json.Marshal(&nw)
 			if bytes.Equal(oj, nj) {

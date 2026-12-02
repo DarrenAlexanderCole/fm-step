@@ -367,7 +367,7 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	if !a.in.eqView {
 		if a.in.rts { // 0.10.2
 			w := c.Text(10, 46, "RTS", gfx.Big, uRed, gfx.Left|gfx.Mid)
-			c.Text(10+w+8, 47, fmt.Sprintf("REALTIME SLICES ONTO TRACK %d  ·  %s", 9+a.pads.bank%8, inNames[src]), gfx.Small, uDim, gfx.Left|gfx.Mid)
+			c.Text(10+w+8, 47, fmt.Sprintf("REALTIME SLICES ONTO TRACK %d BANK %s  ·  %s", a.sampleTrack()+1, bankName(a.pads.bank), inNames[src]), gfx.Small, uDim, gfx.Left|gfx.Mid)
 		} else {
 			w := c.Text(10, 46, "SAMPLE IN", gfx.Big, uText, gfx.Left|gfx.Mid)
 			c.Text(10+w+8, 47, "ONTO "+slotName(i)+"  ·  "+inNames[src], gfx.Small, uDim, gfx.Left|gfx.Mid)

@@ -712,8 +712,8 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 		return
 	}
 	note := a.padNote(idx)
-	if seq.IsSample(a.proj.Track) { // a sample track: the pads play its bank
-		note = 36 + idx
+	if seq.IsSample(a.proj.Track) { // a sample track: the pads play its bank (0.11.0: PAD BANK: A-H)
+		note = padNote(bankSlot(a.proj.Track, a.trackBank(a.proj.Track), idx))
 		if n, ok := a.keyedNote(idx); ok { // 0.9.52: its bank keeps KEY: the pads are keys
 			note = n
 		}
@@ -1245,6 +1245,9 @@ func (a *app) volName() string {
 	if a.volTarget() < 0 {
 		return "MASTER"
 	}
+	if seq.IsSample(a.volTarget()) {
+		return fmt.Sprintf("T%d SAMPLES", a.volTarget()+1)
+	}
 	return fmt.Sprintf("T%d %s", a.volTarget()+1, strings.ToUpper(a.proj.Tracks[a.volTarget()].Sound.Name))
 }
 
@@ -1315,6 +1318,11 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 		switch note {
 		case controls.BtnMute, controls.BtnShift, controls.BtnPlay, controls.BtnStop, controls.BtnSeqRecord,
 			controls.BtnSampleRecord, controls.BtnTapTempo, controls.BtnErase, controls.BtnNoteRepeat:
+		case controls.BtnPadBank: // 0.11.0: on PAD MUTES / SOLOS it pages the track's banks
+			if a.sq.muteMode < mutePads {
+				a.sq.muteMode = muteOff
+				a.paintPads()
+			}
 		default:
 			a.sq.muteMode = muteOff
 			a.paintPads()
@@ -1409,6 +1417,12 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 		}
 		a.say(fmt.Sprintf("OCTAVE %d", a.octave))
 	case controls.BtnPadBank:
+		if a.mode == modePlay && seq.IsSample(a.proj.Track) { // 0.11.0: the sample track's next bank (A-H) on the pads
+			a.setPadBank(a.pads.bank + map[bool]int{true: -1, false: 1}[a.shift])
+			a.say(fmt.Sprintf("TRACK %d  ·  BANK %s  ·  SHIFT + PAD BANK: BACK", a.proj.Track+1, bankName(a.pads.bank)))
+			a.paintPads()
+			a.dirty = true
+		}
 		if a.mode == modePreset {
 			a.bank = (a.bank + 1) % 4
 			a.changedBank = true

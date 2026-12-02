@@ -14,12 +14,12 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
 | SHIFT + 16 LEVELS | **HELP** (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close |
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
-| RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up · **MUTE GROUPS**: K1 START IN, the group a new pad sound starts in (GROUP 1 to start, OFF to 8; the pads of a group on a track cut each other), K2 PUSH MOVES THIS TRACK / ALL TRACKS, DATA push moves the pads there) · DATA picks the row |
+| RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up · **MUTE GROUPS**: K1 START IN, the group a new pad sound starts in (GROUP 1 to start, OFF to 8; the pads of a group on a track cut each other, across all 8 of its banks), K2 PUSH MOVES THIS TRACK / ALL TRACKS, DATA push moves the pads there) · DATA picks the row |
 | − / + | octave |
 | SHIFT + − / SHIFT + + | **UNDO / REDO** (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing |
 | NOTE REPEAT | **hold + pads: note repeat** (on the grid while playing; SEQ RECORD records the hits) · tap: next rate (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) · SHIFT + hold: dub throw into the delay |
 | SEQ RECORD | arm recording: pads record notes, knobs record locks |
-| MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) |
+| MUTE | TRACK MUTES → TRACK SOLOS → PAD MUTES → PAD SOLOS → TRACK MUTES … (pads toggle; any view button leaves; SHIFT + MUTE clears all) · on PAD MUTES / SOLOS, **PAD BANK pages the sample track's banks A–H** (SHIFT: back) |
 | KNOB FX | **MIXER** (the tracks view, mixer face) · again: the **RACK** · SHIFT + KNOB FX: all pad effects off |
 | PAD FX | tap: the **EFFECTS** view · hold PAD FX + pads 1–8: pick the fader effect · hold + pads 9–16: switch effects on / off · SHIFT + PAD FX: the **RACK** |
 | Fader | rides the picked effect: LOW PASS · HIGH PASS · SLICER · STUTTER · DELAY (synced ping-pong) · REVERB · PAN · VOLUME. **DATA** (in the EFFECTS view, or while PAD FX is held) sets the picked one's second setting, **PUSH** puts it back (0.9.55): LOW / HIGH PASS **RESONANCE** · SLICER **RATE** and STUTTER **LENGTH** (AUTO or 1/4 … 1/32) · DELAY **REPEATS**, SHIFT + DATA **TIME** (1/16 … 1/2) · REVERB **SIZE** (ROOM → HALL → WASH as the fader comes up) · PAN the pan itself (PUSH: centre) · VOLUME **MASTER or T1–T16** (the fader picks the track's level up; its number lights in the track colour while it sounds; PUSH: MASTER) |
@@ -40,7 +40,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | (start) | **Play**: 8 sound pages (INSTRUMENT, VOICE, OSCILLATOR, GAIN + COMP, LFO, AMP, SUB + FILTER, EQ) | play notes on the selected track |
 | SEQ | **Tracks**: all tracks' notes · SEQ again (or SHIFT + SEQ): **Step edit** of the selected track | tracks: 1–8 select a track, 9–16 mute · steps: tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
 | Middle button / DATA (in Tracks) | **Mixer** face of the tracks view (also KNOB FX) | K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track) |
-| SAMPLE | the selected track's **sound**: the 8 synth pages (tracks 1–8) or the pad shaper (tracks 9–16) | play notes / pads |
+| SAMPLE | the selected track's **sound**: the 8 synth pages (tracks 1–8) or the pad shaper (tracks 9–16) | play notes / pads · on a sample track, **PAD BANK: its next bank (A–H)**, SHIFT + PAD BANK: back |
 | SHIFT + LOOP | **Patterns** (banks A–H: left / right, DATA or PAD BANK change the bank) | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
 | PAD FX | **Effects** | 1–8 pick, 9–16 on/off |
 | SAMPLE SELECT | **Library** (sampler) | pick the pad that gets the sound |
@@ -68,8 +68,8 @@ The screen buttons pick the face: left **STEPS**, middle **GRID**, right **SONG*
 
 | GRID | Synth track (piano roll) | Sample track (drum grid) |
 |---|---|---|
-| Rows | pitch, the KEY's notes shaded | pads (names), 1-8 or 9-16 |
-| DATA · SHIFT + DATA | row up / down · an octave | row · pads 1-8 / 9-16 |
+| Rows | pitch, the KEY's notes shaded | the track's 128 pads (A01–H16, with names), 8 at a time |
+| DATA · SHIFT + DATA | row up / down · an octave | row · a bank (16 pads) |
 | Pads | the 16 steps of the bar (PAD BANK: next bar): put the row's note there; a tap on it takes it off | the same, for the row's pad |
 | K1 · K2 · K3 | NOTE · VELOCITY · LENGTH of the picked note | VELOCITY · TIMING · LENGTH |
 | Take a note off | tap it again (the row's note on that step) | tap it again |
@@ -116,8 +116,8 @@ SAMPLE SELECT opens the **LIBRARY**: your MIXTAPE takes (newest first), then the
 | DATA | pick a take, file, folder or kit |
 | Left | up a folder |
 | Middle | LISTEN / stop |
-| Right or PUSH | load onto the picked pad (opens the shaper) · a folder: open it · a kit: load all 16 pads |
-| SHIFT + PUSH | CHOP: 16 equal pieces over the bank's 16 pads (mute group 1) |
+| Right or PUSH | load onto the picked pad (opens the shaper) · a folder: open it · a kit: load it (every sample track's pads) |
+| SHIFT + PUSH | CHOP: 16 equal pieces over the 16 pads of the bank on screen (mute group 1) |
 | K1 | a take: where the part that loads starts |
 | SAMPLE SELECT | the pad shaper |
 
@@ -129,19 +129,19 @@ CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copi
 
 | Control | Does |
 |---|---|
-| Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all 16 pads of the bank) |
+| Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all its pads, banks A–H) |
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
 | Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
 | TRIM | K1 IN · K2 HEIGHT (SHIFT: SNAP to zero crossings) · K3 OUT · DATA zooms on the marker moved last (close up you see the samples themselves, 0.9.56) · PUSH: the whole sound · **SHIFT + PUSH: FOLLOW** (0.9.53): the view rides the playhead and DATA zooms on it; a marker you move holds the view for a moment |
-| KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the bank** (its track's pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
+| KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the track** (its pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
 | FILTER (0.9.50) | K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT; MOD is heard only once you turn AMOUNT up) |
 | DELAY | K1 TIME (synced, 1/32 … 1/1) · K2 FEEDBACK · K3 AMOUNT · SHIFT + K3 TONE |
 | REVERB | K1 SIZE · K2 TONE · K3 AMOUNT |
-| SHIFT + LOOP | **PATTERNS**; from PATTERNS, SHIFT + LOOP opens the **PAD MAP**: the bank's 16 pads as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: bank · SHIFT + LOOP again: PATTERNS |
+| SHIFT + LOOP | **PATTERNS**; from PATTERNS, SHIFT + LOOP opens the **PAD MAP**: the 16 pads of the bank on screen as they sit on the MPC (name, wave, mode, mute group, FX) · pads play and pick · DATA picks · PUSH / middle opens the pad · left / right: the track's banks A–H · SHIFT + LOOP again: PATTERNS |
 
 SAMPLE IN (0.9.50): **the pad being sampled onto records** (again: stop; another pad picks the target) · middle: **INPUT EQ** (K1 LOW · K2 MID · K3 HIGH, SHIFT: frequencies, ERASE: flat; also while recording) · **left: RTS** (realtime slicing, below; SAMPLE goes back to the pad) · DATA / right: INPUT · **PUSH: MONITOR on / off** (off each time SAMPLE IN opens; it fades in) · **SHIFT + PUSH: MONITOR stays on** outside SAMPLE IN · K1 GAIN (the marker under the meters) · K2 MONITOR level · **K3 LENGTH**: FREE (up to 5 minutes) or 1 / 2 BEATS, 1 / 2 / 4 / 8 / 16 BARS (in the BPM heard on an input when sure, else the tempo; starts on the first hit, stops exactly on length). It shows the level on a dB scale, the spectrum, and the KEY and BPM it hears.
 
-RTS, realtime slicing (0.10.2): **left** in SAMPLE IN arms it. **The first pad you tap starts one take** of the input (FREE, up to 5 minutes); **every tap after that cuts the take there** and the piece from that tap to the next one goes to the pad you hit, on the selected sample track. A pad hit twice keeps its last piece. **PAD BANK** moves to the next sample track without stopping, so one take can fill all 128 pads. **Left again: done**; the slices are cut when the file is on the card (each pad points into the one take, starting on a zero crossing), then **CHOP** opens the track to work on them. The screen shows the take as a line with a tick for each cut and the track's 16 pads, lit where they have a slice.
+RTS, realtime slicing (0.10.2): **left** in SAMPLE IN arms it. **The first pad you tap starts one take** of the input (FREE, up to 5 minutes); **every tap after that cuts the take there** and the piece from that tap to the next one goes to the pad you hit, on the selected sample track. A pad hit twice keeps its last piece. **PAD BANK** moves to the track's next bank without stopping (0.11.0; it used to move to the next track), so one take can fill all 128 pads of the track. **Left again: done**; the slices are cut when the file is on the card (each pad points into the one take, starting on a zero crossing), then **CHOP** opens the track to work on them. The screen shows the take as a line with a tick for each cut and the track's 16 pads, lit where they have a slice.
 
 AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The track's effects are its own settings, saved with the project and lockable on steps.
 

@@ -27,14 +27,14 @@ func TestSixteenTracks(t *testing.T) {
 	if p.Tracks[10].Sound.Name != "BANK C" || p.Tracks[10].Note != 36 || p.Tracks[3].Sound.Name != old.Tracks[3].Sound.Name {
 		t.Fatalf("migration: %q %d", p.Tracks[10].Sound.Name, p.Tracks[10].Note)
 	}
-	p.Tracks[12].PadMute = 1 << 3
+	p.Tracks[12].PadMute = seq.PadBits{1 << 3, 0}
 	b2, _ := json.Marshal(&p)
 	var q seq.Project
 	json.Unmarshal(b2, &q)
-	if q.Tracks[12].PadMute != 8 {
+	if q.Tracks[12].PadMute != (seq.PadBits{8, 0}) {
 		t.Fatal("pad mutes not kept")
 	}
-	if cmds := strings.Join(q.Commands(), "\n"); !strings.Contains(cmds, "PMUTE 67 1") || !strings.Contains(cmds, "M 15 0") {
+	if cmds := strings.Join(q.Commands(), "\n"); !strings.Contains(cmds, "PMUTE 515 1") || !strings.Contains(cmds, "M 15 0") {
 		t.Fatal("commands for 16 tracks / pad mutes")
 	}
 
@@ -58,9 +58,9 @@ func TestSixteenTracks(t *testing.T) {
 	if a.mode != modeTracks || !a.ui.mixer {
 		t.Fatal("KNOB FX: MIXER")
 	}
-	a.onPad(10, 100, true) // pad 11: track 11 (bank C)
-	if a.proj.Track != 10 || a.pads.bank != 2 {
-		t.Fatalf("pad 11 picks track 11: %d bank %d", a.proj.Track, a.pads.bank)
+	a.onPad(10, 100, true) // pad 11: track 11 (0.11.0: its own banks; the pads play it)
+	if a.proj.Track != 10 || a.sampleTrack() != 10 || a.pads.bank != 0 {
+		t.Fatalf("pad 11 picks track 11: %d sample track %d bank %d", a.proj.Track, a.sampleTrack(), a.pads.bank)
 	}
 	a.onButton(controls.BtnKnobFX, true)
 	if a.mode != modeRack {
@@ -103,13 +103,13 @@ func TestSixteenTracks(t *testing.T) {
 	a.onButton(controls.BtnMute, true)
 	c.lines = nil
 	a.onPad(3, 100, true) // pad 4 of track 10 (bank B, the selected sample track)
-	if a.proj.Tracks[9].PadMute != 8 || !strings.Contains(strings.Join(c.lines, ""), "PMUTE 19 1") {
+	if a.proj.Tracks[9].PadMute != (seq.PadBits{8, 0}) || !strings.Contains(strings.Join(c.lines, ""), "PMUTE 131 1") {
 		t.Fatalf("pad mute: %d %q", a.proj.Tracks[9].PadMute, c.lines)
 	}
 	a.onButton(controls.BtnMute, true)
 	c.lines = nil
 	a.onPad(6, 100, true)
-	if a.sq.padSolo[9] != 64 || !strings.Contains(strings.Join(c.lines, ""), "PSOLO 22 1") {
+	if a.sq.padSolo[9] != (seq.PadBits{64, 0}) || !strings.Contains(strings.Join(c.lines, ""), "PSOLO 134 1") {
 		t.Fatalf("pad solo: %d %q", a.sq.padSolo[9], c.lines)
 	}
 	a.onButton(controls.BtnMute, true)
@@ -119,15 +119,16 @@ func TestSixteenTracks(t *testing.T) {
 	a.shift = true
 	a.onButton(controls.BtnMute, true)
 	a.shift = false
-	if a.proj.Tracks[13].Muted || a.proj.Tracks[9].PadMute != 0 || a.sq.solo[0] || a.sq.padSolo[9] != 0 {
+	if a.proj.Tracks[13].Muted || a.proj.Tracks[9].PadMute.Any() || a.sq.solo[0] || a.sq.padSolo[9].Any() {
 		t.Fatal("SHIFT + MUTE clears")
 	}
-	// the sampler records onto its bank's track
+	// the sampler records onto its track (0.11.0: track 12, bank D: pad 4*16+6 plays note 128+53)
 	sd := t.TempDir()
 	t.Setenv("FMSTEP_SD", sd)
 	wav := filepath.Join(sd, "x.wav")
 	writeBreak(t, wav, 1)
-	a.pads.bank = 3
+	a.setSampleTrack(11)
+	a.setPadBank(3)
 	a.padAssign(a.slotIdx(5), wav, 0, 1)
 	a.samplerOpen(smpBanks)
 	a.sq.recArm, a.sq.playing = true, true
@@ -135,10 +136,10 @@ func TestSixteenTracks(t *testing.T) {
 	a.onPad(5, 100, true)
 	a.onPad(5, 0, false)
 	a.sq.recArm, a.sq.playing = false, false
-	if j := strings.Join(c.lines, ""); !strings.Contains(j, "U 11\nR 41 ") || !strings.Contains(j, "U 11\nr 41\n") {
+	if j := strings.Join(c.lines, ""); !strings.Contains(j, "U 11\nR 181 ") || !strings.Contains(j, "U 11\nr 181\n") {
 		t.Fatalf("pad record onto track 12: %q", c.lines)
 	}
-	if a.proj.Tracks[11].Note != 41 {
+	if a.proj.Tracks[11].Note != 181 {
 		t.Fatal("step note on the sample track")
 	}
 }
@@ -177,10 +178,10 @@ func TestShots0928(t *testing.T) {
 	writeBreak(t, wav, 2)
 	a.padsInit()
 	for p := 0; p < 12; p++ {
-		a.padAssign(32+p, wav, float64(p)*0.15, 0.15)
+		a.padAssign(trackSlot(10, p), wav, float64(p)*0.15, 0.15)
 	}
 	a.proj.Tracks[13].Muted = true
-	a.proj.Tracks[10].PadMute = 1<<3 | 1<<9
+	a.proj.Tracks[10].PadMute = seq.PadBits{1<<3 | 1<<9, 0}
 	shot := func(name string, f func()) {
 		f()
 		a.draw()

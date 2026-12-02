@@ -22,7 +22,7 @@ func (a *app) padMapToggle() {
 		return
 	}
 	a.smpEnter(smpMap)
-	a.say("PAD MAP  ·  BANK " + bankName(a.pads.bank) + "  ·  PUSH: OPEN THE PAD  ·  SHIFT + LOOP: PATTERNS")
+	a.say(fmt.Sprintf("PAD MAP  ·  TRACK %d BANK %s  ·  PUSH: OPEN THE PAD  ·  SHIFT + LOOP: PATTERNS", a.sampleTrack()+1, bankName(a.pads.bank)))
 }
 
 func (a *app) padMapButton(b int) {
@@ -32,8 +32,8 @@ func (a *app) padMapButton(b int) {
 		if b == 0 {
 			d = -1
 		}
-		a.pads.bank = (a.pads.bank + d + 8) % 8
-		a.say("BANK " + bankName(a.pads.bank))
+		a.setPadBank(a.pads.bank + d) // 0.11.0: the track's banks A-H
+		a.say(fmt.Sprintf("TRACK %d BANK %s", a.sampleTrack()+1, bankName(a.pads.bank)))
 		a.paintPads()
 	case 1:
 		a.samplerOpen(smpShaper)
@@ -53,7 +53,7 @@ func (a *app) drawPadMap(c *gfx.Canvas) {
 		}
 	}
 	w := c.Text(10, 46, "PAD MAP", gfx.Big, uText, gfx.Left|gfx.Mid)
-	info := fmt.Sprintf("BANK %s  ·  TRACK %d  ·  %d PADS", bankName(a.pads.bank), t+1, full)
+	info := fmt.Sprintf("TRACK %d  ·  BANK %s  ·  %d PADS", t+1, bankName(a.pads.bank), full)
 	if p := a.proj.Tracks[t].Sound.P; p["tfx_mamt"] > 0 || p["tfx_damt"] > 0 || p["tfx_ramt"] > 0 {
 		info += "  ·  TRACK FX"
 	}

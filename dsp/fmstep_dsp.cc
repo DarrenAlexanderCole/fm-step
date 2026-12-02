@@ -516,13 +516,27 @@ static void SliceOn(int i, float vel, float lag_ms, int mode);
 static void SliceOff(int i);
 // PADS (0.9.27, padsampler.h): one track's notes play pad slots (note n = slot n)
 static std::atomic<int> g_pad_track{-1};
-static std::atomic<uint8_t> g_pmute[128];  // 0.9.28 PMUTE: pads muted in the sequence
-static std::atomic<uint16_t> g_psolo[8];  // 0.9.29 PSOLO: soloed pads, a bit per pad, per bank (any set: only those play)
+static std::atomic<uint8_t> g_pmute[1024];  // 0.9.28 PMUTE: pads muted in the sequence (0.11.0: 128 per sample track)
+static std::atomic<uint8_t> g_psolo[1024];   // 0.9.29 PSOLO: soloed pads (0.11.0: a flag per slot)
+static std::atomic<int> g_psolo_n[8];        // soloed pads per sample track (any: only those play)
+// 0.11.0: a sample track holds 8 banks of 16 pads. Its notes 36-51 are bank A
+// (as before), 128 + pad (144-255) the pads of banks B-H, 52-127 the keys.
+static inline int NotePad(int note) {
+  if (note >= 36 && note < 52) return note - 36;
+  if (note >= 128 && note < 256) return note - 128;
+  return -1;
+}
+static inline bool PadSilenced(int t, int pad) {  // muted, or another pad of the track soloed
+  if (pad < 0) return false;
+  const int s = (t - kSynthTracks) * 128 + pad;
+  if (g_pmute[s].load(std::memory_order_relaxed)) return true;
+  return g_psolo_n[t - kSynthTracks].load(std::memory_order_relaxed) > 0 && !g_psolo[s].load(std::memory_order_relaxed);
+}
 static void PadOn(int slot, float vel);
 static void PadOff(int slot);
 
 // 0.9.52 KEY: a sample track can play one of its pads up and down the keys.
-// Its notes 52 and up are that pad at (note - 64) semitones (PKEYS t slot).
+// Its notes 52-127 are that pad at (note - 64) semitones (PKEYS t slot).
 static std::atomic<int> g_keyslot[kTracks];  // the slot + 1 (0: none)
 static void PadOnKey(int slot, float vel, float semi);  // padsampler.h
 static void PadOffKey(int slot, float semi);
@@ -530,14 +544,16 @@ static const int kKeyNote0 = 52, kKeyRoot = 64;
 static inline int KeyedCode(int slot, int semi) { return -100000 - slot * 256 - (semi + 64); }
 
 static int NoteOn(int t, int note, float vel) {
-  if (t >= kSynthTracks && note >= kKeyNote0) {
+  if (t >= kSynthTracks && note >= kKeyNote0 && note < 128) {  // 0.11.0: 128 and up are pads of banks B-H
     const int slot = g_keyslot[t].load(std::memory_order_relaxed) - 1;
     if (slot < 0) return -99999;  // (no pad keyed: a harmless pad off later)
     PadOnKey(slot, vel, (float)(note - kKeyRoot));
     return KeyedCode(slot, note - kKeyRoot);
   }
-  if (t >= kSynthTracks) {  // a sample track: note 36 + pad of its bank
-    int slot = (t - kSynthTracks) * 16 + std::max(0, std::min(15, note - 36));
+  if (t >= kSynthTracks) {  // a sample track: one of its 128 pads (NotePad)
+    const int pad = NotePad(note);
+    if (pad < 0) return -99999;
+    const int slot = (t - kSynthTracks) * 128 + pad;
     PadOn(slot, vel);
     return -1000 - slot;
   }
@@ -606,12 +622,12 @@ static int NoteOn(int t, int note, float vel) {
 }
 
 static void NoteOff(int t, int note) {
-  if (t >= kSynthTracks && note >= kKeyNote0) {
+  if (t >= kSynthTracks && note >= kKeyNote0 && note < 128) {  // 0.11.0: 128 and up are pads of banks B-H
     const int slot = g_keyslot[t].load(std::memory_order_relaxed) - 1;
     if (slot >= 0) PadOffKey(slot, (float)(note - kKeyRoot));
     return;
   }
-  if (t >= kSynthTracks) { PadOff((t - kSynthTracks) * 16 + std::max(0, std::min(15, note - 36))); return; }
+  if (t >= kSynthTracks) { if (const int pad = NotePad(note); pad >= 0) PadOff((t - kSynthTracks) * 128 + pad); return; }
   if (t == g_pad_track.load(std::memory_order_relaxed)) { PadOff(note); return; }
   if (t == g_chop_track.load(std::memory_order_relaxed)) { SliceOff(note - 36); return; }
   for (auto& v : g_voices)
@@ -670,7 +686,7 @@ struct Seq {
   bool song_on = false;
   int song_start = 0, song_idx = 0, song_rep = 0, enq_sec = -1;
   long song_end_k = -1;
-  struct Held { bool on; int pat, step; double start; } rec[128];
+  struct Held { bool on; int pat, step; double start; } rec[256];  // 0.11.0: sample pads reach 255
 };
 static Seq g_seq;
 
@@ -734,20 +750,11 @@ static void FireStep(const Ev& e) {
   if (tr.skip_k == e.k) { tr.skip_k = -1; skip = tr.skip_note; }
   if (!st.on || tr.muted) return;
   bool first = true;
-  if (e.track >= kSynthTracks) {
-    const int pad = std::max(0, std::min(15, st.note - 36));
-    uint16_t solo = g_psolo[e.track - kSynthTracks].load(std::memory_order_relaxed);
-    if (g_pmute[(e.track - kSynthTracks) * 16 + pad].load(std::memory_order_relaxed) || (solo && !((solo >> pad) & 1))) first = false;
-  }
+  if (e.track >= kSynthTracks && PadSilenced(e.track, NotePad(st.note))) first = false;
   if (first && st.note != skip) FireNote(e, st.note, st.vel);
   for (int x = 0; x < st.xc && x < kExt; ++x) {  // 0.9.49: the step's other notes
     const int n = st.xn[x];
-    if (e.track >= kSynthTracks) {
-      const int pad = std::max(0, std::min(15, n - 36));
-      if (g_pmute[(e.track - kSynthTracks) * 16 + pad].load(std::memory_order_relaxed)) continue;
-      uint16_t solo = g_psolo[e.track - kSynthTracks].load(std::memory_order_relaxed);
-      if (solo && !((solo >> pad) & 1)) continue;
-    }
+    if (e.track >= kSynthTracks && PadSilenced(e.track, NotePad(n))) continue;
     if (n != skip) FireNote(e, n, st.xv[x] / 255.0f);
   }
 }
@@ -822,7 +829,7 @@ static void SetLock(Step& st, int p, float v, int* slot_out) {
 // Live recording: put the note on the nearest step (or keep its timing when
 // quantise is off). The note itself is played live by the caller.
 static void RecNoteOn(int t, int note, float vel) {
-  if (!g_seq.playing || note < 0 || note > 127) return;
+  if (!g_seq.playing || note < 0 || note > 255) return;
   int p = g_seq.cur_pat, s = g_seq.cur_step;
   int len = g_pat[p].len;
   double t0 = g_seq.cur_k + SwingOffset(s);
@@ -858,7 +865,7 @@ static void RecNoteOn(int t, int note, float vel) {
 }
 
 static void RecNoteOff(int t, int note) {
-  if (note < 0 || note > 127) return;
+  if (note < 0 || note > 255) return;
   Seq::Held& h = g_seq.rec[note];
   if (!h.on) return;
   h.on = false;
@@ -2030,7 +2037,7 @@ static void Handle(const Cmd& c) {
       if (ValidStep(c.i[0], c.i[1], c.i[2])) {
         Step& st = g_pat[c.i[0]].s[c.i[1]][c.i[2]];
         st.on = c.i[3] != 0;
-        st.note = std::max(0, std::min(127, c.i[4]));
+        st.note = std::max(0, std::min(255, c.i[4]));  // 0.11.0: sample pads go to 255
         st.vel = std::max(0.0f, std::min(1.0f, c.f[0]));
         st.gate = std::max(0.05f, std::min(16.0f, c.f[1]));
         st.micro = std::max(-0.45f, std::min(0.45f, c.f[2]));
@@ -2042,7 +2049,7 @@ static void Handle(const Cmd& c) {
         st.xc = 0;
         for (int k = 0; k < c.i[9] && k < kExt; ++k) {
           const int v = c.i[3 + k];
-          st.xn[st.xc] = (uint8_t)std::max(0, std::min(127, v / 1000));
+          st.xn[st.xc] = (uint8_t)std::max(0, std::min(255, v / 1000));
           st.xv[st.xc] = (uint8_t)lrintf(std::max(0, std::min(999, v % 1000)) * 255.0f / 999.0f);
           ++st.xc;
         }

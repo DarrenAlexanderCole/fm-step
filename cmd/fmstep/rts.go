@@ -26,7 +26,7 @@ import (
 
 type rtsMark struct {
 	secs float64 // into the take
-	slot int     // bank * 16 + pad
+	slot int     // the pad's slot (0.11.0: track * 128 + bank * 16 + pad)
 }
 
 // rtsNow: how far the take has got, from the engine's frame count (PRECLEN,
@@ -65,7 +65,7 @@ func (a *app) rtsToggle() {
 		a.say("RTS OFF  ·  HIT " + slotName(a.padSel()) + " TO RECORD")
 	default:
 		if !seq.IsSample(a.proj.Track) {
-			a.selectTrack(8 + a.pads.bank)
+			a.selectTrack(a.sampleTrack())
 		}
 		a.in.rts, a.in.eqView = true, false
 		a.in.rtsMarks = nil
@@ -160,15 +160,15 @@ func (a *app) rtsDone(n int, path string) {
 	if _, ok := cuts[a.pads.recSlot]; !ok {
 		a.padLoad(a.pads.recSlot)
 	}
-	tracks := map[int]bool{}
+	banks := map[int]bool{}
 	for slot := range cuts {
-		tracks[slot/16] = true
+		banks[slotBank(slot)] = true
 	}
-	a.log("RTS_DONE frames=%d slices=%d tracks=%d %s", n, len(cuts), len(tracks), path)
-	if len(tracks) > 1 {
-		a.say(fmt.Sprintf("RTS: %d SLICES ON %d TRACKS  ·  %.1f S  ·  CHOP: WORK ON THEM", len(cuts), len(tracks), total))
+	a.log("RTS_DONE frames=%d slices=%d banks=%d track=%d %s", n, len(cuts), len(banks), a.sampleTrack()+1, path)
+	if len(banks) > 1 {
+		a.say(fmt.Sprintf("RTS: %d SLICES ON TRACK %d, %d BANKS  ·  %.1f S  ·  CHOP: WORK ON THEM", len(cuts), a.sampleTrack()+1, len(banks), total))
 	} else {
-		a.say(fmt.Sprintf("RTS: %d SLICES ON TRACK %d  ·  %.1f S  ·  CHOP: WORK ON THEM", len(cuts), a.proj.Track+1, total))
+		a.say(fmt.Sprintf("RTS: %d SLICES ON TRACK %d  ·  %.1f S  ·  CHOP: WORK ON THEM", len(cuts), a.sampleTrack()+1, total))
 	}
 }
 
@@ -178,7 +178,7 @@ func (a *app) rtsPaintPads() {
 	for _, m := range a.in.rtsMarks {
 		have[m.slot] = true
 	}
-	tc := trackColours[8+a.pads.bank%8]
+	tc := trackColours[a.sampleTrack()]
 	r, g, b := tc[0], tc[1], tc[2]
 	for i := 0; i < 16; i++ {
 		slot := a.slotIdx(i)
@@ -199,7 +199,7 @@ func (a *app) rtsPaintPads() {
 // slice, and the track's 16 pads with the ones that have a slice lit
 func (a *app) drawRTS(c *gfx.Canvas) {
 	const gx, gy, cell = 18.0, 98.0, 9.0
-	col := tcol(8 + a.pads.bank%8)
+	col := tcol(a.sampleTrack())
 	have := map[int]bool{}
 	for _, m := range a.in.rtsMarks {
 		have[m.slot] = true
@@ -232,10 +232,10 @@ func (a *app) drawRTS(c *gfx.Canvas) {
 	sort.SliceStable(ms, func(i, j int) bool { return ms[i].secs < ms[j].secs })
 	for k, m := range ms {
 		x := lx0 + (lx1-lx0)*m.secs/span
-		mc := tcol(8 + m.slot/16)
+		mc := tcol(slotBank(m.slot)) // 0.11.0: a colour per bank of the track
 		c.Line(x, ly-9, x, ly+9, 1.4, mc, 1)
 		if len(ms) <= 24 || k%2 == 0 {
-			c.Text(x+2, ly-13, fmt.Sprintf("%d", m.slot%16+1), gfx.Small, mc, gfx.Left|gfx.Mid)
+			c.Text(x+2, ly-13, fmt.Sprintf("%s%d", bankName(slotBank(m.slot)), m.slot%16+1), gfx.Small, mc, gfx.Left|gfx.Mid)
 		}
 	}
 	switch {

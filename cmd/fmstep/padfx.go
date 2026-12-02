@@ -193,7 +193,7 @@ const nFxPages = len(fxPages)
 func isFxPage(p int) bool { return p >= pageEQ && p <= pageReverb }
 
 // the sample track CHOP is on (8 + bank)
-func (a *app) chopTrack() int { return 8 + a.pads.bank }
+func (a *app) chopTrack() int { return a.sampleTrack() }
 
 // fxGet / fxSet: the value of an effect key for the PAD or the TRACK
 func (a *app) fxGet(key string) float64 {
@@ -311,7 +311,7 @@ func (a *app) fxToggle() {
 		if !isFxPage(a.pui.page) {
 			a.pui.page = pageEQ
 		}
-		a.say(fmt.Sprintf("TRACK %d EFFECTS  ·  ALL 16 PADS OF BANK %s  ·  MIDDLE: BACK TO THE PAD", a.chopTrack()+1, bankName(a.pads.bank)))
+		a.say(fmt.Sprintf("TRACK %d EFFECTS  ·  ALL ITS PADS, BANKS A-H  ·  MIDDLE: BACK TO THE PAD", a.chopTrack()+1))
 	} else {
 		a.say(slotName(a.padSel()) + "  ·  THIS PAD  ·  MIDDLE: THE WHOLE TRACK")
 	}

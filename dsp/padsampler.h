@@ -26,7 +26,7 @@
 
 #include "padfx.h"  // 0.9.46: MOD, DELAY, REVERB per pad and per sample track
 
-static const int kSlots = 128, kPadVoices = 16;
+static const int kSlots = kPadSlots, kPadVoices = 16;  // 0.11.0: slot = track * 128 + bank * 16 + pad
 static const long kPadMaxFrames = 300L * 48000;  // 0.9.48: 5 minutes (was 20 s); pages are only used as written
 
 struct PadSet {
@@ -34,7 +34,7 @@ struct PadSet {
   int mode = 0;
   float pitch = 0, fine = 0, level = 1, pan = 0.5f;
   int rev = 0;
-  int group = 0;  // 0.9.43 MUTE GROUP: 0 off, 1-8: a pad cuts the others of its group in its bank
+  int group = 0;  // 0.9.43 MUTE GROUP: 0 off, 1-8: a pad cuts the others of its group on its track (0.11.0: across its 8 banks)
 };
 static PadSet g_pset[kSlots];  // written by the command thread, read by audio (floats: a torn read is harmless)
 
@@ -181,9 +181,9 @@ static void PadOn(int slot, float vel) {
     if (was) return;
   }
   for (auto& v : g_pv) if (v.on && v.slot == slot) PadRelease(v, 0.005f);  // choke
-  if (const int grp = g_pset[slot].group) {  // 0.9.43 MUTE GROUP: the others of the group, same bank
+  if (const int grp = g_pset[slot].group) {  // 0.9.43 MUTE GROUP: the others of the group, same track (0.11.0: all its banks)
     for (auto& v : g_pv)
-      if (v.on && v.slot != slot && v.slot / 16 == slot / 16 && g_pset[v.slot].group == grp) PadRelease(v, 0.004f);
+      if (v.on && v.slot != slot && v.slot / 128 == slot / 128 && g_pset[v.slot].group == grp) PadRelease(v, 0.004f);
   }
   PadVoice* best = nullptr;
   for (auto& v : g_pv) if (!v.on) { best = &v; break; }
@@ -209,7 +209,7 @@ static const float kPadGain = 0.5f;
 
 static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, float** dr);
 
-// 0.9.28: each pad voice plays through its sample track (8 + bank): the
+// 0.9.28: each pad voice plays through its sample track (8 + slot / 128 since 0.11.0): the
 // track's level (and the fader FX volume), pan and the two sends.
 // 0.9.46: a pad with effects plays through its FX unit first, and the
 // track's own effects (MOD, DELAY, REVERB) then take the whole bank.
@@ -227,7 +227,7 @@ static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float*
     PadVoice& v = g_pv[k];
     vdl[k] = vdr[k] = nullptr;
     if (!v.on) continue;
-    const int bt = v.slot / 16;
+    const int bt = v.slot / 128;
     use(bt);
     vdl[k] = tl[bt]; vdr[k] = tr[bt];
     if (g_pfx[v.slot].On()) {
@@ -238,7 +238,7 @@ static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float*
   for (auto* u : g_pfu) {  // the pads' effects (and their tails)
     if (u->owner < 0) continue;
     if (!g_pfx[u->owner].On() || !u->live) { u->owner = -1; continue; }  // AMOUNTs at 0, or the tail has died
-    const int bt = u->owner / 16;
+    const int bt = u->owner / 128;
     u->Process(g_pfx[u->owner], u->in_l, u->in_r);
     use(bt);
     for (size_t n = 0; n < kBlock; ++n) { tl[bt][n] += u->in_l[n]; tr[bt][n] += u->in_r[n]; }
@@ -417,9 +417,19 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PSOLO")) {  // 0.9.29: PSOLO <slot> <0|1>
     int s2 = -1, m = 0;
     if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) {
-      uint16_t bit = (uint16_t)(1u << (s2 % 16));
-      if (m) g_psolo[s2 / 16].fetch_or(bit); else g_psolo[s2 / 16].fetch_and((uint16_t)~bit);
+      const bool was = g_psolo[s2].exchange(m != 0);  // 0.11.0: a flag per slot, a count per track
+      if (was != (m != 0)) g_psolo_n[s2 / 128].fetch_add(m ? 1 : -1);
     }
+    return 0;
+  }
+  if (!strcmp(op, "PMUTECLR")) {  // 0.11.0: PMUTECLR <sample track 0-7>: its 128 pads unmuted
+    int b = -1;
+    if (sscanf(a, "%d", &b) == 1 && b >= 0 && b < 8) for (int i = 0; i < 128; ++i) g_pmute[b * 128 + i].store(0);
+    return 0;
+  }
+  if (!strcmp(op, "PSOLOCLR")) {  // 0.11.0: every solo off
+    for (int i = 0; i < kSlots; ++i) g_psolo[i].store(0);
+    for (auto& n : g_psolo_n) n.store(0);
     return 0;
   }
   if (!strcmp(op, "PMUTE")) { int s2 = -1, m = 0; if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) g_pmute[s2].store(m != 0); return 0; }

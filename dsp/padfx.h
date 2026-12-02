@@ -30,7 +30,8 @@ struct FxSet {
   bool EqOn() const { return fabsf(eq[0] - 0.5f) > 0.004f || fabsf(eq[1] - 0.5f) > 0.004f || fabsf(eq[2] - 0.5f) > 0.004f; }
   bool On() const { return mamt > 1e-4f || damt > 1e-4f || ramt > 1e-4f || EqOn() || FiltOn(); }
 };
-static FxSet g_pfx[128];  // per pad slot (command thread writes, audio reads; a torn float is harmless)
+static const int kPadSlots = 1024;  // 0.11.0: 8 sample tracks x 8 banks x 16 pads
+static FxSet g_pfx[kPadSlots];  // per pad slot (command thread writes, audio reads; a torn float is harmless)
 
 static inline float FxClip(float x) {  // soft clip for the delay's feedback (cheap, ~tanh below 1)
   x = std::max(-3.0f, std::min(3.0f, x));
@@ -315,7 +316,7 @@ static int PfxParse(const char* a) {
   float v[19];
   int n = sscanf(a, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &s, &mt, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9],
                  &v[10], &v[11], &v[12], &v[13], &v[14], &v[15], &v[16], &v[17], &v[18]);
-  if (n >= 12 && s >= 0 && s < 128) {
+  if (n >= 12 && s >= 0 && s < kPadSlots) {
     auto c = [](float x) { return std::max(0.0f, std::min(1.0f, x)); };
     FxSet& f = g_pfx[s];
     f.mtype = std::max(0, std::min(kModTypes - 1, mt));

@@ -88,6 +88,9 @@ func (a *app) uiHeader(c *gfx.Canvas) {
 	c.RoundRect(6, 6, 18, 14, 7, tcol(t), 1)
 	c.Text(15, 13, fmt.Sprintf("%d", t+1), gfx.Label, uBG, gfx.Center|gfx.Mid)
 	name := a.preset.Name
+	if seq.IsSample(t) { // 0.11.0: a sample track: the bank on the pads (it holds A-H)
+		name = "SAMPLES · BANK " + bankName(a.trackBank(t))
+	}
 	w := c.Text(30, 13, name, gfx.Title, uText, gfx.Left|gfx.Mid)
 	if a.modified {
 		c.Circle(30+w+5, 10, 2, uOrange, 1)
@@ -1012,7 +1015,7 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 		st := &p.S[t][s]
 		c.RoundRect(8, cy, 304, 44, 10, uPanel, 1)
 		c.Dots(16, cy+7, fmt.Sprintf("%d", s+1), dotGlyph, 2.2, uText, 0x2A2A25)
-		nw := c.Text(56, cy+15, noteName(st.Note), gfx.Big, uText, gfx.Left|gfx.Mid)
+		nw := c.Text(56, cy+15, stepNoteName(t, st.Note), gfx.Big, uText, gfx.Left|gfx.Mid)
 		if len(st.Ext) > 0 {
 			c.Text(60+nw, cy+16, fmt.Sprintf("+%d", len(st.Ext)), gfx.Label, col, gfx.Left|gfx.Mid)
 		}
