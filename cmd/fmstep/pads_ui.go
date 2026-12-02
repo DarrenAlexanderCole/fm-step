@@ -146,6 +146,7 @@ func (a *app) smpButton(note byte, down bool) bool {
 		case a.shift && a.sampOn():
 			a.smpLeave()
 		case a.smp.view == smpShaper && (a.smp.ask < 0 || a.pui.track):
+			a.prtsEnd() // 0.11.1: RTS on a pad ends with its page
 			a.pui.page++
 			if a.pui.page > pageReverb { // 0.9.46: after the effects, CHOP leaves
 				a.pui.page = pageEnv
@@ -171,6 +172,14 @@ func (a *app) smpButton(note byte, down bool) bool {
 	case controls.BtnShift:
 		return false
 	case controls.BtnPlay, controls.BtnStop, controls.BtnTapTempo, controls.BtnPlus, controls.BtnMinus, controls.BtnSeqRecord, controls.BtnSampleRecord:
+		if down && note == controls.BtnStop { // 0.11.1: STOP ends an RTS take too (input or pad), then stops as ever
+			switch {
+			case a.in.rtsTake && !a.pads.recStop:
+				a.rtsToggle()
+			case a.in.prtsTake:
+				a.prtsDone()
+			}
+		}
 		return false // transport and recording keep working
 	case controls.BtnErase:
 		a.sq.eraseHeld = down
@@ -185,6 +194,13 @@ func (a *app) smpButton(note byte, down bool) bool {
 		}
 		return true
 	case controls.BtnPadBank:
+		if down && a.in.prts && a.smp.view == smpShaper { // 0.11.1: RTS on a pad: the next bank, it keeps playing
+			a.setPadBank(a.pads.bank + map[bool]int{true: -1, false: 1}[a.shift])
+			a.say(fmt.Sprintf("RTS  ·  TRACK %d BANK %s  ·  TAPS CUT %s ONTO ITS PADS", a.sampleTrack()+1, bankName(a.pads.bank), a.pslot(a.in.prtsSrc).Name))
+			a.paintPads()
+			a.dirty = true
+			return true
+		}
 		if down && a.smp.view == smpRecIn && a.in.rts { // RTS: the next bank of the track (0.11.0), the take keeps going
 			a.setPadBank(a.pads.bank + 1)
 			a.say(fmt.Sprintf("RTS  ·  TRACK %d BANK %s  ·  TAPS CUT ONTO ITS PADS", a.sampleTrack()+1, bankName(a.pads.bank)))
@@ -266,6 +282,9 @@ func (a *app) smpScreen(b int) {
 	case smpMap: // 0.9.46: left / right: the bank · middle: CHOP the pad
 		a.padMapButton(b)
 	case smpShaper:
+		if a.in.prts && b != 0 { // 0.11.1: in RTS on a pad only LEFT does (done / off)
+			return
+		}
 		if b == 1 { // 0.9.46: the middle button: PAD <-> TRACK (hit the pad to hear it)
 			a.fxToggle()
 			return
@@ -305,9 +324,14 @@ func (a *app) smpScreen(b int) {
 			}
 		case pageTrim: // 0.9.32: the buttons only change pages; K1 / K3 move IN / OUT
 			switch b {
-			case 0:
-				a.pui.page = pageEnv
-				a.say("ENV")
+			case 0: // 0.11.1: RTS on this pad's sound (SHIFT: back to ENV)
+				if a.shift && !a.in.prts {
+					a.util.shiftUsed = true
+					a.pui.page = pageEnv
+					a.say("ENV")
+					break
+				}
+				a.prtsToggle()
 			case 2:
 				a.pui.page = pageTune
 				a.say("TUNE")
@@ -451,6 +475,12 @@ func (a *app) smpPad(idx int, vel byte, on bool) {
 	if a.keyPad(idx, vel, on) { // 0.9.49 KEY
 		return
 	}
+	if a.in.prts && a.smp.view == smpShaper { // 0.11.1: RTS on a pad: taps cut its sound
+		if on {
+			a.prtsPad(idx)
+		}
+		return
+	}
 	if a.smp.view == smpRecIn { // 0.9.49: the pad sampled onto records / stops; another pad is the new target
 		if !on {
 			return
@@ -564,7 +594,7 @@ func (a *app) smpPaintPad(i int) {
 }
 
 func (a *app) smpPaintPads() {
-	if a.smp.view == smpRecIn && a.in.rts { // 0.10.2
+	if a.smp.view == smpRecIn && a.in.rts || a.smp.view == smpShaper && a.in.prts { // 0.10.2 (0.11.1: and on a pad)
 		a.rtsPaintPads()
 		return
 	}
@@ -649,6 +679,10 @@ func (a *app) smpKnob(k, delta int) {
 		}
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
 	case pageTrim: // 0.9.32: K1 IN, K2 HEIGHT (SHIFT: SNAP), K3 OUT
+		if a.in.prts && k == 2 { // 0.11.1: RTS on the pad: K3 SNAP
+			a.rtsSnapKnob(delta)
+			return
+		}
 		switch k {
 		case 0:
 			a.trimMarker(false, delta, false)
@@ -1038,6 +1072,8 @@ func (a *app) drawSampler(c *gfx.Canvas) {
 		a.drawPadMap(c)
 	default:
 		switch {
+		case a.in.prts: // 0.11.1: RTS on a pad's sound
+			a.drawPadRTS(c)
 		case a.pui.track: // 0.9.46: the track's effects (any pad, even an empty one)
 			a.drawPadFx(c)
 		case a.smp.ask >= 0:
@@ -1060,7 +1096,7 @@ func (a *app) drawSampler(c *gfx.Canvas) {
 // page tabs on the title row: ENV · TRIM · TUNE
 func (a *app) padTitle(c *gfx.Canvas, i int) {
 	s := a.pslot(i)
-	c.Text(10, 46, slotName(i), gfx.Big, uText, gfx.Left|gfx.Mid)
+	c.Text(10, 46, padName(i), gfx.Big, uText, gfx.Left|gfx.Mid) // 0.11.1: the header names the track
 	name := s.Name
 	if len(name) > 5 { // 0.9.49: eight tabs now
 		name = name[:5]
@@ -1226,7 +1262,7 @@ func (a *app) smpHot() int {
 func (a *app) drawTrim(c *gfx.Canvas) {
 	i := a.padSel()
 	s := a.pslot(i)
-	btnLegend(c, [3]string{"ENV", "TRACK", "TUNE"}, -1) // 0.9.32: pages only (0.9.46: middle = TRACK)
+	btnLegend(c, [3]string{"RTS", "TRACK", "TUNE"}, -1) // 0.11.1: left = RTS on this pad (SHIFT: ENV); middle = TRACK
 	a.padTitle(c, i)
 	x0, y0, w, h := 8.0, 58.0, 304.0, 116.0
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
@@ -1324,7 +1360,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	if a.pui.follow && time.Since(a.pui.markAt) > trimMarkHold {
 		on = "PLAYHEAD"
 	}
-	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+on+")  ·  PUSH: ALL  ·  SHIFT + PUSH: FOLLOW")
+	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+on+")  ·  SHIFT + PUSH: FOLLOW  ·  LEFT: RTS")
 }
 
 // a moved marker holds a following view this long

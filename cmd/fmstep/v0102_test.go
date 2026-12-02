@@ -64,6 +64,7 @@ func writeRtsWav(t *testing.T, path string, n int) {
 
 func TestRtsTakeOntoPads(t *testing.T) {
 	a, w := chopApp(t)
+	a.char["rts_snap"] = 0 // 0.11.1: exact tap times here (SNAP has its own test)
 	if !seq.IsSample(a.proj.Track) || a.proj.Track != 8+a.pads.bank {
 		t.Fatalf("the sampler should select the sample track: track %d bank %d", a.proj.Track, a.pads.bank)
 	}

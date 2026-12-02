@@ -7,9 +7,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"fmstep/internal/controls"
 	"fmstep/internal/seq"
@@ -231,5 +233,76 @@ func TestGridAllBanks(t *testing.T) {
 	shotPNG(t, a, "v0110-grid-bankB")
 	if a.pat().S[8][4].Note != 145 {
 		t.Fatal("step 5: bank B pad 2")
+	}
+}
+
+// 0.11.1: K3 SNAP puts RTS taps on the beat grid; STOP ends the take
+func TestRtsSnapAndStop(t *testing.T) {
+	if got := rtsSnapTo(0.61, 60.0/94/4); math.Abs(got-0.6383) > 0.001 {
+		t.Fatalf("1/16 at 94: %.4f", got)
+	}
+	if rtsSnapTo(0.61, 0) != 0.61 {
+		t.Fatal("OFF")
+	}
+	a, w := chopApp(t)
+	t.Setenv("FMSTEP_SD", t.TempDir())
+	a.proj.G["tempo"] = 120
+	a.smpEnter(smpRecIn)
+	a.onButton(controls.BtnScreenLeft, true) // RTS
+	a.char["rts_snap"] = 4                   // 1/8 at 120: 0.25 s
+	a.onPad(0, 100, true)
+	a.pads.recStart = time.Now().Add(-1100 * time.Millisecond)
+	a.onPad(1, 100, true)
+	if n := len(a.in.rtsMarks); n != 2 || math.Abs(a.in.rtsMarks[1].secs-1.0) > 1e-9 {
+		t.Fatalf("snapped mark: %+v", a.in.rtsMarks)
+	}
+	shotPNG(t, a, "v0111-rts-snap")
+	w.Reset()
+	a.onButton(controls.BtnStop, true)
+	if !a.pads.recStop || !sentHas(w, "PRECSTOP") {
+		t.Fatalf("STOP did not end the take: %q", w.String())
+	}
+}
+
+// 0.11.1: RTS on a pad's own sound: TRIM's left arms it, taps cut, LEFT ends
+func TestPadRts(t *testing.T) {
+	a, w := chopApp(t)
+	a.proj.G["tempo"] = 120
+	src := a.slotIdx(4) // BREAK 1
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 8, 8*48000
+	a.smp.sel = 4
+	a.pui.page = pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	if !a.in.prts || a.in.prtsSrc != src {
+		t.Fatal("left on TRIM arms RTS on the pad")
+	}
+	shotPNG(t, a, "v0111-pad-rts-armed")
+	a.char["rts_snap"] = 3 // 1/4 at 120: 0.5 s
+	w.Reset()
+	a.onPad(8, 100, true)
+	if !a.in.prtsTake || !sentHas(w, fmt.Sprintf("PN %d 1", src)) {
+		t.Fatalf("first tap plays the pad: %q", w.String())
+	}
+	a.in.prtsStart = time.Now().Add(-1400 * time.Millisecond)
+	a.onPad(9, 100, true) // 1.4 s -> 1.5
+	a.onButton(controls.BtnPadBank, true)
+	if a.pads.bank != 1 || !a.in.prtsTake {
+		t.Fatal("PAD BANK pages while it plays")
+	}
+	a.in.prtsStart = time.Now().Add(-3 * time.Second)
+	a.onPad(0, 100, true) // bank B pad 1 at 3.0
+	shotPNG(t, a, "v0111-pad-rts-cutting")
+	a.onButton(controls.BtnScreenLeft, true) // done
+	if a.in.prts || a.in.prtsTake {
+		t.Fatal("left ends it")
+	}
+	tr := a.sampleTrack()
+	p1, p2, p3 := a.pslot(bankSlot(tr, 0, 8)), a.pslot(bankSlot(tr, 0, 9)), a.pslot(bankSlot(tr, 1, 0))
+	if p1.Path != s.Path || math.Abs(p1.Start-2) > 1e-6 || math.Abs(p1.Len-1.5) > 1e-6 {
+		t.Fatalf("slice 1: %+v", *p1)
+	}
+	if math.Abs(p2.Start-3.5) > 0.011 || math.Abs(p3.Start-5) > 0.011 || math.Abs(p3.Start+p3.Len-10) > 1e-6 {
+		t.Fatalf("slices 2/3: %.3f %.3f+%.3f", p2.Start, p3.Start, p3.Len)
 	}
 }

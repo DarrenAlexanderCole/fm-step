@@ -118,6 +118,14 @@ type inState struct {
 	rtsMarks   []rtsMark // where each tap cut, and onto which pad
 	rtsFlash   int       // the slot just hit
 	rtsFlashAt time.Time
+	rtsBpm     float64 // 0.11.1: the tempo SNAP counts in, caught at the first tap
+	rtsHeard   bool
+	// 0.11.1 RTS on a pad (rtspad.go): the pad's own sound plays, taps cut it
+	prts      bool      // armed (TRIM's left button)
+	prtsTake  bool      // the sound is playing and taps cut it
+	prtsSrc   int       // the pad played (slot)
+	prtsStart time.Time // when it started
+	prtsMarks []rtsMark // secs: into the played part, at the pad's own speed
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }
@@ -236,8 +244,8 @@ func (a *app) inKnob(k, delta int) {
 			a.say(fmt.Sprintf("MONITOR %d%% (OFF)  ·  PUSH: LISTEN", int(math.Round(m*100))))
 		}
 	case 2: // 0.9.48: LENGTH
-		if a.in.rts { // 0.10.2
-			a.say("RTS: THE TAKE RUNS UNTIL LEFT (UP TO 5 MINUTES)")
+		if a.in.rts { // 0.11.1: K3 is SNAP in RTS (the take runs until LEFT or STOP)
+			a.rtsSnapKnob(delta)
 			return
 		}
 		if a.pads.recOn {
@@ -684,9 +692,18 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	} else {
 		lenTxt += "  5 MIN"
 	}
-	mockKnobs(c, [3]string{"GAIN", "MONITOR", "LENGTH"},
+	k3l, k3n := "LENGTH", float64(a.inLen()+1)/float64(len(inLens))
+	if a.in.rts { // 0.11.1: SNAP
+		bpm, heard := a.rtsBpmNow()
+		k3l, k3n = "SNAP", float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1)
+		lenTxt = rtsSnaps[a.rtsSnapIdx()].name + fmt.Sprintf("  %.0f", bpm)
+		if heard {
+			lenTxt += " HEARD"
+		}
+	}
+	mockKnobs(c, [3]string{"GAIN", "MONITOR", k3l},
 		[3]string{fmt.Sprintf("%+.1f DB", a.char["in_gain"]), monTxt, lenTxt},
-		[3]float64{(a.char["in_gain"] + 24) / 60, a.char["in_mon"] * b2f(a.in.monOn), float64(a.inLen()+1) / float64(len(inLens))}, -1)
+		[3]float64{(a.char["in_gain"] + 24) / 60, a.char["in_mon"] * b2f(a.in.monOn), k3n}, -1)
 
 	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
 		mx0, my := 196.0, 58.0
