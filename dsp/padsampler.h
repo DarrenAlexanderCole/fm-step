@@ -393,7 +393,12 @@ static inline void PadRecWrite(float l, float r) {
 
 static bool PadHandle(const Cmd& c) {
   switch (c.op) {
-    case OP_PN: PadOn(c.i[0], c.f[0]); return true;
+    case OP_PN:
+      PadOn(c.i[0], c.f[0]);
+      if (c.f[1] > 0)
+        for (auto& v : g_pv)
+          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) v.pos = (double)c.f[1] * kSR;  // the voice just started
+      return true;
     case OP_PO: PadOff(c.i[0]); return true;
     case OP_PNK: PadOnKey(c.i[0], c.f[0], c.f[1]); return true;
     case OP_PNKO: PadOffKey(c.i[0], c.f[1]); return true;
@@ -408,7 +413,10 @@ static bool PadHandle(const Cmd& c) {
 
 // command thread. -1: not ours · 0: done here · 1: queued for the audio thread
 static int PadParse(const char* op, const char* a, Cmd* c) {
-  if (!strcmp(op, "PN")) { c->op = OP_PN; return sscanf(a, "%d %f", &c->i[0], &c->f[0]) == 2; }
+  if (!strcmp(op, "PN")) {  // PN <slot> <vel> [<seconds past IN>] (0.11.4: start inside the sound, RTS retrigger)
+    c->op = OP_PN; c->f[1] = 0;
+    return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) >= 2;
+  }
   if (!strcmp(op, "PO")) { c->op = OP_PO; return sscanf(a, "%d", &c->i[0]) == 1; }
   if (!strcmp(op, "PNK")) { c->op = OP_PNK; return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) == 3; }  // 0.9.49 KEY
   if (!strcmp(op, "PNKO")) { c->op = OP_PNKO; return sscanf(a, "%d %f", &c->i[0], &c->f[1]) == 2; }

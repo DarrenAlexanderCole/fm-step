@@ -400,3 +400,59 @@ func TestPadRtsKept(t *testing.T) {
 	shotPNG(t, a, "v0113-pad-rts-shift")
 	a.shift = false
 }
+
+// 0.11.4: the playing slice's pad retriggers it; K1 / K3 move the picked
+// slice's start / end, linked to its neighbours
+func TestPadRtsRetriggerAndEdit(t *testing.T) {
+	a, w := chopApp(t)
+	a.char["rts_snap"] = 0
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 8, 8*48000
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	a.onPad(8, 100, true) // slice 1 at 0
+	a.in.prtsStart = time.Now().Add(-2 * time.Second)
+	a.onPad(9, 100, true) // slice 2 at 2.0
+	a.in.prtsStart = time.Now().Add(-1 * time.Second)
+	w.Reset()
+	a.onPad(9, 100, true) // again: retrigger slice 2 (no new point)
+	if len(a.in.prtsMarks) != 2 || !sentHas(w, fmt.Sprintf("PN %d 1 2.0000", src)) || math.Abs(a.in.prtsBase-2) > 1e-3 {
+		t.Fatalf("retrigger: %v %q base %.2f", a.in.prtsMarks, w.String(), a.in.prtsBase)
+	}
+	if n := a.prtsNow(); n < 1.99 || n > 2.1 {
+		t.Fatalf("the playhead went back to slice 2: %.3f", n)
+	}
+	a.in.prtsStart = time.Now().Add(-1500 * time.Millisecond) // 2.0 + 1.5
+	a.onPad(10, 100, true)                                    // slice 3 at 3.5
+	a.onButton(controls.BtnScreenLeft, true)                  // done
+	if len(s.Slices) != 3 || math.Abs(s.Slices[2].T-3.5) > 0.05 {
+		t.Fatalf("slices %+v", s.Slices)
+	}
+	// a kept slice's pad picks it
+	a.onPad(9, 100, true)
+	if a.in.prtsSel != 1 || a.in.prtsTake {
+		t.Fatalf("pad picks slice 2: sel %d take %t", a.in.prtsSel, a.in.prtsTake)
+	}
+	// K1: slice 2 starts later; slice 1 ends there too
+	step := math.Max(0.002, 8.0/300)
+	a.prtsKnob(0, 10)
+	a.prtsTick()
+	a.in.prtsEditAt = time.Now().Add(-time.Second)
+	a.prtsTick()
+	want := 2 + 10*step
+	p1, p2 := a.pslot(a.slotIdx(8)), a.pslot(a.slotIdx(9))
+	if math.Abs(s.Slices[1].T-want) > 1e-6 || math.Abs(p1.Start+p1.Len-(2+want)) > 0.011 || math.Abs(p2.Start-(2+want)) > 0.011 {
+		t.Fatalf("K1 linked: %+v  p1 %.3f+%.3f p2 %.3f", s.Slices, p1.Start, p1.Len, p2.Start)
+	}
+	// K3 on the last slice: its end
+	a.in.prtsSel = 2
+	a.prtsKnob(2, -30)
+	a.in.prtsEditAt = time.Now().Add(-time.Second)
+	a.prtsTick()
+	p3 := a.pslot(a.slotIdx(10))
+	if s.SliceEnd <= 0 || math.Abs(p3.Start+p3.Len-(2+s.SliceEnd)) > 1e-6 || s.SliceEnd > 8-29*step {
+		t.Fatalf("K3 last end %.3f, p3 %.3f+%.3f", s.SliceEnd, p3.Start, p3.Len)
+	}
+	shotPNG(t, a, "v0114-pad-rts-edit")
+}

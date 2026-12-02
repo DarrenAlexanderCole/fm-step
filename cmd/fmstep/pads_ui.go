@@ -686,8 +686,12 @@ func (a *app) smpKnob(k, delta int) {
 		}
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
 	case pageTrim: // 0.9.32: K1 IN, K2 HEIGHT (SHIFT: SNAP), K3 OUT
-		if a.in.prts && k == 2 { // 0.11.1: RTS on the pad: K3 SNAP
-			a.rtsSnapKnob(delta)
+		if a.in.prts { // 0.11.1 RTS on the pad (0.11.4: K1 START, K2 SNAP, K3 END)
+			if k == 1 {
+				a.rtsSnapKnob(delta)
+			} else {
+				a.prtsKnob(k, delta)
+			}
 			return
 		}
 		switch k {

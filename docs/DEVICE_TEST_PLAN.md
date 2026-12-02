@@ -51,6 +51,8 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C10 | ERASE + a pad in that view | the pad empties, the point stays (grey) |
 | C11 | SHIFT + right | all slices in order from pad 1 of the bank on screen |
 | C12 | Exit (SHIFT + STOP), start again, TRIM → left | the points are still there (kit) |
+| C12a | While RTS on a pad plays, hit the playing slice's pad again (and again) | it plays that slice again from its start each time; another pad then cuts a new slice |
+| C12b | Kept slices: hit a pad holding one, turn K1, then K3 | the slice plays; its start moves (the slice before ends there too); K3 moves its end (the next slice's start, or the last slice's end) |
 | C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |

@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.4 — in progress (RTS on a pad: retrigger, slice start / end on K1 / K3)
+- **Retrigger while it plays.** The pad of the slice that is playing plays that slice again from its start (as often as you hit it) until another pad cuts a new slice, from where the sound has got to. The engine can now start a pad voice part-way into its sound (PN slot vel seconds).
+- **K1 moves the picked slice's start, K3 its end.** The end is the next slice's start, so the two push and pull on each other; for the last slice K3 sets where it ends (shown dimmed after it). K2 is SNAP now. The pads follow a moment after the knob stops (only the slices that changed reload).
+- With the slices kept, **a pad holding one plays it and picks it** (as DATA does); another pad starts a new cut.
+- Unlinked slices (each with its own end) are for later.
+
 ## 0.11.3 — in progress (RTS on a pad: the slices are kept, and sent where you want)
 - **The slice points stay with the pad** they were cut from (saved in the kit, and in undo) until you cut it again. The 2 Dec test cut T15 A16 twice; the second cut replaced the first with nothing to go back to. Now LEFT on TRIM shows the kept slices on the sound, and the view stays on them after a cut.
 - **DATA picks a slice** (it plays, and shows where it is). **SHIFT + MIDDLE: SEND**: the next pad you tap gets the picked slice (PAD BANK first for another bank). **SHIFT + RIGHT: SEND ALL**: every slice, in order, from pad 1 of the bank on screen (on into the next banks past 16). **ERASE + pad empties that pad**; its point stays, so the other slices keep their lengths, and it can be sent again.

@@ -121,13 +121,17 @@ type inState struct {
 	rtsBpm     float64 // 0.11.1: the tempo SNAP counts in, caught at the first tap
 	rtsHeard   bool
 	// 0.11.1 RTS on a pad (rtspad.go): the pad's own sound plays, taps cut it
-	prts      bool      // armed (TRIM's left button)
-	prtsTake  bool      // the sound is playing and taps cut it
-	prtsSrc   int       // the pad played (slot)
-	prtsStart time.Time // when it started
-	prtsMarks []rtsMark // secs: into the played part, at the pad's own speed
-	prtsSel   int       // 0.11.3: the slice DATA picked (in time order)
-	prtsSend  bool      // SHIFT + middle: the next pad tapped gets the picked slice
+	prts       bool      // armed (TRIM's left button)
+	prtsTake   bool      // the sound is playing and taps cut it
+	prtsSrc    int       // the pad played (slot)
+	prtsStart  time.Time // when it started
+	prtsMarks  []rtsMark // secs: into the played part, at the pad's own speed
+	prtsSel    int       // 0.11.3: the slice DATA picked (in time order)
+	prtsSend   bool      // SHIFT + middle: the next pad tapped gets the picked slice
+	prtsBase   float64   // 0.11.4: where in the sound it was at prtsStart (a retrigger jumps back)
+	prtsCur    int       // the slot of the slice playing now (its pad again: retrigger)
+	prtsEditAt time.Time // K1 / K3 moved a point: the pads follow once it settles
+	prtsEdit   bool
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }

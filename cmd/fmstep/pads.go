@@ -51,7 +51,8 @@ type padSlot struct {
 	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
 	// 0.11.3 RTS on a pad: its slice points (seconds into the part that
 	// plays) and the pad each went to, kept until it is cut again
-	Slices []padCut `json:"slices,omitempty"`
+	Slices   []padCut `json:"slices,omitempty"`
+	SliceEnd float64  `json:"slice_end,omitempty"` // 0.11.4: where the last slice ends (0: at OUT)
 
 	frames  int // loaded in the engine (0: empty or still loading)
 	loading bool
