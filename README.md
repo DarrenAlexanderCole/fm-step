@@ -5,7 +5,12 @@
 ![Knob pick-up: K2's marker travels to the CUTOFF value, catches it, and the value follows the knob](docs/press/media/pickup.gif)
 ![FM-STEP as a record in HS Boot's menu, next to Stock. Boot menu: HS Boot by Henry Skillz](docs/press/now/hsboot-menu-credit.png)
 
-> **Experimental release v0.10.1, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+> **Experimental release v0.11.9, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+
+**New in 0.11:** every sample track now has **8 banks of 16 pads** (128 pads, PAD BANK pages A–H), with mute groups across the whole track. **RTS slicing on a pad:** from TRIM, press left and play the sound from pad 1, then tap empty pads to cut it in time. Every slice stays on its own pad, so you can jam on them, and past pad 16 the next bank comes up. To place a mark exactly, zoom in on the real waveform, grab START or END with K1 / K3, move it with the encoder and push to set it. SEND copies a slice to any pad, and ERASE + pad clears one. **Fine tempo:** SHIFT + DATA on TAP TEMPO sets BPM in steps of 0.01 (e.g. 120.84). Plus GLOBAL MUTE GROUPS, SNAP for RTS, and STOP ends a take.
+
+![RTS on a pad: slices cut in time, each on its own pad](docs/press/now/rts-slices.png)
+![Zoomed 32x on a drum hit: START grabbed and moved onto the attack](docs/press/now/rts-zoom-mark.png)
 
 **New in 0.10.1:** HELP shows the right buttons, and POWER then B3 in the menu switches off (fixed in HS Boot by Henry Skillz). **New in 0.10.0:** it boots from [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, knobs pick up the value instead of jumping (a marker shows where the knob is and which way to turn), the visualizer reads the mix as a landscape with loudness, punch and stereo, and SHIFT + 16 LEVELS opens HELP on the MPC.
 
@@ -18,7 +23,7 @@
 ![FM-STEP at a glance: 16 tracks, sequencer, sampling, performance, see the sound, safe to play; boots with HS Boot by Henry Skillz](docs/press/media/fm-step-highlights-wide.png)
 
 - **Synths (tracks 1–8):** eight instruments written for FM-STEP: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH and WAVETABLE, each with its own controls and factory sounds. Every track has gain and compressor, LFO, envelope, sub oscillator and drive filter, and a 3-band EQ that goes from +18 dB to a DJ-style kill. The classic Plaits-based sounds (Mutable Instruments) are still in the sound banks.
-- **Samples (tracks 9–16):** each sample track is a bank of 16 pads. Record from the rear inputs, from a phone or computer over USB-C, or from FM-STEP's own mix (up to 5 minutes, with input EQ, and the key and BPM it hears). Chop loops (even slices, on the hits, or your own markers), load folders as kits, and shape each pad: four play modes, trim with a zoomable waveform, tune, play a pad across the keys (chords too), EQ, filter, modulation, delay and reverb, and mute groups.
+- **Samples (tracks 9–16):** each sample track has 8 banks of 16 pads (128 pads). Record from the rear inputs, from a phone or computer over USB-C, or from FM-STEP's own mix (up to 5 minutes, with input EQ, and the key and BPM it hears). Chop loops (even slices, on the hits, your own markers, or cut them in time on the pads with RTS), load folders as kits, and shape each pad: four play modes, trim with a zoomable waveform, tune, play a pad across the keys (chords too), EQ, filter, modulation, delay and reverb, and mute groups.
 - **Sequencer:** 128 patterns (banks A–H) of up to 64 steps. Up to 7 notes per step, pitch, velocity, length and timing per step, parameter locks, swing, chains, live recording of notes and knob moves, note repeat, and undo / redo. **GRID** is a piano roll for synths and a drum grid for samples. **SONG** arranges patterns into a song of up to 64 sections that stops at its end, so a whole track records in one take.
 - **Performance:** eight fader effects (low pass, high pass, slicer, stutter, delay, reverb, pan, volume), each with a second setting on the DATA encoder. Track and pad mutes and solos, two-step STOP (let the echoes ring, then silence), and the **MIXTAPE**, which records everything you hear to the card.
 - **Mix:** a mixer with level, pan and two sends, a master bus with compressor and limiter, and global dub delay, reverb, warmth and tape. Audio goes out and in over USB-C.
@@ -32,7 +37,7 @@
 
 ## Install (players)
 
-1. Download `fm-step-0.10.1-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
+1. Download `fm-step-0.11.9-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
 2. **Use a spare exFAT SD card** (or back yours up). Unzip and copy everything to the root of the card, keeping the `autorun` and `FMSTEP` folders as they are.
 3. Insert the card and power on. **HS Boot**, Henry Skillz's boot menu, appears: turn the encoder or tap a pad to pick **FM-STEP**, push the encoder to start it. **Stock** starts the normal MPC. (If the MPC is plugged into a computer by USB-C when it powers on, the card's autorun doesn't run, so unplug it first.)
 4. **Help:** SHIFT + 16 LEVELS opens a quick reference on the MPC (it also opens once on the first start).
