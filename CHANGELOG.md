@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.0 — test build: SCREEN TO USB, the screen on your computer over USB-C (3 Dec 2026)
+- **GLOBAL › SCREEN TO USB** (the last row; PUSH or K1 turns it on). The MPC's USB-C port already offers a small network link next to its audio and MIDI (usb0, found by the 0.9.15 probe). With this on, FM-STEP gives that link the address 169.254.77.1 and serves the screen there: on the computer at the other end of the cable, open **http://169.254.77.1** in a browser and the screen shows live, scaled up with sharp pixels. For Zoom, share that window; or add the page to OBS as a Browser Source (add `?bare` to hide the line at the bottom) and turn on OBS's Virtual Camera, which Zoom then lists as a camera. The sound goes over the same cable as always: pick the MPC as the microphone (Zoom: turn on Original Sound).
+- Only frames that change are sent, as PNG, about 30 a second at most, and nothing at all unless a page is open. Off by default; it stays on after a restart if you leave it on. Off again takes the address back off usb0.
+- The log says what happened: SCREEN_USB_ON (the address and whether it was set), SCREEN_USB_NET_ERR, SCREEN_USB_PAGE (a computer opened the page), SCREEN_USB_OFF (frames sent).
+- GLOBAL's rows are a little slimmer to fit the ninth.
+
 ## 0.11.9 — RTS on a pad: the real wave, for exact slices (3 Dec 2026)
 - **The RTS screen draws the sound's real wave**, read from the pad's audio in memory the way TRIM does. Each pixel shows its lowest and highest value at the whole sound's scale, so the height stays put as you zoom. Zoomed in far enough, it draws a line through the samples themselves, with dots once they are far apart. Transients show sharp, so you can put a start right on the attack. Before, it stretched a 1,024-point overview of the whole sound: about 6 ms a point on a 6 s sound, so 32x zoom showed blocks.
 - The wave and TRIM now look at up to 2,048 values per pixel column (up from 512), so a short click between them isn't skipped.

@@ -107,6 +107,9 @@ type Screen struct {
 	shown []uint32 // what the display holds (for partial updates)
 	// LastArea is the number of pixels the last Flush sent (0 = none).
 	LastArea int
+	// Tap, if set, gets each frame that changed, right after Flush (on the
+	// caller's goroutine; copy what you need, don't keep the slice).
+	Tap func(pix []uint32, w, h int)
 }
 
 func OpenScreen(dev string) (*Screen, error) {
@@ -290,6 +293,9 @@ func (s *Screen) Flush() {
 	}
 	s.LastArea = (x1 - x0 + 1) * (y1 - y0 + 1)
 	s.dirty(x0, y0, x1+1, y1+1)
+	if s.Tap != nil {
+		s.Tap(s.shown, s.W, s.H)
+	}
 }
 
 // Invalidate makes the next Flush send the whole frame.

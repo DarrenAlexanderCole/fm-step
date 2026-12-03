@@ -132,12 +132,15 @@ var globalRows = []rackRow{
 	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pWarmAmt}, [3]*param{&pSoftness, nil, nil}},
 	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pTapeAmt}, [3]*param{&pGlue, &pHiss, &pCrackle}},
 	{"M", "MUTE GROUPS", uOrange, [3]*param{&pGrpStart, &pGrpScope, &pNone}, [3]*param{}}, // 0.10.3
+	{"S", "SCREEN TO USB", pBlue, [3]*param{&pScreenUsb, &pNone, &pNone}, [3]*param{}},    // 0.12.0
 }
 
 // 0.10.3 MUTE GROUPS (GLOBAL): the group a new pad sound starts in (the pads
 // of a group on a track cut each other, so a track's sounds don't pile up),
 // and PUSH moves the pads already there into it, on this track or on all.
 const rowMuteGroups = 7
+
+const rowScreenUsb = 8 // 0.12.0
 
 var (
 	pGrpStart = param{key: "pad_group_start", label: "START IN", max: 8, steps: 9, show: func(v float64) string {
@@ -339,14 +342,14 @@ func (a *app) drawRack(c *gfx.Canvas) {
 		}
 	} else {
 		for i, r := range rows {
-			y := 42 + float64(i)*18.5 // 0.10.3: eight rows (was 20.5 for seven)
+			y := 42 + float64(i)*16.5 // 0.12.0: nine rows (0.10.3: 18.5 for eight)
 			if i == sel {
-				glass(c, 8, y, 304, 16.5, 5, r.col)
-				c.RoundRectLine(7, y-0.5, 306, 17.5, 5.5, 1.1, uText, 0.85)
+				glass(c, 8, y, 304, 15, 5, r.col)
+				c.RoundRectLine(7, y-0.5, 306, 16, 5.5, 1.1, uText, 0.85)
 			} else {
-				c.RoundRect(8, y, 304, 16.5, 5, uPanel, 0.8)
+				c.RoundRect(8, y, 304, 15, 5, uPanel, 0.8)
 			}
-			y -= 0.75 // the labels sit on the slimmer row's middle
+			y -= 1.5 // the labels sit on the slimmer row's middle
 			c.RoundRect(13, y+3, 14, 12, 4, r.col, 0.9)
 			c.Text(20, y+9, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
 			c.Text(33, y+9, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
@@ -407,6 +410,11 @@ func (a *app) drawRack(c *gfx.Canvas) {
 			hint = "K3 AMOUNT  ·  SHIFT: GLUE · HISS · CRACKLE"
 		case rowMuteGroups:
 			hint = "K1 NEW PAD SOUNDS START IN  ·  PUSH: MOVE THE PADS THERE"
+		case rowScreenUsb:
+			hint = "PUSH: ON / OFF  ·  SHOWS THIS SCREEN ON A COMPUTER ON USB-C"
+			if a.cast != nil {
+				hint = "ON YOUR COMPUTER OPEN " + a.cast.URL + "  ·  PUSH: OFF"
+			}
 		}
 	} else if sel > 0 {
 		hint = "PUSH: ON / OFF  ·  OFF UNTIL YOU SWITCH IT ON"
@@ -432,6 +440,10 @@ func pct2(v float64) int { return int(v*99 + 0.5) }
 func (a *app) rackPush() {
 	if a.ui.rackFace == 1 && a.ui.globSlot == rowMuteGroups { // 0.10.3
 		a.padGroupsMove()
+		return
+	}
+	if a.ui.rackFace == 1 && a.ui.globSlot == rowScreenUsb { // 0.12.0
+		a.castToggle()
 		return
 	}
 	if a.ui.rackFace != 0 {

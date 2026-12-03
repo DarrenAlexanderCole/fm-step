@@ -464,6 +464,7 @@ type tourStep struct {
 }
 
 type app struct {
+	cast        *caster     // 0.12.0 SCREEN TO USB (nil when off)
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	help        helpState   // 0.10.0 HELP, replaces the tour (help.go)
@@ -1978,6 +1979,7 @@ func main() {
 		a.mtTick()
 		a.padsTick()
 		a.puiTick()
+		a.castTick()
 		meter := a.tapHeld && time.Since(lastDraw) > 100*time.Millisecond // 0.9.30: USB meter (0.9.40: under TAP TEMPO)
 		if a.dirty || meter || time.Now().Before(a.ui.animUntil) || time.Since(lastDraw) > 300*time.Millisecond {
 			a.draw()
@@ -2012,6 +2014,7 @@ func main() {
 	}
 	a.saveSessionNow()
 	a.saveCharacterNow()
+	a.castStop()
 	a.dsp.stop()
 	a.log("DSP_STOPPED")
 	if a.scr != nil {
