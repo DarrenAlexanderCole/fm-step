@@ -135,13 +135,18 @@ func TestRackMasterGlobal(t *testing.T) {
 		t.Fatal("K2 did not pick a scale")
 	}
 	shotPNG(t, a, "v0941-rack-key")
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 5; i++ {
 		a.rackData(1)
 	}
 	if a.knobParam(0).key != "tape_drive" {
-		t.Fatalf("last row %q", a.knobParam(0).key)
+		t.Fatalf("TAPE row %q", a.knobParam(0).key)
 	}
 	shotPNG(t, a, "v0941-rack-tape")
+	a.rackData(1)
+	a.rackData(1) // 0.10.3: MUTE GROUPS is the last row
+	if a.knobParam(0).key != "pad_group_start" {
+		t.Fatalf("last row %q", a.knobParam(0).key)
+	}
 	a.onButton(controls.BtnScreenMiddle, true)
 	a.rackData(1)
 	a.onButton(controls.BtnDataPush, true)

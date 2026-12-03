@@ -77,7 +77,7 @@ func (a *app) rtsToggle() {
 
 // rtsPad: a pad in RTS. The first one starts the take at that moment.
 func (a *app) rtsPad(idx int) {
-	if a.pads.recStop {
+	if a.in.rtsTake && a.pads.recStop { // this take is being saved
 		return
 	}
 	slot := a.slotIdx(idx)
@@ -139,7 +139,7 @@ func rtsCuts(marks []rtsMark, total float64) map[int][2]float64 {
 func (a *app) rtsDone(n int, path string) {
 	marks := a.in.rtsMarks
 	a.in.rtsTake, a.in.rts, a.in.rtsMarks = false, false, nil
-	a.pads.recOn = false
+	a.pads.recOn, a.pads.recStop = false, false // 0.10.3: recStop stayed set, so the next RTS take never started
 	if n <= 0 || path == "" || path == "-" {
 		a.say("RTS: NOTHING RECORDED")
 		a.padLoad(a.pads.recSlot) // the engine put the take on the first pad: back to what the pad had

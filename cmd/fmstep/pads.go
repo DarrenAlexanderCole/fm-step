@@ -284,8 +284,9 @@ func (a *app) padAssign(i int, path string, start, length float64) {
 	s := a.pslot(i)
 	keep := *s
 	*s = newSlot()
-	if !keep.empty() { // a pad keeps its sound settings when it gets a new sound
-		s.Env, s.Level, s.Pan, s.Pitch, s.Fine, s.Fx = keep.Env, keep.Level, keep.Pan, keep.Pitch, keep.Fine, keep.Fx
+	s.Group = a.padGroupStart() // 0.10.3: a new sound starts in GLOBAL's MUTE GROUP
+	if !keep.empty() {          // a pad keeps its sound settings when it gets a new sound
+		s.Env, s.Level, s.Pan, s.Pitch, s.Fine, s.Fx, s.Group = keep.Env, keep.Level, keep.Pan, keep.Pitch, keep.Fine, keep.Fx, keep.Group
 	}
 	s.Path, s.Start, s.Len = path, math.Max(0, start), math.Min(padMaxSecs, math.Max(0, length))
 	s.Name = strings.ToUpper(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
@@ -349,8 +350,9 @@ func (a *app) padsTick() {
 			path := strings.Join(f[3:], " ")
 			keep := *s
 			*s = newSlot()
+			s.Group = a.padGroupStart() // 0.10.3
 			if !keep.empty() {
-				s.Env, s.Level, s.Pan = keep.Env, keep.Level, keep.Pan
+				s.Env, s.Level, s.Pan, s.Group = keep.Env, keep.Level, keep.Pan, keep.Group
 			}
 			s.Path, s.Name, s.frames = path, strings.ToUpper(strings.TrimSuffix(filepath.Base(path), ".wav")), n
 			a.padSend(i)
