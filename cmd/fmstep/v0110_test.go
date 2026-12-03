@@ -486,11 +486,12 @@ func TestPadRtsSession(t *testing.T) {
 	if a.in.prtsTake || !a.in.prts || len(s.Slices) != 3 {
 		t.Fatalf("the end stops it, slices kept: take %t %+v", a.in.prtsTake, s.Slices)
 	}
-	// an empty pad with nothing playing doesn't wipe them
+	// 0.11.6: an empty pad with nothing playing takes slice 1 and plays it (the slices stay)
 	a.onPad(7, 100, true)
-	if a.in.prtsTake || len(s.Slices) != 3 {
-		t.Fatal("an empty pad while stopped keeps the slices")
+	if !a.in.prtsTake || len(a.in.prtsMarks) != 3 || a.in.prtsCur != a.slotIdx(7) {
+		t.Fatalf("an empty pad while stopped: take %t cur %s %+v", a.in.prtsTake, slotName(a.in.prtsCur), a.in.prtsMarks)
 	}
+	a.onButton(controls.BtnStop, true)
 	// pad 1 again plays the whole sound; pad 2 re-cuts later, running over slice 3
 	w.Reset()
 	a.onPad(0, 100, true)
@@ -541,5 +542,47 @@ func TestPadRtsSession(t *testing.T) {
 	a.sq.eraseHeld = false
 	if len(s.Slices) != 0 || !a.in.prts {
 		t.Fatalf("erase + left clears: %+v", s.Slices)
+	}
+}
+
+// 0.11.6: the 3 Dec freeze: 1 BAR SNAP put a cut ahead of the sound and every
+// tap after it was dropped; and erased pads left slices nothing could play
+func TestPadRtsSnapNeverAheadAndErased(t *testing.T) {
+	if got := prtsSnapCut(1.5, 0, 2.2548); got != 0+1.5 {
+		t.Fatalf("a bar ahead: cut %.3f, want where tapped (the bar behind is the slice playing)", got)
+	}
+	if got := prtsSnapCut(2.22, 0, 2.2548); math.Abs(got-2.2548) > 1e-9 {
+		t.Fatalf("30 ms early snaps forward: %.3f", got)
+	}
+	if got := prtsSnapCut(3.0, 0, 2.2548); math.Abs(got-2.2548) > 1e-9 {
+		t.Fatalf("past the bar snaps back to it: %.3f", got)
+	}
+	a, _ := chopApp(t)
+	a.proj.G["tempo"] = 106.44
+	a.char["rts_snap"] = 1 // 1 BAR
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 6, 6*48000
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	a.onPad(0, 100, true)
+	a.in.prtsStart = time.Now().Add(-1500 * time.Millisecond)
+	a.onPad(1, 100, true)
+	a.char["rts_snap"] = 0
+	a.in.prtsStart = time.Now().Add(-1800 * time.Millisecond)
+	a.onPad(2, 100, true)
+	ms := a.prtsOrder()
+	if len(ms) != 3 || ms[1].secs > 1.51 || ms[2].secs > 1.81 {
+		t.Fatalf("no cut ahead of the sound, the taps after it land: %+v", ms)
+	}
+	a.onButton(controls.BtnStop, true)
+	// ERASE + pads 1 and 2, as on 3 Dec: pad 1 still plays (it takes slice 1 back)
+	a.sq.eraseHeld = true
+	a.onPad(0, 100, true)
+	a.onPad(1, 100, true)
+	a.sq.eraseHeld = false
+	a.onPad(0, 100, true)
+	if !a.in.prtsTake || a.in.prtsCur != a.slotIdx(0) || a.in.prtsSel != 0 {
+		t.Fatalf("pad 1 after erasing plays slice 1: take %t cur %s", a.in.prtsTake, slotName(a.in.prtsCur))
 	}
 }

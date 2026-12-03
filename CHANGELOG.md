@@ -2,6 +2,10 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.6 — in progress (RTS on a pad: the 3 Dec freeze)
+- **Fixed: SNAP could put a cut ahead of the sound, and every pad after it was ignored.** On 3 Dec, with SNAP on 1 BAR at 106.44 BPM, pad 2 tapped at about 1.5 s cut at the next bar, 2.25 s, where the sound hadn't got to yet. Every new pad after that landed before that cut and was dropped without a word, while pads 1 and 2 kept restarting the sound, so it never reached its end (34 s, until STOP). Turning SNAP off didn't help, since the cut was already there. Now a snapped cut goes to the nearest grid point only if that is a little ahead (150 ms at most); otherwise it goes to the grid point just behind, or exactly where you tapped. A tap that can't cut says why.
+- **Fixed: erased pads left slices nothing could play.** ERASE + pads 1 and 2 left both slices without a pad, and a pad with no slice did nothing, so nothing could play again. Now, stopped, a pad with no slice takes the first slice that has no pad (else slice 1) and plays from it.
+
 ## 0.11.5 — in progress (RTS on a pad: one session, pad by pad)
 - **Slicing a pad is now one session that stays open.** Pad 1 starts the sound playing from IN, with slice 1 there; it plays on until you tap the next pad (2, 3, 4...), which ends the slice playing and starts the next one right there. If the sound reaches its end, it stops and that's one slice. In the 2 Dec test of 0.11.4 a 0.75 s sound ran out every time, and each tap after it started a new take that threw the slices away (25 takes in a row on T15 A11).
 - **A slice's pad plays the sound from that slice on, to the end**, playing or not. Hit pad 1 again and it all plays from the top; tap pad 2 before the end and slice 2 starts there instead (the slice playing ends there too). Slices it plays on past are dropped. The playing slice's pad retriggers it; an earlier slice's pad jumps back to it. **Past pad 16 the next bank comes up on its own**, so pad 1 of bank B is slice 17.

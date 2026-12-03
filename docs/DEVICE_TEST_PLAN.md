@@ -59,6 +59,8 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C12f | DATA up / down | the wave zooms (2x...32x) on the playhead; K1 / K3 get finer |
 | C12g | Cut on through pad 16 | bank B comes up by itself; its pad 1 takes the next slice |
 | C12h | Stopped: tap an empty pad; then ERASE + LEFT | the slices stay (it says so); then they clear |
+| C12i | **0.11.6** SNAP 1 BAR: pad 1, then pad 2 early in the bar, then pads 3, 4 | pad 2 cuts at the bar behind (or where tapped), never ahead; pads 3, 4 cut; it stops at the end |
+| C12j | Stopped: ERASE + pads 1 and 2, then pad 1 | pad 1 takes slice 1 back and plays from it |
 | C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |

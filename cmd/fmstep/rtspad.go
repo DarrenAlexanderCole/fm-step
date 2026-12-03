@@ -192,9 +192,21 @@ func (a *app) prtsPad(idx int) {
 		a.in.prtsMarks = []rtsMark{{0, slot}}
 		a.pslot(a.in.prtsSrc).SliceEnd = 0
 		a.prtsPlayFrom(0)
-	default:
-		a.say(fmt.Sprintf("%d SLICES KEPT  ·  PLAY ONE OF THEIR PADS, THEN TAP THIS ONE TO CUT  ·  ERASE + LEFT: START OVER", len(ms)))
-		return
+	default: // 0.11.6: stopped, a pad with no slice: it takes the first slice
+		// with no pad (ERASE + pad left one), else slice 1, and plays from it
+		// (on 3 Dec two erased pads left slices nothing could play)
+		j := 0
+		for i, m := range ms {
+			if m.slot < 0 {
+				j = i
+				break
+			}
+		}
+		if old := ms[j].slot; old >= 0 {
+			a.say(fmt.Sprintf("SLICE %d MOVES FROM %s TO %s", j+1, padName(old), padName(slot)))
+		}
+		a.in.prtsMarks[j].slot = slot
+		a.prtsPlayFrom(j)
 	}
 	a.in.rtsFlash, a.in.rtsFlashAt = slot, time.Now()
 	a.paintPads()
@@ -232,12 +244,31 @@ func (a *app) prtsPlayFrom(k int) {
 	a.say(fmt.Sprintf("SLICE %d  ·  %s  ·  FROM %s  ·  NEXT PAD: CUT THERE  ·  K1 START  ·  K3 END", k+1, padName(m.slot), fmtSecs(m.secs)))
 }
 
+// prtsSnapCut (0.11.6): where a tap at now cuts with SNAP step. Never ahead
+// of the sound (a cut ahead blocked every tap after it: the 3 Dec freeze,
+// 1 BAR snap put slice 2 at 2.25 s with the sound at 1.5 s) and never onto
+// the slice playing: the nearest grid point if it is only a little ahead
+// (150 ms at most, a quarter of the step for fine snaps), else the one just
+// behind, else exactly where you tapped.
+func prtsSnapCut(now, curT, step float64) float64 {
+	if step <= 0 {
+		return now
+	}
+	if t := rtsSnapTo(now, step); t <= now+math.Min(0.15, step/4) && t > curT+0.01 {
+		return t
+	}
+	if t := math.Floor(now/step) * step; t > curT+0.01 {
+		return t
+	}
+	return now
+}
+
 // prtsCut (0.11.5): the slice playing ends now and the one on slot starts
 // here. Points the playing slice has run over are dropped (it was played on
 // past them), and so are any between it and slot's old place.
 func (a *app) prtsCut(slot int) {
 	_, length, _ := a.prtsRegion()
-	t := rtsSnapTo(a.prtsNow(), a.rtsStep(a.prtsBpm()))
+	now := a.prtsNow()
 	ms := a.prtsOrder()
 	ci, ji := -1, -1
 	for i, m := range ms {
@@ -252,7 +283,9 @@ func (a *app) prtsCut(slot int) {
 	if ci >= 0 {
 		curT = ms[ci].secs
 	}
+	t := prtsSnapCut(now, curT, a.rtsStep(a.prtsBpm()))
 	if t >= length-0.01 || t <= curT+0.01 {
+		a.say(fmt.Sprintf("%s  ·  TOO CLOSE TO THE SLICE PLAYING  ·  TAP A LITTLE LATER", padName(slot)))
 		return
 	}
 	var out []rtsMark
