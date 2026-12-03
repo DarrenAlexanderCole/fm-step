@@ -375,26 +375,39 @@ func TestPadRtsKept(t *testing.T) {
 	a.onButton(controls.BtnPadBank, true) // bank B
 	a.onPad(3, 100, true)
 	dst := a.slotIdx(3)
-	if d := a.pslot(dst); d.Path != s.Path || math.Abs(d.Start-3.5) > 0.011 || s.Slices[1].Slot != dst {
+	// 0.11.7: SEND copies the picked slice; the map keeps it on its own pad
+	if d := a.pslot(dst); d.Path != s.Path || math.Abs(d.Start-3.5) > 0.011 || s.Slices[1].Slot != a.slotIdx(9)-16 {
 		t.Fatalf("send one: %+v %+v", *a.pslot(dst), s.Slices)
 	}
 	shotPNG(t, a, "v0113-pad-rts-kept")
-	// ERASE + pad empties it, the point stays
+	// ERASE + the copy: it empties; the map is untouched
 	a.sq.eraseHeld = true
 	a.onPad(3, 100, true)
 	a.sq.eraseHeld = false
-	if !a.pslot(dst).empty() || len(s.Slices) != 3 || s.Slices[1].Slot != -1 {
-		t.Fatalf("erase: %+v", s.Slices)
+	if !a.pslot(dst).empty() || len(s.Slices) != 3 {
+		t.Fatalf("erase a copy: %+v", s.Slices)
 	}
-	// SHIFT + RIGHT: all, from pad 1 of bank B
+	// ERASE + slice 2's own pad (bank A): its point goes
+	a.setPadBank(0)
+	a.sq.eraseHeld = true
+	a.onPad(9, 100, true)
+	a.sq.eraseHeld = false
+	if !a.pslot(a.slotIdx(9)).empty() || len(s.Slices) != 2 || s.Slices[1].T != 3 {
+		t.Fatalf("erase a slice's pad: %+v", s.Slices)
+	}
+	// SHIFT + RIGHT: copies of all, from pad 1 of bank B
+	a.setPadBank(1)
 	a.shift = true
 	a.onButton(controls.BtnScreenRight, true)
 	a.shift = false
 	tr := a.sampleTrack()
-	for k := 0; k < 3; k++ {
-		if a.pslot(bankSlot(tr, 1, k)).Path != s.Path || s.Slices[k].Slot != bankSlot(tr, 1, k) {
-			t.Fatalf("send all %d: %+v", k, s.Slices)
+	for k, st := range []float64{2, 5} {
+		if d := a.pslot(bankSlot(tr, 1, k)); d.Path != s.Path || math.Abs(d.Start-st) > 0.011 {
+			t.Fatalf("send all %d: %+v", k, *d)
 		}
+	}
+	if s.Slices[0].Slot != a.slotIdx(8)-16 || s.Slices[1].Slot != a.slotIdx(10)-16 {
+		t.Fatalf("send all keeps the map: %+v", s.Slices)
 	}
 	a.shift = true
 	shotPNG(t, a, "v0113-pad-rts-shift")
@@ -452,7 +465,7 @@ func TestPadRtsRetriggerAndEdit(t *testing.T) {
 		t.Fatalf("K1 linked: %+v  p1 %.3f+%.3f p2 %.3f", s.Slices, p1.Start, p1.Len, p2.Start)
 	}
 	// K3 on the last slice: its end
-	a.in.prtsSel = 2
+	a.in.prtsCur = a.slotIdx(10) // 0.11.7: the pick follows the pad hit last
 	a.prtsKnob(2, -30)
 	a.in.prtsEditAt = time.Now().Add(-time.Second)
 	a.prtsTick()
@@ -486,33 +499,47 @@ func TestPadRtsSession(t *testing.T) {
 	if a.in.prtsTake || !a.in.prts || len(s.Slices) != 3 {
 		t.Fatalf("the end stops it, slices kept: take %t %+v", a.in.prtsTake, s.Slices)
 	}
-	// 0.11.6: an empty pad with nothing playing takes slice 1 and plays it (the slices stay)
+	// 0.11.7: stopped, an empty pad doesn't cut (nothing plays to cut) and the slices stay
 	a.onPad(7, 100, true)
-	if !a.in.prtsTake || len(a.in.prtsMarks) != 3 || a.in.prtsCur != a.slotIdx(7) {
-		t.Fatalf("an empty pad while stopped: take %t cur %s %+v", a.in.prtsTake, slotName(a.in.prtsCur), a.in.prtsMarks)
+	if a.in.prtsTake || len(a.in.prtsMarks) != 3 {
+		t.Fatalf("an empty pad while stopped: take %t %+v", a.in.prtsTake, a.in.prtsMarks)
 	}
-	a.onButton(controls.BtnStop, true)
-	// pad 1 again plays the whole sound; pad 2 re-cuts later, running over slice 3
+	// pad 1 again plays from IN; pad 2 plays slice 2 from its start, the point stays put
 	w.Reset()
 	a.onPad(0, 100, true)
 	if !a.in.prtsTake || !sentHas(w, fmt.Sprintf("PN %d 1", src)) {
 		t.Fatalf("pad 1 plays from IN: %q", w.String())
 	}
 	ago(2.5)
+	w.Reset()
 	a.onPad(1, 100, true)
 	ms := a.prtsOrder()
-	if len(ms) != 2 || math.Abs(ms[1].secs-2.5) > 0.05 || ms[1].slot != bankSlot(tr, 0, 1) {
-		t.Fatalf("re-cut: %+v", ms)
+	if len(ms) != 3 || math.Abs(ms[1].secs-1) > 0.01 || math.Abs(a.in.prtsBase-1) > 0.01 || !sentHas(w, fmt.Sprintf("PN %d 1 1.0000", src)) {
+		t.Fatalf("pad 2 jams slice 2, no re-cut: %+v base %.2f %q", ms, a.in.prtsBase, w.String())
+	}
+	// ERASE + pad 2 while it plays: its point goes; tapped again while playing, it cuts anew
+	ago(0.5)
+	a.sq.eraseHeld = true
+	a.onPad(1, 100, true)
+	a.sq.eraseHeld = false
+	if len(a.prtsOrder()) != 2 {
+		t.Fatalf("erase + pad removes its point: %+v", a.in.prtsMarks)
+	}
+	ago(0.8)
+	a.onPad(1, 100, true)
+	ms = a.prtsOrder()
+	if len(ms) != 3 || math.Abs(ms[1].secs-1.8) > 0.05 || ms[1].slot != bankSlot(tr, 0, 1) {
+		t.Fatalf("cut again after erase: %+v", ms)
 	}
 	// K1 moves the playing slice's start
 	a.prtsKnob(0, -10)
-	if ms := a.prtsOrder(); ms[1].secs >= 2.5-0.01 {
+	if ms := a.prtsOrder(); ms[1].secs >= 1.79 {
 		t.Fatalf("K1 while playing: %+v", ms)
 	}
-	// on to pad 16, then the next bank follows
-	for p := 2; p < 16; p++ {
-		ago(float64(p-1) * 0.3)
-		a.in.prtsBase = 2.5
+	// on to pad 16 (pads with no slice cut), then the next bank follows
+	for p := 3; p < 16; p++ {
+		a.in.prtsBase = 2
+		ago(float64(p-2) * 0.35)
 		a.onPad(p, 100, true)
 	}
 	if a.pads.bank != 1 {
@@ -522,7 +549,7 @@ func TestPadRtsSession(t *testing.T) {
 	a.in.prtsBase = 7
 	a.onPad(0, 100, true) // bank B pad 1 (pad 5 holds the source, so this is slice 16)
 	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 16 {
-		t.Fatalf("slice 17 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
+		t.Fatalf("slice 16 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
 	}
 	// DATA zooms on the playhead
 	a.smpData(1)
@@ -584,5 +611,54 @@ func TestPadRtsSnapNeverAheadAndErased(t *testing.T) {
 	a.onPad(0, 100, true)
 	if !a.in.prtsTake || a.in.prtsCur != a.slotIdx(0) || a.in.prtsSel != 0 {
 		t.Fatalf("pad 1 after erasing plays slice 1: take %t cur %s", a.in.prtsTake, slotName(a.in.prtsCur))
+	}
+}
+
+// 0.11.7: a start point stays put: jamming slice pads never re-cuts them, a
+// new cut past other points leaves them; SEND copies the slice of the pad
+// hit last, while it plays too
+func TestPadRtsPointsStayAndSend(t *testing.T) {
+	a, _ := chopApp(t)
+	a.char["rts_snap"] = 0
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 8, 8*48000
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	ago := func(secs float64) { a.in.prtsStart = time.Now().Add(-time.Duration(secs * float64(time.Second))) }
+	a.onPad(0, 100, true)
+	ago(1)
+	a.onPad(1, 100, true) // slice 2 at 1
+	ago(2)
+	a.onPad(2, 100, true) // slice 3 at 2
+	// jam: pad 1, pad 2, pad 1, pad 3 ... the points never move
+	for _, p := range []int{0, 1, 0, 2, 1} {
+		ago(0.3)
+		a.onPad(p, 100, true)
+	}
+	ms := a.prtsOrder()
+	if len(ms) != 3 || math.Abs(ms[1].secs-1) > 0.01 || math.Abs(ms[2].secs-2) > 0.01 {
+		t.Fatalf("jamming moved points: %+v", ms)
+	}
+	// pad 1 plays on past slices 2 and 3; an empty pad at 3.5 adds one, the others stay
+	a.onPad(0, 100, true)
+	ago(3.5)
+	a.onPad(3, 100, true)
+	ms = a.prtsOrder()
+	if len(ms) != 4 || math.Abs(ms[1].secs-1) > 0.01 || math.Abs(ms[2].secs-2) > 0.01 || math.Abs(ms[3].secs-3.5) > 0.05 {
+		t.Fatalf("a cut past other points leaves them: %+v", ms)
+	}
+	// SEND while it plays: the slice of the pad hit last (pad 2 = slice 2) to bank H pad 1
+	a.onPad(1, 100, true)
+	a.shift = true
+	a.onButton(controls.BtnScreenMiddle, true)
+	a.shift = false
+	a.setPadBank(7)
+	a.onPad(0, 100, true)
+	if d := a.pslot(a.slotIdx(0)); d.Path != s.Path || math.Abs(d.Start-3) > 0.011 || math.Abs(d.Len-1) > 0.011 {
+		t.Fatalf("send copies slice 2 (2+1 s, 1 s long): %+v", *d)
+	}
+	if len(a.prtsOrder()) != 4 || !a.in.prtsTake {
+		t.Fatal("send leaves the map and the sound alone")
 	}
 }

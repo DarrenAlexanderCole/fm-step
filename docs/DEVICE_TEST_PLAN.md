@@ -61,6 +61,10 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C12h | Stopped: tap an empty pad; then ERASE + LEFT | the slices stay (it says so); then they clear |
 | C12i | **0.11.6** SNAP 1 BAR: pad 1, then pad 2 early in the bar, then pads 3, 4 | pad 2 cuts at the bar behind (or where tapped), never ahead; pads 3, 4 cut; it stops at the end |
 | C12j | Stopped: ERASE + pads 1 and 2, then pad 1 | pad 1 takes slice 1 back and plays from it |
+| C12k | **0.11.7** Cut 4 slices, then jam: pads 1, 3, 2, 4, 1, 1... while it plays | each plays from its own start; no start point moves (the marks on the screen stay put) |
+| C12l | While slice 1 plays on past slice 3, tap an empty pad | a new slice there; slices 2 and 3 stay |
+| C12m | ERASE + pad 2 (playing or not), then tap pad 2 while the sound plays | its mark goes, then comes back where you tapped |
+| C12n | Hit pad 3, SHIFT + middle (it says SEND SLICE 3 (A03)), PAD BANK to H, a pad | that pad plays slice 3; pad 3 still has it |
 | C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |
