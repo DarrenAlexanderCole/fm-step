@@ -172,7 +172,7 @@ func (a *app) padGroupsMove() {
 	a.padsInit()
 	g := a.padGroupStart()
 	all := a.char["pad_group_scope"] > 0.5
-	lo, hi := a.pads.bank*16, a.pads.bank*16+16
+	lo, hi := trackSlot(a.sampleTrack(), 0), trackSlot(a.sampleTrack(), trackPads) // 0.11.0: all 8 banks of the track
 	if all {
 		lo, hi = 0, padSlots
 	}
@@ -187,7 +187,7 @@ func (a *app) padGroupsMove() {
 		n++
 	}
 	a.padsChanged()
-	where := fmt.Sprintf("TRACK %d", 9+a.pads.bank%8)
+	where := fmt.Sprintf("TRACK %d", a.sampleTrack()+1)
 	if all {
 		where = "ALL SAMPLE TRACKS"
 	}

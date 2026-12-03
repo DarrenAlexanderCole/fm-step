@@ -1,7 +1,8 @@
 package main
 
-// PADS (0.9.27): every pad its own sound. 8 banks x 16 pads = 128 slots
-// (slot = bank*16 + pad). The engine side is dsp/padsampler.h; this keeps
+// PADS (0.9.27): every pad its own sound. 0.11.0: each sample track (9-16)
+// holds 8 banks x 16 pads = 128 pads: 1024 slots in all
+// (slot = (track-8)*128 + bank*16 + pad). PAD BANK pages A-H on the track. The engine side is dsp/padsampler.h; this keeps
 // the kit (which file on which pad, with its trim, envelope, mode, tune,
 // level, pan, reverse), loads it into the engine, and reads the waves it
 // shows straight from the WAV files on the card.
@@ -21,13 +22,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"fmstep/internal/seq"
 )
 
 const (
-	padSlots     = 128
-	padMaxSecs   = 300.0 // 0.9.48: 5 minutes (was 20 s): SAMPLE IN FREE, and the most a pad can take
-	padWinDflt   = 20.0  // SAMPLE SELECT still offers the first 20 s of a file to begin with
-	padTrackDflt = 7     // T8: the sampler track
+	padSlots     = seq.SamplePads // 0.11.0: 1024 (was 128)
+	trackPads    = seq.TrackPads  // 128 on each sample track
+	padMaxSecs   = 300.0          // 0.9.48: 5 minutes (was 20 s): SAMPLE IN FREE, and the most a pad can take
+	padWinDflt   = 20.0           // SAMPLE SELECT still offers the first 20 s of a file to begin with
+	padTrackDflt = 7              // T8: the sampler track
 )
 
 type padSlot struct {
@@ -43,8 +47,12 @@ type padSlot struct {
 	Level float64 `json:"level"`
 	Pan   float64 `json:"pan"`
 	Rev   bool    `json:"rev,omitempty"`
-	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group in a bank cut each other)
+	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group on a track cut each other, across its banks)
 	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
+	// 0.11.3 RTS on a pad: its slice points (seconds into the part that
+	// plays) and the pad each went to, kept until it is cut again
+	Slices   []padCut `json:"slices,omitempty"`
+	SliceEnd float64  `json:"slice_end,omitempty"` // 0.11.4: where the last slice ends (0: at OUT)
 
 	frames  int // loaded in the engine (0: empty or still loading)
 	loading bool
@@ -67,9 +75,11 @@ func (s *padSlot) secs() float64 {
 
 type padsState struct {
 	s         [padSlots]padSlot
-	keys      [8]int // 0.9.52 KEY: per bank, the pad its track plays as keys (slot + 1; 0: the pads as pads)
+	keys      [8]int // 0.9.52 KEY: per sample track, the pad it plays as keys (slot + 1; 0: the pads as pads)
 	keySent   [8]int // what the engine has (slot + 1, -1 unknown)
-	bank      int
+	trk       int    // 0.11.0: the sample track the pads play (0-7: tracks 9-16)
+	bank      int    // its bank on the pads (A-H: 0-7)
+	bankOf    [8]int // each sample track's bank, kept when you go to another
 	track     int
 	inited    bool
 	dirty     bool
@@ -121,11 +131,43 @@ func (d *padData) parse(line string) bool {
 	return false
 }
 
-func (a *app) slotIdx(pad int) int  { return a.pads.bank*16 + pad }
+func (a *app) slotIdx(pad int) int  { return a.pads.trk*trackPads + a.pads.bank*16 + pad }
 func (a *app) padSel() int          { return a.slotIdx(a.smp.sel) }
 func (a *app) pslot(i int) *padSlot { return &a.pads.s[max(0, min(padSlots-1, i))] }
 func bankName(b int) string         { return string(rune('A' + b)) }
-func slotName(i int) string         { return fmt.Sprintf("%s%02d", bankName(i/16), i%16+1) }
+
+// slotName (0.11.0): "T10 A05": the track, then its bank and pad
+func slotName(i int) string { return fmt.Sprintf("T%d %s", slotTrack(i)+1, padName(i)) }
+
+// padName: "A05": the bank and pad within its track
+func padName(i int) string { return fmt.Sprintf("%s%02d", bankName(i%trackPads/16), i%16+1) }
+
+func slotTrack(i int) int        { return 8 + i/trackPads }     // the sample track (8-15)
+func slotBank(i int) int         { return i % trackPads / 16 }  // its bank (0-7)
+func trackSlot(t, p int) int     { return (t-8)*trackPads + p } // pad p (0-127) of sample track t
+func bankSlot(t, b, pad int) int { return trackSlot(t, b*16+pad) }
+
+// sampleTrack (0.11.0): the sample track the pads play now (8-15)
+func (a *app) sampleTrack() int { return 8 + a.pads.trk }
+
+// setSampleTrack: the pads go to sample track t, on the bank it was left on
+func (a *app) setSampleTrack(t int) {
+	if t < 8 || t > 15 || t-8 == a.pads.trk {
+		return
+	}
+	a.pads.bankOf[a.pads.trk] = a.pads.bank
+	a.pads.trk = t - 8
+	a.pads.bank = a.pads.bankOf[a.pads.trk]
+}
+
+// setPadBank: the bank (A-H) of the sample track on the pads
+func (a *app) setPadBank(b int) {
+	a.pads.bank = (b%8 + 8) % 8
+	a.pads.bankOf[a.pads.trk] = a.pads.bank
+}
+
+// padNote: the note that plays slot i on its track
+func padNote(i int) int { return seq.PadNote(i % trackPads) }
 
 func (a *app) kitPath() string { return filepath.Join(a.user, "kit.json") }
 func (a *app) kitsDir() string {
@@ -149,7 +191,9 @@ func (a *app) padsInit() {
 		a.dsp.send("PTRK -1") // 0.9.28: tracks 9-16 play the pads
 	}
 	for i := range a.pads.s {
-		a.padLoad(i)
+		if !a.pads.s[i].empty() { // 0.11.0: the engine starts empty (1024 slots: no PCLR for each)
+			a.padLoad(i)
+		}
 	}
 	a.pads.keySent = [8]int{-1, -1, -1, -1, -1, -1, -1, -1}
 	for b := 0; b < 8; b++ {
@@ -157,7 +201,7 @@ func (a *app) padsInit() {
 	}
 }
 
-// keySend (0.9.52): tell the engine which pad bank b's track plays as keys
+// keySend (0.9.52): tell the engine which pad sample track 8+b plays as keys
 func (a *app) keySend(b, slot int) {
 	if a.dsp == nil || b < 0 || b > 7 || a.pads.keySent[b] == slot+1 {
 		return
@@ -175,13 +219,15 @@ func (a *app) kitApply(b []byte) bool {
 		return false
 	}
 	a.pads.keys = [8]int{}
-	for bank := 0; bank < 8; bank++ {
-		if name, ok := k.Keys[bankName(bank)]; ok {
-			for i := 0; i < padSlots; i++ {
-				if slotName(i) == name {
-					a.pads.keys[bank] = i + 1
-				}
-			}
+	for key, name := range k.Keys { // 0.11.0: "T10" -> "T10 A05" (before: bank "B" -> "B05", now track 10's A05)
+		b, i := -1, kitSlot(name)
+		if n, err := strconv.Atoi(strings.TrimPrefix(key, "T")); err == nil && strings.HasPrefix(key, "T") && n >= 9 && n <= 16 {
+			b = n - 9
+		} else if len(key) == 1 && key[0] >= 'A' && key[0] <= 'H' {
+			b = int(key[0] - 'A')
+		}
+		if b >= 0 && i >= 0 && slotTrack(i) == 8+b {
+			a.pads.keys[b] = i + 1
 		}
 	}
 	a.pads.keySent = [8]int{-1, -1, -1, -1, -1, -1, -1, -1}
@@ -189,12 +235,7 @@ func (a *app) kitApply(b []byte) bool {
 		a.pads.s[i] = newSlot()
 	}
 	for key, s := range k.Pads {
-		i := -1
-		if len(key) == 3 && key[0] >= 'A' && key[0] <= 'H' {
-			if n, err := strconv.Atoi(key[1:]); err == nil && n >= 1 && n <= 16 {
-				i = int(key[0]-'A')*16 + n - 1
-			}
-		}
+		i := kitSlot(key)
 		if i < 0 {
 			continue
 		}
@@ -210,15 +251,33 @@ func (a *app) kitApply(b []byte) bool {
 	return true
 }
 
+// kitSlot (0.11.0): the slot a kit key names: "T10 B05" (track 10, bank B,
+// pad 5), or the form before 0.11.0, "B05": bank B was track 10, so it is
+// track 10's bank A now (its notes 36-51 play it as they did).
+func kitSlot(key string) int {
+	key = strings.TrimSpace(key)
+	var t, n int
+	var b rune
+	if c, _ := fmt.Sscanf(key, "T%d %c%d", &t, &b, &n); c == 3 && t >= 9 && t <= 16 && b >= 'A' && b <= 'H' && n >= 1 && n <= 16 {
+		return bankSlot(t-1, int(b-'A'), n-1)
+	}
+	if len(key) == 3 && key[0] >= 'A' && key[0] <= 'H' {
+		if n, err := strconv.Atoi(key[1:]); err == nil && n >= 1 && n <= 16 {
+			return bankSlot(8+int(key[0]-'A'), 0, n-1)
+		}
+	}
+	return -1
+}
+
 func (a *app) kitJSON() []byte {
 	k := struct {
 		Version string             `json:"version"`
 		Pads    map[string]padSlot `json:"pads"`
-		Keys    map[string]string  `json:"keys,omitempty"` // 0.9.52: bank -> the pad played as keys
+		Keys    map[string]string  `json:"keys,omitempty"` // 0.9.52: track -> the pad played as keys
 	}{appVersion, map[string]padSlot{}, map[string]string{}}
 	for b, ks := range a.pads.keys {
 		if ks > 0 {
-			k.Keys[bankName(b)] = slotName(ks - 1)
+			k.Keys[fmt.Sprintf("T%d", 9+b)] = slotName(ks - 1)
 		}
 	}
 	for i, s := range a.pads.s {
@@ -574,4 +633,10 @@ func groupName(g int) string {
 		return "OFF"
 	}
 	return fmt.Sprint(g)
+}
+
+// padCut (0.11.3): one slice point of a pad's sound (RTS on a pad)
+type padCut struct {
+	T    float64 `json:"t"`    // seconds into the played part (IN .. OUT)
+	Slot int     `json:"slot"` // the pad it is on (-1: none)
 }

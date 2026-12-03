@@ -25,10 +25,10 @@ type preview struct {
 }
 
 type seqUI struct {
-	solo     [seq.Tracks]bool   // 0.9.24: SHIFT + pad 9-16 in TRACKS
-	muteMode int                // MUTE: off, track mutes, track solos, pad mutes, pad solos (0.9.29 order)
-	padSolo  [seq.Tracks]uint16 // 0.9.29 PAD SOLOS: a bit per pad of a sample track (not saved)
-	auto     map[string]float64 // 0.9.25: the selected track's locks on the playing step
+	solo     [seq.Tracks]bool        // 0.9.24: SHIFT + pad 9-16 in TRACKS
+	muteMode int                     // MUTE: off, track mutes, track solos, pad mutes, pad solos (0.9.29 order)
+	padSolo  [seq.Tracks]seq.PadBits // 0.9.29 PAD SOLOS: a bit per pad of a sample track (not saved; 0.11.0: 128)
+	auto     map[string]float64      // 0.9.25: the selected track's locks on the playing step
 	pad      [16][3]byte
 	padKnown [16]bool
 
@@ -65,7 +65,7 @@ type seqUI struct {
 	projNames [16]string
 	previews  []preview
 	flash     [seq.Tracks]time.Time
-	padHit    [128]time.Time // 0.9.32: a pad slot played by the sequence (MUTE: PAD pages)
+	padHit    [padSlots]time.Time // 0.9.32: a pad slot played by the sequence (MUTE: PAD pages)
 	lastPaint time.Time
 
 	// tour progress
@@ -115,6 +115,17 @@ var noteNames = []string{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "
 
 func noteName(n int) string { return fmt.Sprintf("%s%d", noteNames[n%12], n/12-1) }
 
+// stepNoteName (0.11.0): a step's note as it reads on track t: on a sample
+// track the pad it plays ("C05": bank C, pad 5), or the key note
+func stepNoteName(t, n int) string {
+	if seq.IsSample(t) {
+		if p := seq.NotePad(n); p >= 0 {
+			return padName(p)
+		}
+	}
+	return noteName(max(0, min(127, n)))
+}
+
 func (a *app) projectsDir() string { return filepath.Join(a.user, "projects") }
 
 func (a *app) pat() *seq.Pattern { return &a.proj.Pat[a.sq.viewPat] }
@@ -123,7 +134,7 @@ func (a *app) pat() *seq.Pattern { return &a.proj.Pat[a.sq.viewPat] }
 func (a *app) setProject(p *seq.Project) {
 	a.proj = p
 	a.sq.solo = [seq.Tracks]bool{}
-	a.sq.padSolo = [seq.Tracks]uint16{}
+	a.sq.padSolo = [seq.Tracks]seq.PadBits{}
 	a.dsp.lines(p.Commands())
 	a.sendPadSolos()
 	a.sq.playing, a.sq.posPat, a.sq.held, a.sq.recVal = false, -1, 0, nil
@@ -152,8 +163,8 @@ func (a *app) selectTrack(t int) {
 	a.sq.recVal = nil
 	a.accum = [3]float64{}
 	a.dsp.send("U %d", t)
-	if seq.IsSample(t) { // a sample track is its pad bank
-		a.pads.bank = t - 8
+	if seq.IsSample(t) { // the pads play this sample track (0.11.0: on the bank it was left on)
+		a.setSampleTrack(t)
 	}
 	a.dirty = true
 	a.paintPads()
@@ -742,12 +753,12 @@ func (a *app) loopButton(down bool) {
 func (a *app) patternsButton() {
 	a.sq.loopOpen = false
 	if a.mode == modePatterns && !a.sampOn() {
-		a.pads.bank = a.sq.patBank
+		a.setPadBank(a.sq.patBank) // 0.11.0: the same letter on the sample track's pads
 		a.setMode(modePlay)
 		a.mt.view = false
 		a.smp.sel = 0
 		a.samplerOpen(smpMap)
-		a.say("PAD MAP  ·  BANK " + bankName(a.pads.bank) + "  ·  SHIFT + LOOP: PATTERNS")
+		a.say(fmt.Sprintf("PAD MAP  ·  TRACK %d BANK %s  ·  SHIFT + LOOP: PATTERNS", a.sampleTrack()+1, bankName(a.pads.bank)))
 		return
 	}
 	if a.sampOn() {
@@ -875,6 +886,14 @@ func (a *app) onSeqButton(note byte) bool {
 			return false
 		}
 	case controls.BtnPadBank:
+		if a.sq.muteMode >= mutePads && !a.sampOn() { // 0.11.0: PAD MUTES / SOLOS: the track's next bank
+			a.setSampleTrack(a.muteSampleTrack())
+			a.setPadBank(a.pads.bank + map[bool]int{true: -1, false: 1}[a.shift])
+			a.say(fmt.Sprintf("PAD MUTES  ·  TRACK %d BANK %s", a.muteSampleTrack()+1, bankName(a.pads.bank)))
+			a.paintPads()
+			a.dirty = true
+			return true
+		}
 		if a.mode == modePatterns || a.songFace() { // 0.9.48: the next pattern bank (0.9.57: SONG too)
 			a.patBankStep(1)
 			return true
@@ -906,7 +925,13 @@ func (a *app) onSeqButton(note byte) bool {
 		if note == controls.BtnMinus {
 			d = -12
 		}
-		st.Note = max(0, min(127, st.Note+d))
+		if seq.IsSample(a.proj.Track) { // 0.11.0: a pad step moves a bank (16 pads) up / down
+			if p := seq.NotePad(st.Note); p >= 0 {
+				st.Note = seq.PadNote(max(0, min(trackPads-1, p+d/12*16)))
+			}
+		} else {
+			st.Note = max(0, min(127, st.Note+d))
+		}
 		a.sq.heldEdited = true
 		a.sendStep(a.sq.held - 1)
 		a.previewNote(a.proj.Track, st.Note, st.Vel)
@@ -1127,8 +1152,12 @@ func (a *app) onEngineLine(l string) {
 			for t := 0; t < seq.Tracks; t++ {
 				if st := &a.proj.Pat[p].S[t][s]; st.On {
 					a.sq.flash[t] = now
-					if t >= 8 && st.Note >= 36 && st.Note < 52 {
-						a.sq.padHit[(t-8)*16+st.Note-36] = now
+					if t >= 8 { // 0.11.0: every pad the step plays, any bank
+						for _, n := range st.Notes() {
+							if p := seq.NotePad(n.N); p >= 0 {
+								a.sq.padHit[trackSlot(t, p)] = now
+							}
+						}
 					}
 					if !a.proj.Tracks[t].Muted {
 						a.addHit(t, st.Note, st.Vel, s, a.proj.Pat[p].Len)
@@ -1166,7 +1195,7 @@ func (a *app) drawSeqStatus(y int) {
 	} else {
 		put(cGrey, "STOPPED")
 	}
-	put(cGrey, fmt.Sprintf("%d BPM", int(math.Round(a.proj.G["tempo"]))))
+	put(cGrey, bpmText(a.proj.G["tempo"])+" BPM")
 	if len(a.proj.Chain) > 0 {
 		put(cAmber, "CHAIN")
 	}
@@ -1260,7 +1289,7 @@ func (a *app) drawSeq() {
 		if a.sq.held > 0 {
 			st := &p.S[t][a.sq.held-1]
 			s.Text(6, 124, 1, cWhite, fmt.Sprintf("STEP %d  NOTE %s  VEL %d  %s  TIMING %+d%%",
-				a.sq.held, noteName(st.Note), int(st.Vel*99+0.5), gateName(st.Gate), int(math.Round(st.Micro*100))))
+				a.sq.held, stepNoteName(t, st.Note), int(st.Vel*99+0.5), gateName(st.Gate), int(math.Round(st.Micro*100))))
 			var ls []string
 			for _, l := range st.Locks {
 				ls = append(ls, fmt.Sprintf("%s %s", strings.ToUpper(strings.ReplaceAll(l.Key, "_", " ")), lockShow(l)))

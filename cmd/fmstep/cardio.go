@@ -408,7 +408,7 @@ func (p *padAudio) span(v0, z float64, cols int) (lo, hi []float64, line bool, p
 			b = a + 1
 		}
 		mn, mx := int16(32767), int16(-32768)
-		step := max(1, (b-a)/512) // at most 512 looks per column: steady time at any zoom
+		step := max(1, (b-a)/2048) // 0.11.9: up to 2048 looks per column (every sample under ~6 s at 284 px): transients aren't skipped
 		for i := a; i < b; i += step {
 			mn, mx = min(mn, p.sig[i]), max(mx, p.sig[i])
 		}

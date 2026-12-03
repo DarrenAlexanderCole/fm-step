@@ -163,8 +163,8 @@ func TestUndoRedo(t *testing.T) {
 	if a.octave != 0 {
 		t.Fatal("SHIFT + MINUS / PLUS moved the octave")
 	}
-	// a pad edit undoes too
-	a.pslot(5).Level = 0.3
+	// a pad edit undoes too (0.11.0: the undo list keeps the pads with a sound)
+	a.pslot(5).Path, a.pslot(5).Level = "/x/kick.wav", 0.3
 	a.histPoke()
 	a.histTick(time.Now().Add(3 * time.Second))
 	a.histUndo()

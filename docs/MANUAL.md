@@ -87,7 +87,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ### 4. Pick a track and shape its sound
 
-- **Tracks 1–8 are synths**: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE. **Tracks 9–16 are sample tracks** (16 pads each).
+- **Tracks 1–8 are synths**: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE. **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
 - Press **SEQ** for the **tracks view**: all 16 tracks' notes. **Pads 1–8 pick a track**, pads 9–16 mute. Pick track 5 (the bass), then press **SAMPLE** to open the selected track's **sound**: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.
 - The eight sound pages: **INSTRUMENT** (pick the synth and its factory sounds), **VOICE**, **OSCILLATOR**, **GAIN + COMP**, **LFO**, **AMP**, **SUB + FILTER**, **EQ**. Play the pads to hear the selected track; **− / +** change the octave.
 - **EQ**: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.
@@ -117,17 +117,18 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **SHIFT + LOOP** opens **PATTERNS**: 128 patterns in banks A–H. Tap a pad to play that pattern; **SHIFT + pads** chain patterns.
 - **LOOP + pad** sets the playing pattern's **length**: pads 1–7 = 1, 2, 4, 8 steps, 1, 2, 4 bars; pads 15 / 16 = one step less / more.
 - **SEQ RECORD** arms recording: pads record notes, knobs record locks. **NOTE REPEAT + pads** rolls notes (tap NOTE REPEAT for the next rate).
-- **TAP TEMPO**: tap the tempo, or hold it + DATA (1 BPM per click). Hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL.
+- **TAP TEMPO**: tap the tempo, or hold it + DATA (1 BPM per click; **+ SHIFT: 0.01 BPM**, for tempos like 120.84). Hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL.
 
 ### 8. Samples: record, chop, play
 
 ![SAMPLE IN with the input EQ](press/now/samplein-eq.png)
 
-- **SAMPLE SELECT** opens the sampler's **LIBRARY**: your MIXTAPE takes, then the WAVs and kits in `FMSTEP/samples` on the card. Hit a pad to choose which pad gets the sound, **DATA** picks, the **middle** button listens, **right** (or PUSH) loads it onto the pad. A folder opens; a saved **kit** loads all 16 pads at once.
-- **SHIFT + PUSH** in the LIBRARY **chops** the pick into 16 equal pieces across the bank's 16 pads, ready to play.
+- **SAMPLE SELECT** opens the sampler's **LIBRARY**: your MIXTAPE takes, then the WAVs and kits in `FMSTEP/samples` on the card. Hit a pad to choose which pad gets the sound, **DATA** picks, the **middle** button listens, **right** (or PUSH) loads it onto the pad. A folder opens; a saved **kit** loads every sample track's pads at once.
+- **SHIFT + PUSH** in the LIBRARY **chops** the pick into 16 equal pieces across the 16 pads of the bank on screen, ready to play.
 - An empty pad asks first: **left** for SAMPLE IN, **right** for the LIBRARY.
 - **SAMPLE IN** records onto a pad from the rear inputs, a phone or computer over USB-C, or FM-STEP's own mix, with an input EQ, a level meter, and the key and BPM it hears.
-- **RTS** (the **left** button in SAMPLE IN) slices in real time: play the music, and **each pad you tap cuts a slice onto that pad**, from that moment to your next tap. The first tap starts the take; **PAD BANK** carries on onto the next sample track; **left** again finishes and cuts the slices. Then **CHOP** to shape them.
+- **RTS** (the **left** button in SAMPLE IN) slices in real time: play the music, and **each pad you tap cuts a slice onto that pad**, from that moment to your next tap. The first tap starts the take; **PAD BANK** carries on onto the track's next bank; **left** (or **STOP**) finishes and cuts the slices; **K3 SNAP** puts each tap on the beat (1/16 to start). Then **CHOP** to shape them.
+- **RTS on a pad**: a sound already on a pad slices the same way. Open it in CHOP, go to **TRIM**, press **left**, then pad 1: the sound plays from IN, and each next pad you tap (2, 3, 4...) ends the slice playing and starts the next one there; past pad 16 the next bank comes up. When the sound ends it just stops. A slice's pad plays from that slice to the end, so pad 1 again plays it all and lets you re-cut it; **K1** and **K3** move the playing slice's start and end, **DATA** zooms, **ERASE + left** clears the slices and starts over. A slice's start stays put: its pad always plays from it, so you can jam; to move one, use K1, or ERASE + its pad and cut it again while the sound plays. SHIFT + middle copies the slice of the pad you hit last to another pad. To place a mark exactly: zoom in with DATA, turn K1 (start) or K3 (end) to grab it, move it with DATA (a pixel a click), and PUSH to set it. SHIFT + DATA zooms with the view riding the playhead. The slice points stay with the pad: come back with **left** on TRIM, **DATA** picks a slice, **SHIFT + middle** sends it to the next pad you tap, **SHIFT + right** sends them all from pad 1 of the bank, **ERASE + pad** empties a pad.
 - **CHOP** opens the picked pad in the **pad shaper**, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. **TRIM** shows the real waveform down to single samples; **KEY** plays one pad's sound across all 16 pads as keys.
 
 ### 9. Mix and perform

@@ -28,12 +28,12 @@ func padBox(i int, y0 float64) (x, y, w, h float64) {
 func (a *app) trackName(t int) string {
 	if seq.IsSample(t) {
 		n := 0
-		for p := 0; p < 16; p++ {
-			if !a.pads.s[(t-8)*16+p].empty() {
+		for p := 0; p < trackPads; p++ { // 0.11.0: all 8 banks of the track
+			if !a.pads.s[trackSlot(t, p)].empty() {
 				n++
 			}
 		}
-		return fmt.Sprintf("BANK %s · %d", bankName(t-8), n)
+		return fmt.Sprintf("SAMPLES · %d", n)
 	}
 	n := strings.ToUpper(a.proj.Tracks[t].Sound.Name)
 	if len(n) > 11 {
@@ -118,16 +118,30 @@ func (a *app) muteSampleTrack() int {
 	if seq.IsSample(a.proj.Track) {
 		return a.proj.Track
 	}
-	return 8 + a.pads.bank
+	return a.sampleTrack()
+}
+
+// trackBank (0.11.0): the bank sample track t shows on the pads
+func (a *app) trackBank(t int) int {
+	if t-8 == a.pads.trk {
+		return a.pads.bank
+	}
+	return a.pads.bankOf[max(0, min(7, t-8))]
+}
+
+// muteSlot: the slot MUTE's pad i stands for (PAD MUTES / PAD SOLOS)
+func (a *app) muteSlot(i int) int {
+	st := a.muteSampleTrack()
+	return bankSlot(st, a.trackBank(st), i)
 }
 
 func (a *app) muteButton() {
 	if a.shift {
 		for t := range a.proj.Tracks {
 			a.proj.Tracks[t].Muted = false
-			a.proj.Tracks[t].PadMute = 0
+			a.proj.Tracks[t].PadMute = seq.PadBits{}
 			a.sq.solo[t] = false
-			a.sq.padSolo[t] = 0
+			a.sq.padSolo[t] = seq.PadBits{}
 		}
 		a.sendMutes()
 		a.sendPadMutes()
@@ -140,7 +154,7 @@ func (a *app) muteButton() {
 			a.sq.muteMode = muteTracks
 		}
 		st := a.muteSampleTrack()
-		bank := fmt.Sprintf("TRACK %d (BANK %s)", st+1, bankName(st-8))
+		bank := fmt.Sprintf("TRACK %d BANK %s  ·  PAD BANK: A-H", st+1, bankName(a.trackBank(st)))
 		a.say([]string{"", "TRACK MUTES  ·  PADS 1-16", "TRACK SOLOS  ·  PADS 1-16", "PAD MUTES  ·  " + bank, "PAD SOLOS  ·  " + bank}[a.sq.muteMode])
 	}
 	a.paintPads()
@@ -148,18 +162,24 @@ func (a *app) muteButton() {
 }
 
 func (a *app) sendPadMutes() {
-	for t := 8; t < seq.Tracks; t++ {
-		for p := 0; p < 16; p++ {
-			a.dsp.send("PMUTE %d %d", (t-8)*16+p, (a.proj.Tracks[t].PadMute>>p)&1)
+	for t := 8; t < seq.Tracks; t++ { // 0.11.0: all 128 pads of each track: clear, then the muted ones
+		a.dsp.send("PMUTECLR %d", t-8)
+		for p := 0; p < trackPads; p++ {
+			if a.proj.Tracks[t].PadMute.Get(p) {
+				a.dsp.send("PMUTE %d 1", trackSlot(t, p))
+			}
 		}
 	}
 }
 
 // sendPadSolos (0.9.29): pad solos, like track solos, are not saved
 func (a *app) sendPadSolos() {
+	a.dsp.send("PSOLOCLR")
 	for t := 8; t < seq.Tracks; t++ {
-		for p := 0; p < 16; p++ {
-			a.dsp.send("PSOLO %d %d", (t-8)*16+p, (a.sq.padSolo[t]>>p)&1)
+		for p := 0; p < trackPads; p++ {
+			if a.sq.padSolo[t].Get(p) {
+				a.dsp.send("PSOLO %d 1", trackSlot(t, p))
+			}
 		}
 	}
 }
@@ -172,19 +192,16 @@ func (a *app) mutePad(idx int) {
 	case muteSolo:
 		a.toggleSolo(idx)
 	case mutePads:
-		t := a.muteSampleTrack()
-		tr := &a.proj.Tracks[t]
-		tr.PadMute ^= 1 << idx
-		on := (tr.PadMute>>idx)&1 == 1
-		a.dsp.send("PMUTE %d %d", (t-8)*16+idx, b2i(on))
+		t, sl := a.muteSampleTrack(), a.muteSlot(idx)
+		on := a.proj.Tracks[t].PadMute.Toggle(sl % trackPads)
+		a.dsp.send("PMUTE %d %d", sl, b2i(on))
 		a.sq.projDirty = true
-		a.say(fmt.Sprintf("%s%02d %s", bankName(t-8), idx+1, map[bool]string{true: "MUTED IN THE SEQUENCE", false: "ON"}[on]))
+		a.say(fmt.Sprintf("%s %s", slotName(sl), map[bool]string{true: "MUTED IN THE SEQUENCE", false: "ON"}[on]))
 	case mutePadSolo:
-		t := a.muteSampleTrack()
-		a.sq.padSolo[t] ^= 1 << idx
-		on := (a.sq.padSolo[t]>>idx)&1 == 1
-		a.dsp.send("PSOLO %d %d", (t-8)*16+idx, b2i(on))
-		a.say(fmt.Sprintf("%s%02d %s", bankName(t-8), idx+1, map[bool]string{true: "SOLO", false: "SOLO OFF"}[on]))
+		t, sl := a.muteSampleTrack(), a.muteSlot(idx)
+		on := a.sq.padSolo[t].Toggle(sl % trackPads)
+		a.dsp.send("PSOLO %d %d", sl, b2i(on))
+		a.say(fmt.Sprintf("%s %s", slotName(sl), map[bool]string{true: "SOLO", false: "SOLO OFF"}[on]))
 	}
 	a.paintPads()
 	a.dirty = true
@@ -203,7 +220,7 @@ func (a *app) muteActivity(i int) float64 {
 	}
 	switch a.sq.muteMode {
 	case mutePads, mutePadSolo:
-		return decay(a.sq.padHit[(a.muteSampleTrack()-8)*16+i])
+		return decay(a.sq.padHit[a.muteSlot(i)])
 	}
 	v := 0.0
 	if a.dsp != nil {
@@ -228,13 +245,13 @@ func (a *app) paintMutePads() {
 		case muteSolo:
 			on = a.sq.solo[i]
 		case mutePads:
-			t := a.muteSampleTrack()
+			t, sl := a.muteSampleTrack(), a.muteSlot(i)
 			c = trackColours[t]
-			on = (a.proj.Tracks[t].PadMute>>i)&1 == 0 && !a.pads.s[(t-8)*16+i].empty()
+			on = !a.proj.Tracks[t].PadMute.Get(sl%trackPads) && !a.pads.s[sl].empty()
 		case mutePadSolo:
-			t := a.muteSampleTrack()
+			t, sl := a.muteSampleTrack(), a.muteSlot(i)
 			c = trackColours[t]
-			on = (a.sq.padSolo[t]>>i)&1 == 1
+			on = a.sq.padSolo[t].Get(sl % trackPads)
 		}
 		act := a.muteActivity(i) // 0.9.32: bright while it sounds
 		// 0.9.49: muted (or not soloed) is dark: off is off, for quick calls
@@ -267,14 +284,14 @@ func (a *app) drawMutes(c *gfx.Canvas) {
 		case muteSolo:
 			on = a.sq.solo[i]
 		case mutePads:
-			on = (a.proj.Tracks[st].PadMute>>i)&1 == 0
+			on = !a.proj.Tracks[st].PadMute.Get(a.muteSlot(i) % trackPads)
 		case mutePadSolo:
-			on = (a.sq.padSolo[st]>>i)&1 == 1
+			on = a.sq.padSolo[st].Get(a.muteSlot(i) % trackPads)
 		}
 		if padPage {
 			col = tcol(st)
-			slot := (st-8)*16 + i
-			name = slotName(slot)
+			slot := a.muteSlot(i)
+			name = padName(slot)
 			if s := a.pads.s[slot]; !s.empty() && s.Name != "" {
 				name += " " + s.Name
 			}
@@ -307,10 +324,10 @@ func (a *app) drawMutes(c *gfx.Canvas) {
 			c.Text(x+70, y+26, "SOLO", gfx.Small, shLime, gfx.Right|gfx.Mid)
 		}
 	}
-	bank := fmt.Sprintf("TRACK %d (BANK %s)", st+1, bankName(st-8))
+	bank := fmt.Sprintf("T%d BANK %s", st+1, bankName(a.trackBank(st)))
 	hint := []string{"PADS: MUTE A TRACK  ·  MUTE: TRACK SOLOS",
 		"PADS: SOLO A TRACK  ·  MUTE: PAD MUTES",
-		"PADS: MUTE A PAD OF " + bank + "  ·  MUTE: PAD SOLOS",
+		"PADS: MUTE A PAD OF " + bank + "  ·  PAD BANK: A-H",
 		"PADS: SOLO A PAD OF " + bank + "  ·  SHIFT + MUTE: ALL CLEAR"}[page]
 	a.uiBottom(c, hint)
 	a.animate(time.Now().Add(120 * time.Millisecond)) // the activity moves
@@ -320,18 +337,19 @@ func (a *app) drawMutes(c *gfx.Canvas) {
 func (a *app) drawSampleTrack(c *gfx.Canvas) {
 	t := a.proj.Track
 	c.Text(10, 33, fmt.Sprintf("TRACK %d", t+1), gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(110, 34, "SAMPLES · BANK "+bankName(t-8), gfx.Small, uDim, gfx.Left|gfx.Mid)
+	tb := a.trackBank(t)
+	c.Text(110, 34, "SAMPLES · BANK "+bankName(tb)+" (PAD BANK: A-H)", gfx.Small, uDim, gfx.Left|gfx.Mid)
 	for p := 0; p < 16; p++ {
 		x, y, w, h := padBox(p, 46)
 		h = 30
 		y = 46 + float64(3-p/4)*33
-		s := &a.pads.s[(t-8)*16+p]
+		s := &a.pads.s[bankSlot(t, tb, p)]
 		glass(c, x, y, w, h, 5, tcol(t))
 		c.Text(x+5, y+8, fmt.Sprintf("%02d", p+1), gfx.Small, uDim, gfx.Left|gfx.Mid)
 		if s.empty() {
 			continue
 		}
-		if pk := a.padPeaks((t-8)*16 + p); len(pk) > 0 {
+		if pk := a.padPeaks(bankSlot(t, tb, p)); len(pk) > 0 {
 			for k := 0; k < 60; k++ {
 				v := pk[k*len(pk)/60]
 				c.Line(x+8+float64(k), y+19-v*7, x+8+float64(k), y+19+v*7, 1, tcol(t), 0.8)

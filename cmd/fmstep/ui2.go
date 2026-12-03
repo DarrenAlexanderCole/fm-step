@@ -85,6 +85,9 @@ func (a *app) drawTracksV2(c *gfx.Canvas) {
 		c.Text(cx, 54.5, fmt.Sprintf("%d", t+1), gfx.Label, uBG, gfx.Center|gfx.Mid)
 		// sound name (two short lines) and model
 		name := strings.ToUpper(tr.Sound.Name)
+		if seq.IsSample(t) {
+			name = "SAMPLES" // 0.11.0: banks A-H on every sample track (PADS X below: the one on the pads)
+		}
 		l1, l2 := splitName(name, 6)
 		nc := uint32(uText)
 		if tr.Muted {
@@ -96,7 +99,7 @@ func (a *app) drawTracksV2(c *gfx.Canvas) {
 		}
 		eng := int(sound.Complete(tr.Sound).P["engine"])
 		if seq.IsSample(t) {
-			c.Text(cx, 90, "PADS "+bankName(t-8), gfx.Small, uFaint, gfx.Center|gfx.Mid)
+			c.Text(cx, 90, "PADS "+bankName(a.trackBank(t)), gfx.Small, uFaint, gfx.Center|gfx.Mid)
 		} else if eng >= 0 && eng < len(engineNames) {
 			m := strings.ToUpper(engineNames[eng])
 			if len(m) > 7 {

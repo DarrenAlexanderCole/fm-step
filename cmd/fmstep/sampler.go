@@ -373,6 +373,7 @@ func (a *app) smpLeave() {
 	if !a.in.rtsTake {
 		a.in.rts = false
 	}
+	a.prtsEnd() // 0.11.1: leaving ends RTS on a pad (a playing one is cut first)
 	a.inActive(false)
 	a.mtListenStop()
 	if a.pads.dirty { // 0.9.31: in the background (was on the spot, on the UI loop)

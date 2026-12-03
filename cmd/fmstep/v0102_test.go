@@ -64,6 +64,7 @@ func writeRtsWav(t *testing.T, path string, n int) {
 
 func TestRtsTakeOntoPads(t *testing.T) {
 	a, w := chopApp(t)
+	a.char["rts_snap"] = 0 // 0.11.1: exact tap times here (SNAP has its own test)
 	if !seq.IsSample(a.proj.Track) || a.proj.Track != 8+a.pads.bank {
 		t.Fatalf("the sampler should select the sample track: track %d bank %d", a.proj.Track, a.pads.bank)
 	}
@@ -79,14 +80,14 @@ func TestRtsTakeOntoPads(t *testing.T) {
 	if !a.in.rtsTake || !a.pads.recOn || !sentHas(w, fmt.Sprintf("PREC %d 0 0", a.slotIdx(0))) {
 		t.Fatalf("take: %t %q", a.in.rtsTake, w.String())
 	}
-	// two more taps on this track, one on the next track (PAD BANK keeps the take going)
+	// two more taps on this bank, one on the next bank of the same track (0.11.0: PAD BANK keeps the take going)
 	a.pads.recStart = time.Now().Add(-1 * time.Second)
 	a.onPad(3, 100, true)
 	a.pads.recStart = time.Now().Add(-2 * time.Second)
 	a.onPad(5, 100, true)
-	bank0 := a.pads.bank
+	bank0, trk0 := a.pads.bank, a.proj.Track
 	a.onButton(controls.BtnPadBank, true)
-	if a.smp.view != smpRecIn || a.pads.bank != (bank0+1)%8 || a.proj.Track != 8+a.pads.bank || !a.in.rtsTake {
+	if a.smp.view != smpRecIn || a.pads.bank != (bank0+1)%8 || a.proj.Track != trk0 || a.sampleTrack() != trk0 || !a.in.rtsTake {
 		t.Fatalf("pad bank in RTS: view %d bank %d track %d take %t", a.smp.view, a.pads.bank, a.proj.Track, a.in.rtsTake)
 	}
 	a.pads.recStart = time.Now().Add(-3 * time.Second)
@@ -134,15 +135,15 @@ func TestChopMovesToSampleTrack(t *testing.T) {
 	a.setMode(modePlay)
 	a.padsInit()
 	a.selectTrack(2)
-	a.pads.bank = 3
+	a.setSampleTrack(11) // the sample track last used
 	a.onButton(controls.BtnChop, true)
 	a.onButton(controls.BtnChop, false)
 	if !a.sampOn() || a.proj.Track != 11 {
 		t.Fatalf("CHOP from track 3: sampler %t track %d", a.sampOn(), a.proj.Track+1)
 	}
 	a.onButton(controls.BtnPadBank, true) // the banks view
-	a.onButton(controls.BtnPadBank, true) // the next bank: the track follows
-	if a.pads.bank != 4 || a.proj.Track != 12 {
+	a.onButton(controls.BtnPadBank, true) // the next bank: 0.11.0: the track stays (its own banks A-H)
+	if a.pads.bank != 1 || a.proj.Track != 11 || a.pslot(a.slotIdx(0)) != &a.pads.s[trackSlot(11, 16)] {
 		t.Fatalf("bank %d track %d", a.pads.bank, a.proj.Track+1)
 	}
 }

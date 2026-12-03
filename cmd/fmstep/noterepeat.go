@@ -95,7 +95,7 @@ func (a *app) nrTarget(idx int) (int, int, bool) {
 		if a.pslot(a.slotIdx(idx)).empty() {
 			return 0, 0, false
 		}
-		return 8 + a.pads.bank, 36 + idx, true
+		return a.sampleTrack(), padNote(a.slotIdx(idx)), true
 	}
 	switch a.mode {
 	case modePlay, modeStep:
@@ -108,7 +108,7 @@ func (a *app) nrTarget(idx int) (int, int, bool) {
 	t := a.proj.Track
 	note := a.padNote(idx)
 	if seq.IsSample(t) {
-		note = 36 + idx
+		note = padNote(bankSlot(t, a.trackBank(t), idx)) // 0.11.0: the bank on the pads
 	}
 	return t, note, true
 }
