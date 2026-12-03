@@ -454,7 +454,7 @@ func TestPadRtsRetriggerAndEdit(t *testing.T) {
 	}
 	a.in.prtsSel = 1
 	// K1: slice 2 starts later; slice 1 ends there too
-	step := math.Max(0.002, 8.0/300)
+	step := 8.0 / 2000 // 0.11.8: K1 / K3 are the fine moves
 	a.prtsKnob(0, 10)
 	a.prtsTick()
 	a.in.prtsEditAt = time.Now().Add(-time.Second)
@@ -551,11 +551,14 @@ func TestPadRtsSession(t *testing.T) {
 	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 16 {
 		t.Fatalf("slice 16 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
 	}
-	// DATA zooms on the playhead
+	// 0.11.8: SHIFT + DATA zooms riding the playhead (FOLLOW)
+	a.in.prtsGrab = 0
+	a.shift = true
 	a.smpData(1)
 	a.smpData(1)
+	a.shift = false
 	v0, v1 := a.prtsView()
-	if a.in.prtsZoom != 4 || math.Abs((v1-v0)-2) > 1e-6 || a.prtsNow() < v0 || a.prtsNow() > v1 {
+	if a.in.prtsZoom != 4 || !a.in.prtsFollow || math.Abs((v1-v0)-2) > 1e-6 || a.prtsNow() < v0 || a.prtsNow() > v1 {
 		t.Fatalf("zoom %.0f view %.2f-%.2f now %.2f", a.in.prtsZoom, v0, v1, a.prtsNow())
 	}
 	shotPNG(t, a, "v0115-pad-rts-session")
@@ -660,5 +663,57 @@ func TestPadRtsPointsStayAndSend(t *testing.T) {
 	}
 	if len(a.prtsOrder()) != 4 || !a.in.prtsTake {
 		t.Fatal("send leaves the map and the sound alone")
+	}
+}
+
+// 0.11.8: zoom stays where you put it; K1 grabs START, DATA moves it a pixel
+// of the view a click, PUSH sets it (the pads follow) and plays the slice
+func TestPadRtsGrabMarkWithData(t *testing.T) {
+	a, w := chopApp(t)
+	a.char["rts_snap"] = 0
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 8, 8*48000
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	ago := func(secs float64) { a.in.prtsStart = time.Now().Add(-time.Duration(secs * float64(time.Second))) }
+	a.onPad(0, 100, true)
+	ago(2)
+	a.onPad(1, 100, true) // slice 2 at 2
+	ago(4)
+	a.onPad(2, 100, true) // slice 3 at 4
+	a.onButton(controls.BtnStop, true)
+	a.onPad(1, 100, true) // pick slice 2 (it plays)
+	// zoom: the view stays on slice 2 while it plays, it doesn't ride the playhead
+	a.smpData(1)
+	a.smpData(1)
+	a.smpData(1) // 8x: 1 s
+	ago(3)
+	v0, v1 := a.prtsView()
+	if a.in.prtsFollow || v1-v0 != 1 || v0 > 2 || v1 < 2 {
+		t.Fatalf("zoom stays on the slice: %.2f-%.2f follow %t", v0, v1, a.in.prtsFollow)
+	}
+	// K1 grabs START (a fine move), DATA moves it a pixel a click
+	a.smpKnob(0, 1)
+	if a.in.prtsGrab != 1 {
+		t.Fatal("K1 grabs START")
+	}
+	t0, _ := a.prtsGrabT()
+	a.smpData(1)
+	a.smpData(1)
+	t1, _ := a.prtsGrabT()
+	if d := t1 - t0; math.Abs(d-2.0/284) > 1e-6 {
+		t.Fatalf("DATA: a pixel of a 1 s view a click: moved %.5f", d)
+	}
+	shotPNG(t, a, "v0118-pad-rts-grab")
+	// PUSH sets it: the grab ends, the slice plays from its new start
+	a.onButton(controls.BtnStop, true)
+	w.Reset()
+	a.onButton(controls.BtnDataPush, true)
+	if a.in.prtsGrab != 0 || !a.in.prtsTake || !sentHas(w, fmt.Sprintf("PN %d 1 %.4f", src, t1)) {
+		t.Fatalf("push sets and plays: grab %d %q", a.in.prtsGrab, w.String())
+	}
+	if p2 := a.pslot(a.slotIdx(1)); math.Abs(p2.Start-(2+t1)) > 0.011 {
+		t.Fatalf("the pad follows the set mark: %.4f want %.4f", p2.Start, 2+t1)
 	}
 }

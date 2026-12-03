@@ -65,6 +65,10 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C12l | While slice 1 plays on past slice 3, tap an empty pad | a new slice there; slices 2 and 3 stay |
 | C12m | ERASE + pad 2 (playing or not), then tap pad 2 while the sound plays | its mark goes, then comes back where you tapped |
 | C12n | Hit pad 3, SHIFT + middle (it says SEND SLICE 3 (A03)), PAD BANK to H, a pad | that pad plays slice 3; pad 3 still has it |
+| C12o | **0.11.8** Hit a slice's pad, DATA to zoom while it plays | the view stays on that slice (no riding the playhead) |
+| C12p | SHIFT + DATA | zooms and FOLLOW shows: the view rides the playhead |
+| C12q | Turn K1 a click, then DATA, then PUSH (hit the pad between to hear it) | START grabbed (bright, START [DATA]); DATA moves it a pixel a click; PUSH sets it and plays the slice from there |
+| C12r | PAD BANK through the banks in the RTS screen | the little pads show every sound on that bank (dim), the slices bright; the bank strip lights B, C... where there are sounds |
 | C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |

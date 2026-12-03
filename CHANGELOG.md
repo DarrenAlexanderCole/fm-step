@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.8 — in progress (RTS on a pad: mark with the encoder; zoom stays put; see what's on the pads)
+- **Set a mark with the big encoder.** Turn **K1** (START) or **K3** (END) and that mark is grabbed: it turns bright on the wave and the view centres on it. Now **DATA moves it one pixel of the view a click**, so the closer you zoom, the finer it goes. **K1 / K3 still make fine moves** (a tenth of a pixel). **PUSH sets it**: the pads take the new point and the slice plays from it. Keep hitting pads to retrigger while you get it right. **SHIFT + DATA zooms in and out on the grabbed mark.** Before, K1 / K3 moved a 300th of the view per step and were hard to land exactly.
+- **The zoom stays where you put it**, on the picked slice (or the grabbed mark), instead of riding the playhead. **SHIFT + DATA zooms with FOLLOW**: the view rides the playhead (shown as FOLLOW on the wave).
+- **The pads on the RTS screen show every sound on the bank**, so you can see what a cut would replace. This sound's slices are bright, other sounds dim, the pad being cut red, and empty pads outlined. **A strip of the track's 8 banks** lights the banks that hold sounds, with the bank on the pads framed. On 3 Dec the copies sent to banks B, C and G didn't show at all, because only this sound's own slices were drawn.
+
 ## 0.11.7 — in progress (RTS on a pad: start points stay put; SEND sends the right slice)
 - **A slice's start point stays put once it is set.** Hitting a slice's pad always plays the sound from that slice (playing or not, again and again), so you can jam on the pads. In 0.11.5 / 0.11.6 a later slice's pad, hit while an earlier one played, moved that slice's start to the moment you hit it. On 3 Dec that kept reshuffling the slices (slice 2 ended up on A04 and slice 4 on A02). A new slice is cut only on a pad with no slice, while the sound plays, and it no longer drops the points it plays past.
 - **ERASE + pad clears that slice**: the pad empties and its start point goes (the slice before it runs on to the next point). Tap the pad while the sound plays to give it a new start. This works while it plays too. Only K1 moves a start point otherwise.

@@ -133,6 +133,8 @@ type inState struct {
 	prtsEditAt time.Time // K1 / K3 moved a point: the pads follow once it settles
 	prtsEdit   bool
 	prtsZoom   float64 // 0.11.5: DATA zooms the wave (1 = all of it)
+	prtsGrab   int     // 0.11.8: the mark DATA moves: 0 none, 1 START (K1), 2 END (K3)
+	prtsFollow bool    // 0.11.8: the view rides the playhead (SHIFT + DATA)
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }

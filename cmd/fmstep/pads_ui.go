@@ -365,6 +365,10 @@ func (a *app) smpScreen(b int) {
 }
 
 func (a *app) smpPush() {
+	if a.in.prts && a.smp.view == smpShaper { // 0.11.8: RTS on a pad: PUSH sets the grabbed mark
+		a.prtsPush()
+		return
+	}
 	if a.smp.view == smpShaper && a.pui.page == pageKey && !a.pui.track && a.smp.ask < 0 { // 0.9.52 KEY: keep as keys
 		if !a.pslot(a.padSel()).empty() {
 			a.keyKeep()
@@ -418,7 +422,7 @@ func (a *app) smpData(d2 byte) {
 	if d2 > 64 {
 		d = -1
 	}
-	if a.in.prts && a.smp.view == smpShaper { // 0.11.3: RTS on a pad: DATA picks a slice
+	if a.in.prts && a.smp.view == smpShaper { // 0.11.3: RTS on a pad (0.11.8: DATA zooms / moves the grabbed mark)
 		a.prtsData(d)
 		return
 	}
