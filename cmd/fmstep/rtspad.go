@@ -662,15 +662,7 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	v0, v1 := a.prtsView() // 0.11.5: DATA zooms
 	cols := int(gx1 - gx0)
 	if length > 0 && v1 > v0 {
-		tot := int(float64(cols) * length / (v1 - v0))
-		if wv := a.padWave(src, max(2, tot)); len(wv) > 0 {
-			o := int(float64(tot) * v0 / length)
-			for k := 0; k < cols && o+k < len(wv); k++ {
-				v := wv[o+k]
-				x := gx0 + float64(k)
-				c.Line(x, ym-v*24, x, ym+v*24, 1, col, 0.55)
-			}
-		}
+		a.prtsDrawWave(c, gx0, gx1, ym, 27, v0, v1, cols, col)
 	}
 	X := func(t float64) float64 {
 		if v1 <= v0 {
@@ -939,4 +931,65 @@ func (a *app) prtsPush() {
 	}
 	a.paintPads()
 	a.dirty = true
+}
+
+// prtsDrawWave (0.11.9): the sound's real wave for the view [v0, v1] (seconds
+// into the played part), from the pad's audio in memory like TRIM: each
+// pixel's lowest and highest value at the whole sound's scale, and close in
+// a line through the samples (dots once they are far apart), so transients
+// show for slicing. Until the audio is in memory, the old overview.
+func (a *app) prtsDrawWave(c *gfx.Canvas, gx0, gx1, ym, amp, v0, v1 float64, cols int, col uint32) {
+	src := a.in.prtsSrc
+	s := a.pslot(src)
+	taken := a.padTaken(src)
+	if taken <= 0 {
+		return
+	}
+	c.Line(gx0, ym, gx1, ym, 0.6, uLine, 0.6) // the zero line
+	sv0 := (s.In*taken + v0) / taken          // the view as 0..1 of what was taken
+	z := (v1 - v0) / taken
+	ex := func(v float64) float64 { return gx0 + (v-sv0)/z*(gx1-gx0) }
+	yv := func(v float64) float64 { return ym - math.Max(-1, math.Min(1, v))*amp }
+	if pa := cio.Audio(s.Path, s.Start, taken); pa != nil && len(pa.sig) > 0 {
+		lo, hi, line, pos, vals := pa.span(sv0, z, cols)
+		if line {
+			dots := len(pos) > 1 && ex(pos[1])-ex(pos[0]) >= 4
+			for k := 1; k < len(pos); k++ {
+				xa, xb := ex(pos[k-1]), ex(pos[k])
+				if xb < gx0 || xa > gx1 {
+					continue
+				}
+				c.Line(math.Max(gx0, xa), yv(vals[k-1]), math.Min(gx1, xb), yv(vals[k]), 1.3, col, 0.95)
+			}
+			if dots {
+				for k := range pos {
+					if x := ex(pos[k]); x >= gx0 && x <= gx1 {
+						c.Circle(x, yv(vals[k]), 1.6, col, 1)
+					}
+				}
+			}
+			return
+		}
+		for k := range hi {
+			x := gx0 + float64(k)
+			ya, yb := yv(hi[k]), yv(lo[k])
+			if yb-ya < 1 {
+				yb = ya + 1
+			}
+			c.Line(x, ya, x, yb, 1, col, 0.75)
+		}
+		return
+	}
+	length := v1 - v0
+	_, full, _ := a.prtsRegion()
+	tot := int(float64(cols) * full / length)
+	if wv := a.padWave(src, max(2, tot)); len(wv) > 0 {
+		o := int(float64(tot) * v0 / full)
+		for k := 0; k < cols && o+k < len(wv); k++ {
+			v := wv[o+k]
+			x := gx0 + float64(k)
+			c.Line(x, ym-v*amp, x, ym+v*amp, 1, col, 0.4)
+		}
+	}
+	a.animate(time.Now().Add(100 * time.Millisecond)) // drawn again once the audio is in
 }

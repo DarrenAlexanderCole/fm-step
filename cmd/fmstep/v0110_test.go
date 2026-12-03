@@ -717,3 +717,65 @@ func TestPadRtsGrabMarkWithData(t *testing.T) {
 		t.Fatalf("the pad follows the set mark: %.4f want %.4f", p2.Start, 2+t1)
 	}
 }
+
+// 0.11.9: the RTS wave is the real audio (lowest / highest per pixel, close
+// in a line through the samples), not the 1024-point overview: transients
+// show for slicing
+func TestPadRtsRealWave(t *testing.T) {
+	a, _ := chopApp(t)
+	a.char["rts_snap"] = 0
+	path := filepath.Join(t.TempDir(), "drums.wav")
+	const n = 96000 // 2 s, 16-bit stereo: a hit every half second
+	b := make([]byte, 44+n*4)
+	copy(b, "RIFF")
+	put32 := func(o, v int) { b[o], b[o+1], b[o+2], b[o+3] = byte(v), byte(v>>8), byte(v>>16), byte(v>>24) }
+	put32(4, 36+n*4)
+	copy(b[8:], "WAVEfmt ")
+	put32(16, 16)
+	b[20], b[22] = 1, 2
+	put32(24, 48000)
+	put32(28, 192000)
+	b[32], b[34] = 4, 16
+	copy(b[36:], "data")
+	put32(40, n*4)
+	seed := uint32(7)
+	for i := 0; i < n; i++ {
+		ph := i % 24000
+		env := math.Exp(-float64(ph) / 1500)
+		seed = seed*1664525 + 1013904223
+		v := env * (0.7*math.Sin(float64(ph)*2*math.Pi*60/48000) + 0.3*(float64(seed>>16)/32768-1))
+		q := int16(v * 30000)
+		for ch := 0; ch < 2; ch++ {
+			b[44+i*4+ch*2], b[45+i*4+ch*2] = byte(q), byte(uint16(q)>>8)
+		}
+	}
+	if err := os.WriteFile(path, b, 0644); err != nil {
+		t.Fatal(err)
+	}
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Path, s.Start, s.Len, s.frames, s.peaks = path, 0, 2, n, nil
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	for k := 0; k < 200; k++ { // the audio comes in the background
+		if pa := cio.Audio(s.Path, s.Start, a.padTaken(src)); pa != nil && len(pa.sig) == n {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if pa := cio.Audio(s.Path, s.Start, a.padTaken(src)); pa == nil || len(pa.sig) != n {
+		t.Fatal("the pad's audio never came in")
+	}
+	a.in.prtsMarks = []rtsMark{{0, a.slotIdx(0)}, {0.5, a.slotIdx(1)}}
+	shotPNG(t, a, "v0119-pad-rts-wave")
+	a.in.prtsCur = a.slotIdx(1)
+	for k := 0; k < 5; k++ {
+		a.smpData(1) // 32x on slice 2's start (the hit at 0.5 s)
+	}
+	a.smpKnob(0, 1)
+	shotPNG(t, a, "v0119-pad-rts-wave-32x")
+	v0, v1 := a.prtsView()
+	if v1-v0 > 0.07 || v0 > 0.5 || v1 < 0.5 {
+		t.Fatalf("view %.3f-%.3f", v0, v1)
+	}
+}

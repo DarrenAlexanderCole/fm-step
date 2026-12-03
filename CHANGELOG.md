@@ -2,6 +2,10 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.9 — in progress (RTS on a pad: the real wave, for exact slices)
+- **The RTS screen draws the sound's real wave**, read from the pad's audio in memory the way TRIM does. Each pixel shows its lowest and highest value at the whole sound's scale, so the height stays put as you zoom. Zoomed in far enough, it draws a line through the samples themselves, with dots once they are far apart. Transients show sharp, so you can put a start right on the attack. Before, it stretched a 1,024-point overview of the whole sound: about 6 ms a point on a 6 s sound, so 32x zoom showed blocks.
+- The wave and TRIM now look at up to 2,048 values per pixel column (up from 512), so a short click between them isn't skipped.
+
 ## 0.11.8 — in progress (RTS on a pad: mark with the encoder; zoom stays put; see what's on the pads)
 - **Set a mark with the big encoder.** Turn **K1** (START) or **K3** (END) and that mark is grabbed: it turns bright on the wave and the view centres on it. Now **DATA moves it one pixel of the view a click**, so the closer you zoom, the finer it goes. **K1 / K3 still make fine moves** (a tenth of a pixel). **PUSH sets it**: the pads take the new point and the slice plays from it. Keep hitting pads to retrigger while you get it right. **SHIFT + DATA zooms in and out on the grabbed mark.** Before, K1 / K3 moved a 300th of the view per step and were hard to land exactly.
 - **The zoom stays where you put it**, on the picked slice (or the grabbed mark), instead of riding the playhead. **SHIFT + DATA zooms with FOLLOW**: the view rides the playhead (shown as FOLLOW on the wave).

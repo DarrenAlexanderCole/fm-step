@@ -69,6 +69,7 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C12p | SHIFT + DATA | zooms and FOLLOW shows: the view rides the playhead |
 | C12q | Turn K1 a click, then DATA, then PUSH (hit the pad between to hear it) | START grabbed (bright, START [DATA]); DATA moves it a pixel a click; PUSH sets it and plays the slice from there |
 | C12r | PAD BANK through the banks in the RTS screen | the little pads show every sound on that bank (dim), the slices bright; the bank strip lights B, C... where there are sounds |
+| C12s | **0.11.9** RTS on a drum loop: zoom in (DATA) on a hit | the wave is the real audio: sharp attacks; close in, a line through the samples; the height doesn't jump as you zoom |
 | C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |
