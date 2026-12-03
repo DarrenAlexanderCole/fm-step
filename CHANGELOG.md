@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.11.5 — in progress (RTS on a pad: one session, pad by pad)
+- **Slicing a pad is now one session that stays open.** Pad 1 starts the sound playing from IN, with slice 1 there; it plays on until you tap the next pad (2, 3, 4...), which ends the slice playing and starts the next one right there. If the sound reaches its end, it stops and that's one slice. In the 2 Dec test of 0.11.4 a 0.75 s sound ran out every time, and each tap after it started a new take that threw the slices away (25 takes in a row on T15 A11).
+- **A slice's pad plays the sound from that slice on, to the end**, playing or not. Hit pad 1 again and it all plays from the top; tap pad 2 before the end and slice 2 starts there instead (the slice playing ends there too). Slices it plays on past are dropped. The playing slice's pad retriggers it; an earlier slice's pad jumps back to it. **Past pad 16 the next bank comes up on its own**, so pad 1 of bank B is slice 17.
+- **K1 START / K3 END work on the slice playing, while it plays** (and on the picked slice when stopped; the pads follow when it stops). **DATA zooms** the wave (up to 32x, on the playhead while it plays, on the slice otherwise; a bar shows where you are), and K1 / K3 get finer as you zoom. SHIFT + DATA picks a slice.
+- Stopped, a pad with no slice keeps the slices (it says so). **ERASE + LEFT clears them** to start over. STOP or LEFT stops the sound; the view stays. The playing slice's pad is lit green on the little pads.
+
 ## 0.11.4 — in progress (RTS on a pad: retrigger, slice start / end on K1 / K3)
 - **Retrigger while it plays.** The pad of the slice that is playing plays that slice again from its start (as often as you hit it) until another pad cuts a new slice, from where the sound has got to. The engine can now start a pad voice part-way into its sound (PN slot vel seconds).
 - **K1 moves the picked slice's start, K3 its end.** The end is the next slice's start, so the two push and pull on each other; for the last slice K3 sets where it ends (shown dimmed after it). K2 is SNAP now. The pads follow a moment after the knob stops (only the slices that changed reload).

@@ -53,6 +53,12 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C12 | Exit (SHIFT + STOP), start again, TRIM → left | the points are still there (kit) |
 | C12a | While RTS on a pad plays, hit the playing slice's pad again (and again) | it plays that slice again from its start each time; another pad then cuts a new slice |
 | C12b | Kept slices: hit a pad holding one, turn K1, then K3 | the slice plays; its start moves (the slice before ends there too); K3 moves its end (the next slice's start, or the last slice's end) |
+| C12c | **0.11.5** TRIM → left, pad 1, then pads 2, 3, 4 as it plays; let it run to the end | slices 1–4; at the end it stops, the view stays, the slices are kept |
+| C12d | Pad 1 again, then pad 2 later than before | it all plays from the top; slice 2 now starts where you tapped; slices it played past are gone |
+| C12e | While a slice plays, K1, then K3 | that slice's start / end move (linked to the neighbours); the pads follow when it stops |
+| C12f | DATA up / down | the wave zooms (2x...32x) on the playhead; K1 / K3 get finer |
+| C12g | Cut on through pad 16 | bank B comes up by itself; its pad 1 takes the next slice |
+| C12h | Stopped: tap an empty pad; then ERASE + LEFT | the slices stay (it says so); then they clear |
 | C13 | **TEMPO**: hold TAP TEMPO + DATA | 1 BPM a click; the panel shows it |
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |

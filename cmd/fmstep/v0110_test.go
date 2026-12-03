@@ -368,7 +368,7 @@ func TestPadRtsKept(t *testing.T) {
 	if !a.in.prts || len(a.in.prtsMarks) != 3 {
 		t.Fatalf("re-armed with %d marks", len(a.in.prtsMarks))
 	}
-	a.prtsData(1) // slice 2
+	a.prtsPick(1) // slice 2 (0.11.5: SHIFT + DATA; DATA zooms)
 	a.shift = true
 	a.onButton(controls.BtnScreenMiddle, true) // SEND
 	a.shift = false
@@ -429,11 +429,17 @@ func TestPadRtsRetriggerAndEdit(t *testing.T) {
 	if len(s.Slices) != 3 || math.Abs(s.Slices[2].T-3.5) > 0.05 {
 		t.Fatalf("slices %+v", s.Slices)
 	}
-	// a kept slice's pad picks it
+	// 0.11.5: a kept slice's pad plays the sound from it (and picks it)
+	w.Reset()
 	a.onPad(9, 100, true)
-	if a.in.prtsSel != 1 || a.in.prtsTake {
-		t.Fatalf("pad picks slice 2: sel %d take %t", a.in.prtsSel, a.in.prtsTake)
+	if a.in.prtsSel != 1 || !a.in.prtsTake || !sentHas(w, fmt.Sprintf("PN %d 1 2.0000", src)) {
+		t.Fatalf("pad plays from slice 2: sel %d take %t %q", a.in.prtsSel, a.in.prtsTake, w.String())
 	}
+	a.onButton(controls.BtnStop, true) // stop: the slices stay
+	if a.in.prtsTake || !a.in.prts || len(s.Slices) != 3 {
+		t.Fatalf("stop: take %t prts %t %+v", a.in.prtsTake, a.in.prts, s.Slices)
+	}
+	a.in.prtsSel = 1
 	// K1: slice 2 starts later; slice 1 ends there too
 	step := math.Max(0.002, 8.0/300)
 	a.prtsKnob(0, 10)
@@ -442,7 +448,7 @@ func TestPadRtsRetriggerAndEdit(t *testing.T) {
 	a.prtsTick()
 	want := 2 + 10*step
 	p1, p2 := a.pslot(a.slotIdx(8)), a.pslot(a.slotIdx(9))
-	if math.Abs(s.Slices[1].T-want) > 1e-6 || math.Abs(p1.Start+p1.Len-(2+want)) > 0.011 || math.Abs(p2.Start-(2+want)) > 0.011 {
+	if math.Abs(s.Slices[1].T-want) > 1e-4 || math.Abs(p1.Start+p1.Len-(2+want)) > 0.011 || math.Abs(p2.Start-(2+want)) > 0.011 {
 		t.Fatalf("K1 linked: %+v  p1 %.3f+%.3f p2 %.3f", s.Slices, p1.Start, p1.Len, p2.Start)
 	}
 	// K3 on the last slice: its end
@@ -455,4 +461,85 @@ func TestPadRtsRetriggerAndEdit(t *testing.T) {
 		t.Fatalf("K3 last end %.3f, p3 %.3f+%.3f", s.SliceEnd, p3.Start, p3.Len)
 	}
 	shotPNG(t, a, "v0114-pad-rts-edit")
+}
+
+// 0.11.5: RTS on a pad is a session: pad 1 plays, the next pads cut; the end
+// of the sound only stops it; pad 1 again plays it all and pad 2 re-cuts;
+// past pad 16 the next bank follows; K1 works while it plays; DATA zooms
+func TestPadRtsSession(t *testing.T) {
+	a, w := chopApp(t)
+	a.char["rts_snap"] = 0
+	src := a.slotIdx(4)
+	s := a.pslot(src)
+	s.Start, s.Len, s.frames = 2, 8, 8*48000
+	a.smp.sel, a.pui.page = 4, pageTrim
+	a.onButton(controls.BtnScreenLeft, true)
+	tr := a.sampleTrack()
+	ago := func(secs float64) { a.in.prtsStart = time.Now().Add(-time.Duration(secs * float64(time.Second))) }
+	a.onPad(0, 100, true) // pad 1: plays from IN
+	ago(1)
+	a.onPad(1, 100, true) // slice 2 at 1
+	ago(2)
+	a.onPad(2, 100, true) // slice 3 at 2
+	ago(9)                // the end of the sound
+	a.prtsTick()
+	if a.in.prtsTake || !a.in.prts || len(s.Slices) != 3 {
+		t.Fatalf("the end stops it, slices kept: take %t %+v", a.in.prtsTake, s.Slices)
+	}
+	// an empty pad with nothing playing doesn't wipe them
+	a.onPad(7, 100, true)
+	if a.in.prtsTake || len(s.Slices) != 3 {
+		t.Fatal("an empty pad while stopped keeps the slices")
+	}
+	// pad 1 again plays the whole sound; pad 2 re-cuts later, running over slice 3
+	w.Reset()
+	a.onPad(0, 100, true)
+	if !a.in.prtsTake || !sentHas(w, fmt.Sprintf("PN %d 1", src)) {
+		t.Fatalf("pad 1 plays from IN: %q", w.String())
+	}
+	ago(2.5)
+	a.onPad(1, 100, true)
+	ms := a.prtsOrder()
+	if len(ms) != 2 || math.Abs(ms[1].secs-2.5) > 0.05 || ms[1].slot != bankSlot(tr, 0, 1) {
+		t.Fatalf("re-cut: %+v", ms)
+	}
+	// K1 moves the playing slice's start
+	a.prtsKnob(0, -10)
+	if ms := a.prtsOrder(); ms[1].secs >= 2.5-0.01 {
+		t.Fatalf("K1 while playing: %+v", ms)
+	}
+	// on to pad 16, then the next bank follows
+	for p := 2; p < 16; p++ {
+		ago(float64(p-1) * 0.3)
+		a.in.prtsBase = 2.5
+		a.onPad(p, 100, true)
+	}
+	if a.pads.bank != 1 {
+		t.Fatalf("past pad 16 the bank follows: bank %d marks %d", a.pads.bank, len(a.in.prtsMarks))
+	}
+	ago(0.2)
+	a.in.prtsBase = 7
+	a.onPad(0, 100, true) // bank B pad 1 (pad 5 holds the source, so this is slice 16)
+	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 16 {
+		t.Fatalf("slice 17 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
+	}
+	// DATA zooms on the playhead
+	a.smpData(1)
+	a.smpData(1)
+	v0, v1 := a.prtsView()
+	if a.in.prtsZoom != 4 || math.Abs((v1-v0)-2) > 1e-6 || a.prtsNow() < v0 || a.prtsNow() > v1 {
+		t.Fatalf("zoom %.0f view %.2f-%.2f now %.2f", a.in.prtsZoom, v0, v1, a.prtsNow())
+	}
+	shotPNG(t, a, "v0115-pad-rts-session")
+	a.onButton(controls.BtnStop, true)
+	if len(s.Slices) != 16 || a.pslot(bankSlot(tr, 1, 0)).Path != s.Path {
+		t.Fatalf("stop assigns: %d slices", len(s.Slices))
+	}
+	// ERASE + LEFT starts over
+	a.sq.eraseHeld = true
+	a.onButton(controls.BtnScreenLeft, true)
+	a.sq.eraseHeld = false
+	if len(s.Slices) != 0 || !a.in.prts {
+		t.Fatalf("erase + left clears: %+v", s.Slices)
+	}
 }

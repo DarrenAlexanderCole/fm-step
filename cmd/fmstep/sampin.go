@@ -132,6 +132,7 @@ type inState struct {
 	prtsCur    int       // the slot of the slice playing now (its pad again: retrigger)
 	prtsEditAt time.Time // K1 / K3 moved a point: the pads follow once it settles
 	prtsEdit   bool
+	prtsZoom   float64 // 0.11.5: DATA zooms the wave (1 = all of it)
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }
