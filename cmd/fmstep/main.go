@@ -465,6 +465,7 @@ type tourStep struct {
 
 type app struct {
 	cast        *caster     // 0.12.0 SCREEN TO USB (nil when off)
+	linkRestart atomic.Bool // 0.12.1: /restart from the USB link
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	help        helpState   // 0.10.0 HELP, replaces the tour (help.go)
@@ -1980,6 +1981,10 @@ func main() {
 		a.padsTick()
 		a.puiTick()
 		a.castTick()
+		if a.linkRestart.Load() {
+			a.log("EXIT_BY_USB_LINK")
+			exit = true
+		}
 		meter := a.tapHeld && time.Since(lastDraw) > 100*time.Millisecond // 0.9.30: USB meter (0.9.40: under TAP TEMPO)
 		if a.dirty || meter || time.Now().Before(a.ui.animUntil) || time.Since(lastDraw) > 300*time.Millisecond {
 			a.draw()

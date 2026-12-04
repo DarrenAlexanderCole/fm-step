@@ -16,6 +16,8 @@ import (
 	"image/png"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -29,7 +31,7 @@ const (
 	castMask = "255.255.0.0"
 )
 
-var pScreenUsb = param{key: "screen_usb", label: "SCREEN", max: 1, steps: 2, show: func(v float64) string {
+var pScreenUsb = param{key: "screen_usb", label: "USB LINK", max: 1, steps: 2, show: func(v float64) string {
 	if v < 0.5 {
 		return "OFF"
 	}
@@ -63,6 +65,7 @@ type caster struct {
 	wait    time.Duration // how long a page waits for a new frame (then 204)
 	minGap  time.Duration // at most ~30 frames a second per page
 	seen    map[string]bool
+	dev     *devlink // 0.12.1: logs, update, restart
 }
 
 // netUp / netDown are variables so tests run without root or a usb0.
@@ -162,6 +165,9 @@ func (c *caster) handler() http.Handler {
 		w.Write([]byte(castPage))
 	})
 	m.HandleFunc("/frame", c.serveFrame)
+	if c.dev != nil {
+		c.dev.routes(m)
+	}
 	return m
 }
 
@@ -229,13 +235,16 @@ func (a *app) castTick() {
 	}
 	if !want {
 		a.castStop()
-		a.say("SCREEN TO USB OFF")
+		a.say("USB LINK OFF")
 		return
 	}
 	c := newCaster(a.log)
+	sd := os.Getenv("FMSTEP_SD")
+	c.dev = &devlink{logDir: filepath.Join(sd, "FMSTEP", "logs"), cardRoot: cardRootOf(sd), version: appVersion, logf: a.log,
+		restart: func() { a.linkRestart.Store(true) }}
 	if err := c.start(); err != nil && c.srv == nil {
 		castShow = "NOT AVAILABLE"
-		a.say("SCREEN TO USB: " + err.Error())
+		a.say("USB LINK: " + err.Error())
 		a.char["screen_usb"] = 0
 		return
 	} else if err != nil {
@@ -248,7 +257,7 @@ func (a *app) castTick() {
 		a.scr.Tap = c.tap
 		a.scr.Invalidate() // the next flush sends a whole frame
 	}
-	a.say("SCREEN TO USB ON  ·  OPEN " + c.URL + " ON YOUR COMPUTER")
+	a.say("USB LINK ON  ·  OPEN " + c.URL + " ON YOUR COMPUTER")
 	a.dirty = true
 }
 
@@ -395,16 +404,21 @@ const castPage = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
-canvas{position:absolute;inset:0;margin:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 #s{position:fixed;left:10px;bottom:8px;font:12px ui-monospace,monospace;color:#666}
+#nav{position:fixed;right:12px;top:8px;font:12px ui-monospace,monospace}#nav a{color:#777;margin-left:12px}
 </style></head>
-<body><canvas id="c" width="320" height="240"></canvas><div id="s">connecting…</div>
+<body><canvas id="c"></canvas><div id="s">connecting…</div><div id="nav"><a href="/logs">logs</a><a href="/update">update</a></div>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d'),s=document.getElementById('s');
 const bare=/bare/.test(location.search);
-if(bare)s.style.display='none';
-function fit(){let k=Math.min(innerWidth/c.width,innerHeight/c.height);if(k>=2)k=Math.floor(k);
-c.style.width=c.width*k+'px';c.style.height=c.height*k+'px';}
+if(bare){s.style.display='none';document.getElementById('nav').style.display='none';}
+// 0.12.1: draw at the display's own pixels, each MPC pixel a solid block, so it stays sharp at any size
+let W=320,H=240,last=null;
+function fit(){const d=window.devicePixelRatio||1,k=Math.min(innerWidth/W,innerHeight/H);
+ const cw=Math.floor(W*k),ch=Math.floor(H*k);c.style.width=cw+'px';c.style.height=ch+'px';
+ c.width=Math.round(cw*d);c.height=Math.round(ch*d);draw();}
+function draw(){if(!last)return;x.imageSmoothingEnabled=false;x.drawImage(last,0,0,c.width,c.height);}
 addEventListener('resize',fit);fit();
 let seq=0,n=0,t=performance.now();
 async function loop(){
@@ -414,10 +428,10 @@ async function loop(){
    if(r.status===200){
     seq=+r.headers.get('X-Seq')||seq;
     const b=await createImageBitmap(await r.blob());
-    if(b.width!==c.width||b.height!==c.height){c.width=b.width;c.height=b.height;fit();}
-    x.drawImage(b,0,0);n++;
+    if(last)last.close();last=b;
+    if(b.width!==W||b.height!==H){W=b.width;H=b.height;fit();}else draw();n++;
    }
-  }catch(e){s.textContent='waiting for FM-STEP (SCREEN TO USB on GLOBAL)…';await new Promise(r=>setTimeout(r,1000));continue;}
+  }catch(e){s.textContent='waiting for FM-STEP (GLOBAL › USB LINK)…';await new Promise(r=>setTimeout(r,1000));continue;}
   const now=performance.now();
   if(now-t>1000){s.textContent='FM-STEP  '+n+' fps  ·  add ?bare to hide this';n=0;t=now;}
  }

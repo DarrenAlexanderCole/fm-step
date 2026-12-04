@@ -74,9 +74,12 @@ Each line: what to do, then what should happen. Send `app.log` after.
 | C14 | **TEMPO**: hold TAP TEMPO + SHIFT + DATA to 120.84 | 0.01 a click (0.1 turned fast); panel, header, RACK read 120.84 |
 | C15 | **TEMPO**: play a pattern at 120.84, save, exit, start again | the tempo is still 120.84; the pattern runs at it (MIXTAPE take length checks it) |
 | C16 | HALF / DOUBLE SPEED (SHIFT + pad 6 / 7) at 120.84 | 60.42, then back to 120.84 |
-| C17 | **0.12.0** MPC on the Mac by USB-C, FM-STEP running: GLOBAL › SCREEN TO USB, PUSH | the row reads 169.254.77.1; the line at the bottom says OPEN http://169.254.77.1 |
-| C18 | On the Mac: System Settings › Network, wait ~15 s | an MPC / USB network entry appears, "Self-Assigned IP" 169.254.x.x (not an error) |
-| C19 | On the Mac: open http://169.254.77.1 in Safari or Chrome | the MPC screen, live; turn a knob and it follows; the corner shows ~20–30 fps |
+| C17 | **0.12.0** MPC on the Mac by USB-C, FM-STEP running: GLOBAL › USB LINK, PUSH | the row reads 192.168.155.1:8080 |
+| C18 | On the Mac: System Settings › Network | an MPC / USB network entry, connected, 192.168.155.x |
+| C19 | On the Mac: open http://192.168.155.1:8080 in Safari or Chrome, then make the window full screen | the MPC screen, live; turn a knob and it follows; the corner shows ~20–30 fps; **0.12.1** sharp at every size |
 | C20 | Play a pattern with the page open for 5 minutes | no clicks or dropouts in the sound; STATS xruns stay 0 |
 | C21 | Zoom: Share Screen › that browser window; microphone: MPC Sample (Original Sound on) | the screen and the sound arrive together |
 | C22 | GLOBAL › SCREEN TO USB, PUSH again | OFF; the page says "waiting for FM-STEP" |
+| C23 | **0.12.1** http://192.168.155.1:8080/logs | the card's logs, newest first; "end" shows the last lines; Download all gives a zip |
+| C24 | /update: drop the next release zip, Install | a list of changed files and FMSTEP/backup/<time>-pre-<version>; Restart FM-STEP restarts; after picking FM-STEP the intro shows the new version |
+| C25 | /update: drop any other zip | "Not installed: …"; nothing on the card changes |

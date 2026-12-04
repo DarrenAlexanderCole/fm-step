@@ -132,7 +132,7 @@ var globalRows = []rackRow{
 	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pWarmAmt}, [3]*param{&pSoftness, nil, nil}},
 	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pTapeAmt}, [3]*param{&pGlue, &pHiss, &pCrackle}},
 	{"M", "MUTE GROUPS", uOrange, [3]*param{&pGrpStart, &pGrpScope, &pNone}, [3]*param{}}, // 0.10.3
-	{"S", "SCREEN TO USB", pBlue, [3]*param{&pScreenUsb, &pNone, &pNone}, [3]*param{}},    // 0.12.0
+	{"S", "USB LINK", pBlue, [3]*param{&pScreenUsb, &pNone, &pNone}, [3]*param{}},         // 0.12.0
 }
 
 // 0.10.3 MUTE GROUPS (GLOBAL): the group a new pad sound starts in (the pads
@@ -411,7 +411,7 @@ func (a *app) drawRack(c *gfx.Canvas) {
 		case rowMuteGroups:
 			hint = "K1 NEW PAD SOUNDS START IN  ·  PUSH: MOVE THE PADS THERE"
 		case rowScreenUsb:
-			hint = "PUSH: ON / OFF  ·  SHOWS THIS SCREEN ON A COMPUTER ON USB-C"
+			hint = "PUSH: ON / OFF  ·  SCREEN, LOGS AND UPDATES ON A COMPUTER ON USB-C"
 			if a.cast != nil {
 				hint = "ON YOUR COMPUTER OPEN " + a.cast.URL + "  ·  PUSH: OFF"
 			}

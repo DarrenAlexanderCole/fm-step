@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.1 — test build: USB LINK, logs and updates over the cable, a sharp screen (3 Dec 2026)
+- **SCREEN TO USB is now GLOBAL › USB LINK**, and it does more than the screen. The 0.12.0 test showed the MPC already gives the computer on the cable an address (its own USB network, 192.168.155.x), so the page is at **http://192.168.155.1:8080** (the MPC's built-in web server keeps port 80). The row shows the address.
+- **The screen stays sharp at any window size**, full screen too: the page draws at the display's own pixels, each MPC pixel a solid block. In 0.12.0 the browser blended pixels at in-between sizes, so it only looked sharp small.
+- **Logs over the cable**: /logs lists the card's logs (newest first), with the end of each one, the whole file, or all of them as one zip. No card out to send logs.
+- **Updates over the cable**: /update takes a release zip. FM-STEP checks every program file against the launcher's own hash list before writing anything, writes only FM-STEP's own files (FMSTEP/bin and autorun/os/fm-step, never projects, kits or samples), keeps what it replaces in FMSTEP/backup (the last 5), writes the launcher last, reads everything back, and offers a restart. A damaged or wrong zip changes nothing. The launcher checks the hashes again at the next start, so a bad install still falls back to the stock software.
+- Log lines: USB_LINK_UPDATE_INSTALLED / _REFUSED / _NOTHING, USB_LINK_LOGS_ZIP, USB_LINK_RESTART, EXIT_BY_USB_LINK.
+
 ## 0.12.0 — test build: SCREEN TO USB, the screen on your computer over USB-C (3 Dec 2026)
 - **GLOBAL › SCREEN TO USB** (the last row; PUSH or K1 turns it on). The MPC's USB-C port already offers a small network link next to its audio and MIDI (usb0, found by the 0.9.15 probe). With this on, FM-STEP gives that link the address 169.254.77.1 and serves the screen there: on the computer at the other end of the cable, open **http://169.254.77.1** in a browser and the screen shows live, scaled up with sharp pixels. For Zoom, share that window; or add the page to OBS as a Browser Source (add `?bare` to hide the line at the bottom) and turn on OBS's Virtual Camera, which Zoom then lists as a camera. The sound goes over the same cable as always: pick the MPC as the microphone (Zoom: turn on Original Sound).
 - Only frames that change are sent, as PNG, about 30 a second at most, and nothing at all unless a page is open. Off by default; it stays on after a restart if you leave it on. Off again takes the address back off usb0.
