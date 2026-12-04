@@ -319,19 +319,36 @@ func (a *app) mtDataPush() {
 	a.dirty = true
 }
 
-// mtMonitor: hear the take's sound (level, pad, comp) instead of the plain mix.
+// mtMonitor: hear the take's sound (level, pad, FX, limiter) instead of the
+// plain mix. 0.12.6: on by default and kept, like SAMPLE IN's MONITOR: what
+// you hear while the cassette is up or a take records is what goes on the card.
 func (a *app) mtMonitor(on bool) {
-	a.mt.monitor = on
-	if a.dsp != nil {
-		a.mtSendRec()
-		a.dsp.send("MTMON %d", b2i(on))
-	}
+	a.char["mt_mon"] = float64(b2i(on))
+	a.saveCharacter()
+	a.mtMonSync()
 	if on {
-		a.say("MONITOR ON  ·  YOU HEAR LEVEL, PAD AND COMP")
+		a.say("MONITOR ON  ·  YOU HEAR WHAT THE TAKE GETS")
 	} else {
-		a.say("MONITOR OFF")
+		a.say("MONITOR OFF  ·  YOU HEAR THE PLAIN MIX (THE TAKE MAY DIFFER)")
 	}
 	a.dirty = true
+}
+
+// mtMonSync: MONITOR runs while the cassette is up or a take records
+func (a *app) mtMonSync() {
+	if a.char == nil {
+		return
+	}
+	want := a.char["mt_mon"] > 0.5 && (a.mt.view || a.mt.rec || a.mt.stopping)
+	a.mt.monitor = a.char["mt_mon"] > 0.5
+	if a.dsp == nil || (a.mt.monSentOK && a.mt.monSent == want) {
+		return
+	}
+	if want {
+		a.mtSendRec()
+	}
+	a.dsp.send("MTMON %d", b2i(want))
+	a.mt.monSent, a.mt.monSentOK = want, true
 }
 
 // ---------------------------------------------------------------- the real wave

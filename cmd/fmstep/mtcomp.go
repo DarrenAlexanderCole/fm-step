@@ -4,15 +4,15 @@ package main
 // MONITOR is on) and never the other tracks' busses. The recorder's right
 // button opens it (SHIFT + pad 5 COMPRESSOR too).
 //
-//   DATA       pick the stage: TAPE · COMP · EQ · DRIVE · WIDTH · SEND A · SUPAGLU (0.12.3)
+//   DATA       pick the stage: COMP · EQ · DRIVE · WIDTH · SEND A · SUPAGLU
 //   PUSH       that stage on / off (SUPAGLU: OFF, LIGHT, MID, HEAVY)
-//   TAPE       K1 SATURATE · K2 WOW · K3 AGE                         (0.12.3)
 //   COMP       K1 THRESH · K2 RATIO · K3 MAKEUP  (SHIFT: K1 ATTACK · K3 RELEASE)
-//   EQ         K1 LOW · K2 MID · K3 HIGH  (SHIFT: K1 LOW CUT)          (0.12.3: 3 bands)
+//   EQ         K1 LOW · K2 MID · K3 HIGH, SHIFT: their frequencies: the
+//              instruments' EQ, as on SAMPLE IN (0.12.6; TAPE is gone)
 //   DRIVE      K1 DRIVE · WIDTH K1 WIDTH · SEND A K1 how much (PUSH: on / off)
 //
-// The engine's chain: EQ, COMP, DRIVE, WIDTH, SUPAGLU, then TAPE last (the
-// sound going onto the tape).
+// The engine's chain: EQ, COMP, DRIVE, WIDTH, SUPAGLU, then a clean peak
+// limiter at -1 dBFS.
 //
 // The recording page's K3 COMP (OFF, GLUE, PUNCH, LIMIT) sets the COMP stage.
 
@@ -24,11 +24,10 @@ import (
 	"fmstep/internal/gfx"
 )
 
-var mtStages = []string{"TAPE", "COMP", "EQ", "DRIVE", "WIDTH", "SEND A", "SUPAGLU"}
+var mtStages = []string{"COMP", "EQ", "DRIVE", "WIDTH", "SEND A", "SUPAGLU"}
 
 const (
-	stTape = iota
-	stComp
+	stComp = iota
 	stEQ
 	stDrive
 	stWidth
@@ -43,9 +42,10 @@ func init() {
 		"mtfx_comp_on": 0, "mtfx_thresh": 0.65, "mtfx_ratio": 0.222, "mtfx_attack": 0.1, "mtfx_release": 0.133, "mtfx_makeup": 0.167,
 		"mtfx_eq_on": 0, "mtfx_lowcut": 0.135, "mtfx_mid": 0.5, "mtfx_air": 0.5,
 		"mtfx_drive_on": 0, "mtfx_drive": 0.3, "mtfx_width_on": 0, "mtfx_width": 0.5,
-		// 0.12.3
-		"mtfx_low": 0.5, "mtfx_tape_on": 0, "mtfx_tape_sat": 0.35, "mtfx_tape_wow": 0.2, "mtfx_tape_age": 0.3,
-		"mtfx_glue": 0, "mt_senda_on": 1,
+		"mtfx_glue": 0, "mt_senda_on": 1, // 0.12.3
+		// 0.12.6: the instruments' EQ (0.5 = flat), and MONITOR on
+		"mt_eq_low": 0.5, "mt_eq_mid": 0.5, "mt_eq_high": 0.5, "mt_eq_low_freq": 0.574, "mt_eq_mid_freq": 0.5, "mt_eq_high_freq": 0.5283,
+		"mt_mon": 1,
 	} {
 		charDefaults[k] = v
 	}
@@ -68,11 +68,12 @@ func (a *app) mtFxSend() {
 	vals := []float64{c["mtfx_comp_on"], mtThreshDb(c["mtfx_thresh"]), mtRatio(c["mtfx_ratio"]), mtAtkMs(c["mtfx_attack"]), mtRelMs(c["mtfx_release"]), mtMakeup(c["mtfx_makeup"]),
 		c["mtfx_eq_on"], mtLowCut(c["mtfx_lowcut"]), mtEqDb(c["mtfx_mid"]), mtEqDb(c["mtfx_air"]),
 		c["mtfx_drive_on"], c["mtfx_drive"], c["mtfx_width_on"], 2 * c["mtfx_width"],
-		mtEqDb(c["mtfx_low"]), c["mtfx_tape_on"], c["mtfx_tape_sat"], c["mtfx_tape_wow"], c["mtfx_tape_age"], math.Round(c["mtfx_glue"])}
+		0, 0, 0, 0, 0, math.Round(c["mtfx_glue"])} // 14-18: the old LOW and TAPE, off (0.12.6)
 	var lines []string
 	for i, v := range vals {
 		lines = append(lines, fmt.Sprintf("MTFX %d %.4f", i, v))
 	}
+	lines = append(lines, fmt.Sprintf("MTEQ %.4f %.4f %.4f %.4f %.4f %.4f", c["mt_eq_low"], c["mt_eq_mid"], c["mt_eq_high"], c["mt_eq_low_freq"], c["mt_eq_mid_freq"], c["mt_eq_high_freq"]))
 	a.dsp.lines(lines)
 }
 
@@ -96,9 +97,8 @@ func (a *app) mtCompPreset(p int) {
 // mtFxParam: what knob k sets on the picked stage
 func (a *app) mtFxParam(k int) string {
 	t := [][3]string{
-		stTape:  {"mtfx_tape_sat", "mtfx_tape_wow", "mtfx_tape_age"},
 		stComp:  {"mtfx_thresh", "mtfx_ratio", "mtfx_makeup"},
-		stEQ:    {"mtfx_low", "mtfx_mid", "mtfx_air"},
+		stEQ:    {"mt_eq_low", "mt_eq_mid", "mt_eq_high"},
 		stDrive: {"mtfx_drive", "", ""},
 		stWidth: {"mtfx_width", "", ""},
 		stSendA: {"mt_senda", "", ""},
@@ -107,16 +107,14 @@ func (a *app) mtFxParam(k int) string {
 	if a.mt.fxStage == stComp && a.shift {
 		return [3]string{"mtfx_attack", "", "mtfx_release"}[k]
 	}
-	if a.mt.fxStage == stEQ && a.shift {
-		return [3]string{"mtfx_lowcut", "", ""}[k]
+	if a.mt.fxStage == stEQ && a.shift { // 0.12.6: the frequencies
+		return [3]string{"mt_eq_low_freq", "mt_eq_mid_freq", "mt_eq_high_freq"}[k]
 	}
 	return t[a.mt.fxStage][k]
 }
 
 func (a *app) mtStageOn(i int) bool {
 	switch i {
-	case stTape:
-		return a.char["mtfx_tape_on"] > 0.5
 	case stComp:
 		return a.char["mtfx_comp_on"] > 0.5
 	case stEQ:
@@ -141,7 +139,7 @@ func (a *app) mtFxToggle() {
 		a.dirty = true
 		return
 	}
-	key := []string{stTape: "mtfx_tape_on", stComp: "mtfx_comp_on", stEQ: "mtfx_eq_on", stDrive: "mtfx_drive_on", stWidth: "mtfx_width_on", stSendA: "mt_senda_on"}[a.mt.fxStage]
+	key := []string{stComp: "mtfx_comp_on", stEQ: "mtfx_eq_on", stDrive: "mtfx_drive_on", stWidth: "mtfx_width_on", stSendA: "mt_senda_on"}[a.mt.fxStage]
 	a.char[key] = 1 - math.Round(a.char[key])
 	if key == "mt_senda_on" && a.char[key] > 0.5 && a.char["mt_senda"] < 0.005 {
 		a.char["mt_senda"] = 0.5 // on with nothing set: a usable amount
@@ -157,8 +155,8 @@ func (a *app) mtFxToggle() {
 
 func (a *app) drawMtComp(c *gfx.Canvas) {
 	ch := a.char
-	c.Text(10, 50, "TAPE FX", gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(86, 51, "ON THE TAKE ONLY", gfx.Small, uDim, gfx.Left|gfx.Mid)
+	c.Text(10, 50, "MIXTAPE FX", gfx.Big, uText, gfx.Left|gfx.Mid)
+	c.Text(118, 51, map[bool]string{true: "YOU HEAR IT (MONITOR ON)", false: "ON THE TAKE ONLY (MONITOR OFF)"}[a.char["mt_mon"] > 0.5], gfx.Small, uDim, gfx.Left|gfx.Mid)
 	if a.mt.rec {
 		blink := int(time.Since(a.mt.started).Seconds()*2)%2 == 0
 		c.RoundRect(244, 44, 68, 13, 6, uBG, 0.9)
@@ -167,8 +165,8 @@ func (a *app) drawMtComp(c *gfx.Canvas) {
 		}
 		c.Text(306, 50.5, "REC "+clock(float64(a.mt.frames)/48000), gfx.Small, uText, gfx.Right|gfx.Mid)
 	}
-	cols := []uint32{stTape: 0xE8A25C, stComp: knobCols[2], stEQ: knobCols[0], stDrive: knobCols[1], stWidth: pLilac, stSendA: pYellow, stGlue: pBlue}
-	const cw, cp = 40.0, 43.4 // 0.12.3: seven stages
+	cols := []uint32{stComp: knobCols[2], stEQ: knobCols[0], stDrive: knobCols[1], stWidth: pLilac, stSendA: pYellow, stGlue: pBlue}
+	const cw, cp = 46.0, 50.8 // 0.12.6: six stages
 	for i, name := range mtStages {
 		x := 8 + float64(i)*cp
 		glass(c, x, 60, cw, 30, 6, cols[i])
@@ -234,35 +232,30 @@ func (a *app) drawMtComp(c *gfx.Canvas) {
 			vals = [3]string{fmt.Sprintf("%.0f MS", mtAtkMs(ch["mtfx_attack"])), "", fmt.Sprintf("%.0f MS", mtRelMs(ch["mtfx_release"]))}
 			norms = [3]float64{ch["mtfx_attack"], 0, ch["mtfx_release"]}
 		}
-	case stEQ: // the EQ curve (log frequency): 0.12.3 three bands, LOW / MID / HIGH, low cut on SHIFT
-		lc, lo, mid, hi := mtLowCut(ch["mtfx_lowcut"]), mtEqDb(ch["mtfx_low"]), mtEqDb(ch["mtfx_mid"]), mtEqDb(ch["mtfx_air"])
+	case stEQ: // 0.12.6: the instruments' EQ: LOW shelf, MID bell, HIGH shelf, SHIFT: their frequencies
+		gl, gm, gh := eqDb(ch["mt_eq_low"]), eqDb(ch["mt_eq_mid"]), eqDb(ch["mt_eq_high"])
+		fl, fm, fh := eqLowHz(ch["mt_eq_low_freq"]), eqMidHz(ch["mt_eq_mid_freq"]), eqHighHz(ch["mt_eq_high_freq"])
 		var xs, ys []float64
 		for k := 0; k <= 120; k++ {
 			f := 20 * math.Pow(1000, float64(k)/120)
-			g := 0.0
-			if f < lc {
-				g -= 12 * math.Log2(lc/f)
-			}
-			g += lo / (1 + math.Pow(f/120, 2))
-			g += mid * math.Exp(-math.Pow(math.Log2(f/1200)/1.1, 2))
-			g += hi / (1 + math.Pow(8000/f, 2))
+			g := gl/(1+math.Pow(f/fl, 2)) + gm*math.Exp(-math.Pow(math.Log2(f/fm)/1.1, 2)) + gh/(1+math.Pow(fh/f, 2))
 			xs = append(xs, x0+w*float64(k)/120)
-			ys = append(ys, y0+h/2-math.Max(-h/2, math.Min(h/2, g*2.6)))
+			ys = append(ys, y0+h/2-math.Max(-h/2, math.Min(h/2, g*1.4)))
 		}
 		c.Line(x0, y0+h/2, x0+w, y0+h/2, 0.6, uDim, 0.4)
-		for _, bf := range []struct {
-			f   float64
-			lab string
-		}{{120, "LOW"}, {1200, "MID"}, {8000, "HIGH"}} {
-			bx := x0 + w*math.Log(bf.f/20)/math.Log(1000)
-			c.Text(bx, y0+h-4, bf.lab, gfx.Small, uDim, gfx.Center|gfx.Mid)
+		for i, bf := range []float64{fl, fm, fh} {
+			bx := x0 + w*math.Log(bf/20)/math.Log(1000)
+			c.Line(bx, y0+4, bx, y0+h-12, 0.6, knobCols[i], 0.5)
+			c.Text(bx, y0+h-4, []string{"LOW", "MID", "HIGH"}[i], gfx.Small, uDim, gfx.Center|gfx.Mid)
 		}
 		c.Polyline(xs, ys, 1.6, col, 0.95)
 		labels = [3]string{"LOW", "MID", "HIGH"}
-		vals = [3]string{fmt.Sprintf("%+.1f DB", lo), fmt.Sprintf("%+.1f DB", mid), fmt.Sprintf("%+.1f DB", hi)}
-		norms = [3]float64{ch["mtfx_low"], ch["mtfx_mid"], ch["mtfx_air"]}
+		vals = [3]string{dbShow(ch["mt_eq_low"]), dbShow(ch["mt_eq_mid"]), dbShow(ch["mt_eq_high"])}
+		norms = [3]float64{ch["mt_eq_low"], ch["mt_eq_mid"], ch["mt_eq_high"]}
 		if a.shift {
-			labels, vals, norms = [3]string{"LOW CUT", "", ""}, [3]string{fmt.Sprintf("%.0f HZ", lc), "", ""}, [3]float64{ch["mtfx_lowcut"], 0, 0}
+			labels = [3]string{"LOW FREQ", "MID FREQ", "HIGH FREQ"}
+			vals = [3]string{hzShow(fl), hzShow(fm), hzShow(fh)}
+			norms = [3]float64{ch["mt_eq_low_freq"], ch["mt_eq_mid_freq"], ch["mt_eq_high_freq"]}
 		}
 	case stDrive: // the drive curve
 		dr := 1 + 8*ch["mtfx_drive"]
@@ -281,41 +274,6 @@ func (a *app) drawMtComp(c *gfx.Canvas) {
 		c.Circle(160+60*wd, y0+h/2, 6, col, 0.9)
 		c.Line(160-60*wd, y0+h/2, 160+60*wd, y0+h/2, 1, col, 0.4)
 		labels, vals, norms = [3]string{"WIDTH", "", ""}, [3]string{fmt.Sprintf("%.0f%%", wd*100), "", ""}, [3]float64{ch["mtfx_width"], 0, 0}
-	case stTape: // 0.12.3: the tape curve, the wow as a slow line, the age as the top end
-		sat, wow, age := ch["mtfx_tape_sat"], ch["mtfx_tape_wow"], ch["mtfx_tape_age"]
-		dr := 1 + 2*sat
-		var xs, ys []float64
-		for k := 0; k <= 80; k++ {
-			x := -1 + 2*float64(k)/80
-			y := math.Tanh(x*dr) / dr / (math.Tanh(dr) / dr)
-			xs = append(xs, x0+8+x*40+40)
-			ys = append(ys, y0+h/2-y*h*0.42)
-		}
-		c.Line(x0+8, y0+h/2+h*0.42, x0+88, y0+h/2-h*0.42, 0.6, uDim, 0.4)
-		c.Polyline(xs, ys, 1.6, col, 0.95)
-		xs, ys = nil, nil
-		ph := float64(time.Now().UnixMilli()%100000) / 1000
-		for k := 0; k <= 100; k++ {
-			t := float64(k) / 100
-			y := math.Sin(2*math.Pi*(t*3+ph*0.55)) + 0.12*math.Sin(2*math.Pi*(t*37+ph*6.8))
-			xs = append(xs, x0+110+t*170)
-			ys = append(ys, y0+22-y*10*wow)
-		}
-		c.Text(x0+110, y0+6, "WOW / FLUTTER", gfx.Small, uDim, gfx.Left|gfx.Mid)
-		c.Polyline(xs, ys, 1.2, col, 0.9)
-		xs, ys = nil, nil
-		fc := 20000 * math.Pow(0.27, age)
-		for k := 0; k <= 60; k++ {
-			f := 2000 * math.Pow(10, float64(k)/60)
-			g := -20 * math.Log10(1+math.Pow(f/fc, 2)) // two poles
-			xs = append(xs, x0+110+170*float64(k)/60)
-			ys = append(ys, y0+50-math.Max(-18, g)*1.1)
-		}
-		c.Text(x0+110, y0+42, fmt.Sprintf("TOP END %.1f KHZ", fc/1000), gfx.Small, uDim, gfx.Left|gfx.Mid)
-		c.Polyline(xs, ys, 1.2, col, 0.9)
-		labels = [3]string{"SATURATE", "WOW", "AGE"}
-		vals = [3]string{fmt.Sprint(int(sat*99 + 0.5)), fmt.Sprint(int(wow*99 + 0.5)), fmt.Sprint(int(age*99 + 0.5))}
-		norms = [3]float64{sat, wow, age}
 	case stGlue: // 0.12.3 SUPAGLU: OFF / LIGHT / MID / HEAVY and its gain reduction
 		g := int(math.Round(ch["mtfx_glue"]))
 		for i := 1; i <= 3; i++ {

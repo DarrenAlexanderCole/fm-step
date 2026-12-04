@@ -109,19 +109,20 @@ The file is safe on the card even if FM-STEP stops unexpectedly (good up to the 
 
 **The date and time**: the MPC's own clock is hours off, so FM-STEP takes the time from your computer: open any USB LINK page (http://192.168.155.1:8080) once and it is set and kept on the card. The cassette, the LIBRARY and SAMPLE SELECT's MIXTAPE folder show each take as TAKE 013 with TODAY 1:39 AM / YESTERDAY / DEC 2, newest first. Older takes without a date in the name use the file's time.
 
-**MIXTAPE FX** (the COMPRESSOR page): seven switches, left to right, in the order you'd think of them. PUSH turns the picked one on / off, K1–K3 set it:
+**MONITOR** (left button) is on by default: while the cassette is up or a take records you hear exactly what goes on the card. The meter under the knobs shows that level, holds peaks, marks -1 dB and says TOO HOT when the limiter is working (turn K1 REC LEVEL down).
+
+**MIXTAPE FX** (the cassette's right button FX, or the COMPRESSOR page): six switches. DATA picks one, PUSH turns it on / off, K1–K3 set it:
 
 | Stage | K1 · K2 · K3 |
 |---|---|
-| TAPE | SATURATION (with a low bump) · WOW / FLUTTER · AGE (top end rolls off, a little hiss) |
 | COMP | THRESHOLD · RATIO · MAKE-UP (SHIFT: attack / release) |
-| EQ | LOW (120 Hz shelf) · MID · HIGH (8 kHz shelf), ±12 dB · SHIFT: LOW CUT |
-| DRIVE | DRIVE · TONE · MIX |
-| WIDTH | WIDTH · BASS MONO · — |
-| SEND A | on / off: the MIXTAPE's send to DUB DELAY |
-| SUPAGLU | PUSH steps OFF › LIGHT › MID › HEAVY: a bus glue compressor (1.5:1 / 2:1 / 3:1, slow to fast), with its own make-up and a GLUE meter |
+| EQ | LOW · MID · HIGH (the app's EQ: FLAT in the middle, down to KILL) · SHIFT: their frequencies |
+| DRIVE | DRIVE |
+| WIDTH | WIDTH |
+| SEND A | on / off: the MIXTAPE's send to RACK A |
+| SUPAGLU | PUSH steps OFF › LIGHT › MID › HEAVY: a bus glue compressor, with a GLUE meter |
 
-The sound runs EQ › COMP › DRIVE › WIDTH › SUPAGLU › TAPE › ceiling.
+The sound runs EQ › COMP › DRIVE › WIDTH › SUPAGLU › a clean limiter at -1 dBFS (nothing below that level is changed).
 
 ## Sampler LIBRARY
 

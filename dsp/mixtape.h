@@ -56,20 +56,25 @@ struct MtBiquad {
     Set(A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa), (A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa); }
 };
 static MtBiquad g_mt_hp, g_mt_mid, g_mt_air, g_mt_low;
-// 0.12.3 TAPE: head bump, soft saturation, wow / flutter (a short modulated delay), age (top end rolled off, a little hiss)
-static MtBiquad g_tp_bump;
-static float g_tp_buf[2][2048];
-static int g_tp_w = 0;
-static double g_tp_ph1 = 0, g_tp_ph2 = 0;
-static float g_tp_lp1[2] = {0, 0}, g_tp_lp2[2] = {0, 0}, g_tp_lpc = 1, g_tp_drv = 1, g_tp_norm = 1;
+// 0.12.6: TAPE is gone (its MTFX slots 15-18 are ignored). The EQ is the
+// instruments' 3-band EQ (MTEQ, like SAMPLE IN's INEQ) and the end of the
+// chain is a clean peak limiter at -1 dBFS (it only acts on peaks above it).
+static SmoothEq3 g_mteq;
+static std::atomic<float> g_mteq_v[6];
+static std::atomic<int> g_mteq_dirty{1};
+static UsbLim g_mtlim;
+static std::atomic<float> g_mt_lgr{1.0f};  // lowest limiter gain since the last report
 // 0.12.3 SUPAGLU: a bus glue compressor, OFF / LIGHT / MID / HEAVY (RMS detector, soft knee, stereo linked)
 static float g_gl_env = 0, g_gl_thr = -10, g_gl_r = 2, g_gl_ca = 0, g_gl_cr = 0, g_gl_mk = 1;
 static std::atomic<float> g_mt_ggr{1.0f};  // lowest SUPAGLU gain since the last report
 static int g_mtfx_seen = 0;
 static float g_mtc_ca, g_mtc_cr, g_mtc_thr, g_mtc_ratio, g_mtc_mk;
 static void MtFxInit() {
-  const float d[MF_COUNT] = {1, -14, 3, 10, 150, 3, 0, 30, 0, 0, 0, 0.3f, 0, 1, 0, 0, 0.35f, 0.2f, 0.3f, 0};
+  const float d[MF_COUNT] = {0, -14, 3, 10, 150, 3, 0, 30, 0, 0, 0, 0.3f, 0, 1, 0, 0, 0.35f, 0.2f, 0.3f, 0};  // 0.12.6: all off until told
   for (int i = 0; i < MF_COUNT; ++i) g_mtfx[i].store(d[i]);
+  const float e[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};  // the EQ flat
+  for (int k = 0; k < 6; ++k) g_mteq_v[k].store(e[k]);
+  g_mteq_dirty.store(1);
 }
 static void MtFxPrep() {  // audio thread, when MTFX changed
   g_mtfx_seen = g_mtfx_ver.load(std::memory_order_acquire);
@@ -81,15 +86,6 @@ static void MtFxPrep() {  // audio thread, when MTFX changed
     float A = powf(10, db / 40), w = 6.2831853f * 120.0f / 48000.0f, c = cosf(w), sn = sinf(w), al = sn / 2 * sqrtf(2.0f), sa = 2 * sqrtf(A) * al;
     g_mt_low.Set(A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa),
                  (A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa);
-  }
-  {  // TAPE
-    float sat = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_SAT].load()));
-    float age = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_AGE].load()));
-    g_tp_bump.Peak(90.0f, 3.0f * sat, 0.9f);
-    g_tp_drv = 1.0f + 2.0f * sat;  // unity for quiet signals; peaks round off (about -4 dB at -6 dBFS when full)
-    g_tp_norm = 1.0f / g_tp_drv;
-    float fc = 20000.0f * powf(0.27f, age);  // 20 kHz (new) .. ~5.4 kHz (worn)
-    g_tp_lpc = 1.0f - expf(-6.2831853f * fc / 48000.0f);
   }
   {  // SUPAGLU presets: LIGHT, MID, HEAVY
     int m = std::max(0, std::min(3, (int)lrintf(g_mtfx[MF_GLUE].load())));
@@ -129,11 +125,13 @@ static inline void MixtapeWrite(float* pl, float* pr) {
   float gn = g_mt_gain.load(std::memory_order_relaxed);
   l *= gn; r *= gn;
   if (g_mtfx_seen != g_mtfx_ver.load(std::memory_order_relaxed)) MtFxPrep();
-  // TAPE FX (0.9.27): EQ, COMP, DRIVE, WIDTH, each with its own switch
-  if (g_mtfx[MF_EQ_ON].load(std::memory_order_relaxed) > 0.5f) {
-    l = g_mt_air.Run(g_mt_mid.Run(g_mt_low.Run(g_mt_hp.Run(l, 0), 0), 0), 0);
-    r = g_mt_air.Run(g_mt_mid.Run(g_mt_low.Run(g_mt_hp.Run(r, 1), 1), 1), 1);
+  // the take's chain: EQ, COMP, DRIVE, WIDTH, SUPAGLU (each with its own switch), then the limiter
+  if (g_mteq_dirty.exchange(0, std::memory_order_acq_rel)) {  // 0.12.6: the instruments' EQ
+    float v[6];
+    for (int k = 0; k < 6; ++k) v[k] = g_mteq_v[k].load(std::memory_order_relaxed);
+    g_mteq.Target(v, v[3], v[4], v[5]);
   }
+  if (g_mtfx[MF_EQ_ON].load(std::memory_order_relaxed) > 0.5f) g_mteq.Process(&l, &r, 1);
   if (g_mtfx[MF_COMP_ON].load(std::memory_order_relaxed) > 0.5f) {
     float pk = std::max(fabsf(l), fabsf(r));
     g_mt_env += (pk - g_mt_env) * (pk > g_mt_env ? g_mtc_ca : g_mtc_cr);
@@ -164,33 +162,28 @@ static inline void MixtapeWrite(float* pl, float* pr) {
     g *= g_gl_mk;
     l *= g; r *= g;
   }
-  if (g_mtfx[MF_TAPE_ON].load(std::memory_order_relaxed) > 0.5f) {  // 0.12.3 TAPE, last: the sound going onto the tape
-    float wow = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_WOW].load(std::memory_order_relaxed)));
-    float age = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_AGE].load(std::memory_order_relaxed)));
-    float in[2] = {l, r}, out[2];
-    g_tp_ph1 += 0.55 / 48000.0; if (g_tp_ph1 >= 1) g_tp_ph1 -= 1;  // wow
-    g_tp_ph2 += 6.8 / 48000.0; if (g_tp_ph2 >= 1) g_tp_ph2 -= 1;   // flutter
-    float d = 96.0f + wow * (30.0f * sinf(6.2831853f * (float)g_tp_ph1) + 3.0f * sinf(6.2831853f * (float)g_tp_ph2));
-    for (int c = 0; c < 2; ++c) {
-      float x = g_tp_bump.Run(in[c], c);
-      x = tanhf(x * g_tp_drv) * g_tp_norm;
-      g_tp_buf[c][g_tp_w] = x;
-      float rp = (float)g_tp_w - d;
-      if (rp < 0) rp += 2048.0f;
-      int i0 = (int)rp, i1 = (i0 + 1) & 2047;
-      float fr = rp - (float)i0;
-      float y = g_tp_buf[c][i0] * (1 - fr) + g_tp_buf[c][i1] * fr;
-      g_tp_lp1[c] += (y - g_tp_lp1[c]) * g_tp_lpc;
-      g_tp_lp2[c] += (g_tp_lp1[c] - g_tp_lp2[c]) * g_tp_lpc;
-      out[c] = g_tp_lp2[c] + MtRand() * 0.003f * age * age;  // hiss, about -56 dBFS when worn
-    }
-    g_tp_w = (g_tp_w + 1) & 2047;
-    l = out[0]; r = out[1];
+  {  // 0.12.6: a clean peak limiter at -1 dBFS (was a soft clipper from -0.9 dB, which coloured loud mixes)
+    UsbLim& m = g_mtlim;
+    const float ceil = 0.891f;
+    m.dl[2 * m.pos] = l; m.dl[2 * m.pos + 1] = r;
+    m.pk[m.pos] = std::max(fabsf(l), fabsf(r));
+    m.pos = (m.pos + 1) % UsbLim::L;
+    float mx = 0;
+    for (int i = 0; i < UsbLim::L; ++i) mx = std::max(mx, m.pk[i]);
+    const float target = mx > ceil ? ceil / mx : 1.0f;
+    if (target < m.g) m.g += (target - m.g) * 0.25f;
+    else m.g += (target - m.g) * 0.0004f;
+    if (m.g < g_mt_lgr.load(std::memory_order_relaxed)) g_mt_lgr.store(m.g, std::memory_order_relaxed);
+    l = std::max(-0.999f, std::min(0.999f, m.dl[2 * m.pos] * m.g));
+    r = std::max(-0.999f, std::min(0.999f, m.dl[2 * m.pos + 1] * m.g));
   }
-  auto ceil = [](float x) { float a = fabsf(x); return a < 0.9f ? x : copysignf(0.9f + 0.1f * tanhf((a - 0.9f) * 10.0f), x); };
-  l = ceil(l); r = ceil(r);
   if (mon) { *pl = l; *pr = r; }
-  if (!rec) return;
+  if (!rec) {  // 0.12.6: MONITOR meters what a take would get
+    float al = fabsf(l), ar = fabsf(r);
+    if (al > g_mt_pk[0].load(std::memory_order_relaxed)) g_mt_pk[0].store(al, std::memory_order_relaxed);
+    if (ar > g_mt_pk[1].load(std::memory_order_relaxed)) g_mt_pk[1].store(ar, std::memory_order_relaxed);
+    return;
+  }
   uint32_t w = g_mt_w.load(std::memory_order_relaxed);
   if (w - g_mt_r.load(std::memory_order_acquire) >= kMtRing) { g_mt_drop.fetch_add(1, std::memory_order_relaxed); return; }
   uint32_t i = (w & (kMtRing - 1)) * 2;
@@ -438,6 +431,9 @@ static void MixtapeReport(int tick) {
   if (tick % 25 == 0) {
     if (g_mt_busy.load())
       printf("MTR %ld %.3f %.3f %u\n", g_mt_frames.load(), g_mt_pk[0].exchange(0), g_mt_pk[1].exchange(0), g_mt_drop.load());
+    else if (g_mt_mon.load())  // 0.12.6: the meter while monitoring
+      printf("MTM %.3f %.3f %.3f\n", g_mt_pk[0].exchange(0), g_mt_pk[1].exchange(0), g_mt_lgr.exchange(1.0f));
+    if (g_mt_busy.load()) printf("MTLG %.3f\n", g_mt_lgr.exchange(1.0f));
     if (g_mp_on.load()) printf("MTP %ld %ld\n", g_mp_pos.load(), g_mp_total.load());
     if (g_mt_on.load() || g_mt_mon.load()) printf("MTG %.3f\nMTGG %.3f\n", g_mt_gr.exchange(1.0f), g_mt_ggr.exchange(1.0f));
   }
@@ -533,6 +529,13 @@ static int MixtapeParse(const char* op, const char* a) {
     return 0;
   }
   if (!strcmp(op, "MTGAIN")) { float db = 0; sscanf(a, "%f", &db); g_mt_gain.store(powf(10.0f, std::max(-60.0f, std::min(24.0f, db)) / 20.0f)); return 0; }
+  if (!strcmp(op, "MTEQ")) {  // 0.12.6: low mid high gains; low, mid, high freqs (the instruments' 0..1)
+    float v[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};
+    sscanf(a, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
+    for (int k = 0; k < 6; ++k) g_mteq_v[k].store(std::max(0.0f, std::min(1.0f, v[k])));
+    g_mteq_dirty.store(1);
+    return 0;
+  }
   if (!strcmp(op, "MTMON")) { int m = 0; sscanf(a, "%d", &m); g_mt_mon.store(m != 0); return 0; }
   if (!strcmp(op, "MTFX")) {
     int i = -1; float v = 0;

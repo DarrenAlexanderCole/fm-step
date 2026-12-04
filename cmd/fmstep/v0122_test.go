@@ -123,20 +123,29 @@ func TestTapeFxStages(t *testing.T) {
 	var buf bytes.Buffer
 	a.dsp = &dsp{in: nopWC{&buf}}
 	a.mt = mtState{view: true, compPage: true}
-	want := map[int]string{stTape: "mtfx_tape_sat", stComp: "mtfx_thresh", stEQ: "mtfx_low", stDrive: "mtfx_drive", stWidth: "mtfx_width", stSendA: "mt_senda", stGlue: ""}
+	want := map[int]string{stComp: "mtfx_thresh", stEQ: "mt_eq_low", stDrive: "mtfx_drive", stWidth: "mtfx_width", stSendA: "mt_senda", stGlue: ""}
 	for st, p := range want {
 		a.mt.fxStage = st
 		if got := a.mtFxParam(0); got != p {
 			t.Fatalf("stage %s K1 = %q, want %q", mtStages[st], got, p)
 		}
-		shotPNG(t, a, "v0123-tapefx-"+strings.ReplaceAll(strings.ToLower(mtStages[st]), " ", ""))
+		shotPNG(t, a, "v0126-fx-"+strings.ReplaceAll(strings.ToLower(mtStages[st]), " ", ""))
 	}
-	// TAPE on, SUPAGLU through its settings, SEND A switch
-	a.mt.fxStage = stTape
-	a.mtFxToggle()
-	if !a.mtStageOn(stTape) {
-		t.Fatal("tape not on")
+	// 0.12.6: no TAPE; the EQ is the instruments' (SHIFT: frequencies)
+	for _, n := range mtStages {
+		if n == "TAPE" {
+			t.Fatal("TAPE is still a stage")
+		}
 	}
+	a.mt.fxStage = stEQ
+	a.shift = true
+	if a.mtFxParam(1) != "mt_eq_mid_freq" {
+		t.Fatal("SHIFT on EQ: frequencies")
+	}
+	a.char["mtfx_eq_on"], a.char["mt_eq_low"], a.char["mt_eq_high_freq"] = 1, 0.667, 0.3
+	shotPNG(t, a, "v0126-fx-eq-shift")
+	a.shift = false
+	shotPNG(t, a, "v0126-fx-eq-on")
 	a.mt.fxStage = stGlue
 	for i, w := range []string{"LIGHT", "MID", "HEAVY", "OFF"} {
 		a.mtFxToggle()
@@ -157,7 +166,11 @@ func TestTapeFxStages(t *testing.T) {
 	a.char["mtfx_glue"] = 2
 	a.mtFxSend()
 	joined := buf.String()
-	for _, w := range []string{"MTFX 15 1.0000", "MTFX 19 2.0000", "MTFX 14 0.0000"} {
+	a.char["mtfx_tape_on"] = 1 // left over in an old character.json: never reaches the engine
+	buf.Reset()
+	a.mtFxSend()
+	joined = buf.String()
+	for _, w := range []string{"MTFX 15 0.0000", "MTFX 19 2.0000", "MTFX 14 0.0000", "MTEQ 0.6670 0.5000 0.5000 0.5740 0.5000 0.3000"} {
 		if !strings.Contains(joined, w) {
 			t.Fatalf("engine lines lack %q:\n%s", w, joined)
 		}

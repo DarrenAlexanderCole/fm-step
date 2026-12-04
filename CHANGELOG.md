@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.6 — MIXTAPE: takes sound like what you hear (TAPE removed, the app's EQ, MONITOR like SAMPLE IN) (4 Dec 2026)
+- **Why takes sounded distorted**: the take is recorded before MAIN VOLUME, and the end of its chain was a soft clipper that started at -0.9 dBFS. A loud mix you were hearing at a comfortable MAIN VOLUME was being squashed on the way to the card (a +3 dB peak came out with its distortion only 18 dB below the music). **It is now a clean peak limiter at -1 dBFS**: below that, the take is the mix sample for sample (checked: no difference at all at -20, -6 and -1.4 dBFS); above it, peaks are turned down, not clipped (distortion over 150 dB down).
+- **TAPE is gone** from MIXTAPE FX (and from the engine). An old setting that had it on is ignored.
+- **The EQ is the one used across the app**: K1 LOW · K2 MID · K3 HIGH (FLAT in the middle, down to KILL), SHIFT: their frequencies, the same as the instruments' and SAMPLE IN's EQ. Off until you PUSH it on. The old LOW CUT went with the old EQ.
+- **MONITOR works like SAMPLE IN's**: it's on by default and stays as you leave it. While the cassette is up or a take records, you hear exactly what goes on the card (level, pad, FX, limiter). Turn it off (left button) to hear the plain mix.
+- **The meter shows what the take gets** (with MONITOR on, before you record too), holds peaks for 2 s, marks -1 dB, and says **TOO HOT · TURN K1 REC LEVEL DOWN** when the limiter is working.
+- MIXTAPE FX is six switches now: COMP · EQ · DRIVE · WIDTH · SEND A · SUPAGLU. The cassette's right button is FX.
+- The engine (fmstep-dsp) changed, so this update replaces it too.
+
 ## 0.12.5 — PROJECT menu: projects keep their samples, a name, and a clean start (4 Dec 2026)
 - **A project keeps its samples.** SAVE writes the project (the 8 instruments, every pattern, the song, automation) and now also its sample pads (which file on which pad, every chop, trim, envelope, tune, level and pan) as projectNN.kit.json beside it. Loading the project from PROJECT SLOTS brings the pads back. Projects saved before 0.12.5 load with the pads as they were.
 - **SAVE without a slot picks the first empty one** (before, it sent you to the slots page). The message says the slot, the name and how many sample pads went with it.
