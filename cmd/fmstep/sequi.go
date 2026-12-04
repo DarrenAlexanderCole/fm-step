@@ -41,6 +41,7 @@ type seqUI struct {
 
 	held       int // step+1 being held in step mode, 0 = none
 	pressWasOn bool
+	padAdded   bool // 0.12.9: the press put the picked pad onto a step that had other pads
 	heldEdited bool
 	stepPage   int
 	face       int  // 0.9.49: SEQ shows STEPS, GRID or SONG (grid.go)
@@ -372,6 +373,9 @@ func (a *app) paintSeqPads() {
 				a.padColour(i, 127, 60, 0)
 			case a.sq.playing && a.sq.posPat == a.sq.viewPat && a.sq.posStep == s:
 				a.padColour(i, 127, 127, 127)
+			case st.On && seq.IsSample(t) && st.HasNote(a.proj.Tracks[t].Note) < 0:
+				r, g, b := scale7(c, 0.16) // 0.12.9: other pads play here; the picked one doesn't
+				a.padColour(i, r, g, b)
 			case st.On:
 				r, g, b := scale7(c, 0.3+0.7*st.Vel)
 				a.padColour(i, r, g, b)
@@ -512,8 +516,24 @@ func (a *app) onStepPad(idx int, vel byte, on bool) {
 		if a.sq.held != 0 {
 			return // one step at a time
 		}
-		a.sq.held, a.sq.pressWasOn, a.sq.heldEdited = s+1, st.On, false
+		a.sq.held, a.sq.pressWasOn, a.sq.heldEdited, a.sq.padAdded = s+1, st.On, false, false
 		a.sq.knobAcc = [3]float64{}
+		// 0.12.9: a sample track: a lit step without the picked pad gets it too
+		// (up to 7 pads on a step), so each chop has its own steps
+		if n := a.proj.Tracks[t].Note; st.On && seq.IsSample(t) && st.HasNote(n) < 0 {
+			if st.AddNote(n, math.Max(0.3, float64(vel)/127)) {
+				a.sq.padAdded = true
+				a.sendStep(s)
+				a.sq.tStepToggled = true
+				a.previewNote(t, n, math.Max(0.3, float64(vel)/127))
+				a.say(fmt.Sprintf("STEP %d: + %s  ·  %d PADS", s+1, stepNoteName(t, n), len(st.Ext)+1))
+			} else {
+				a.say(fmt.Sprintf("STEP %d IS FULL (7 PADS)", s+1))
+			}
+			a.dirty = true
+			a.paintPads()
+			return
+		}
 		if !st.On {
 			st.On, st.Ext = true, nil // 0.9.49: a step put back on starts with one note
 			if len(st.Locks) == 0 {
@@ -528,12 +548,17 @@ func (a *app) onStepPad(idx int, vel byte, on bool) {
 		}
 		a.previewNote(t, st.Note, st.Vel)
 	} else if a.sq.held == s+1 {
-		if a.sq.pressWasOn && !a.sq.heldEdited {
-			st.On = false
+		if a.sq.pressWasOn && !a.sq.heldEdited && !a.sq.padAdded {
+			if n := a.proj.Tracks[t].Note; seq.IsSample(t) && len(st.Ext) > 0 && st.HasNote(n) >= 0 {
+				st.RemoveNote(n) // 0.12.9: only the picked pad comes off; the others stay
+				a.say(fmt.Sprintf("STEP %d: - %s", s+1, stepNoteName(t, n)))
+			} else {
+				st.On = false
+			}
 			a.sendStep(s)
 			a.sq.tStepToggled = true
 		}
-		a.sq.held = 0
+		a.sq.held, a.sq.padAdded = 0, false
 	}
 	a.dirty = true
 	a.paintPads()

@@ -807,6 +807,12 @@ func (a *app) setVal(key string, v float64) {
 		a.char[key] = v
 		a.dsp.set(key, v)
 	case seq.IsGlobal(key):
+		if key == "key_root" { // 0.12.9: the instruments' notes follow the key
+			old := int(math.Round(a.proj.G[key]))
+			if d := (((int(math.Round(v))-old)+6)%12+12)%12 - 6; d != 0 {
+				a.transposeInstruments(d)
+			}
+		}
 		a.proj.G[key] = v
 		a.sq.projDirty = true
 		a.dsp.set(key, v)

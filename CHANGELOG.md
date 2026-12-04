@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.9 — chops each get their own steps; move the zoomed view; KEY moves the instruments (4 Dec 2026)
+- **STEPS on a sample track: every chop gets its own steps.** Before, tapping a lit step with another pad picked turned it off, and the next tap put the new pad there instead of the old one. Now a tap on a lit step adds the picked pad to it (up to 7 pads on a step, "STEP 5: + A03 · 2 PADS"); a tap on a step that has the picked pad takes only that pad off. Steps where other pads play but not the picked one show dim, so you see the picked chop's own pattern. Pick the chop by playing its pad (as before).
+- **Zoomed in on a pad's TRIM or RTS, K2 moves the view** along the sound (it reads MOVE). Zoomed all the way out, K2 is HEIGHT (TRIM) / SNAP (RTS) as before, and SHIFT + K2 is SNAP. Turning a marker brings the view back to it; DATA zooms around the middle of a moved view. In the RTS slice trim (SLICE), **SHIFT + K3** moves the view.
+- **KEY moves the instruments.** Turning GLOBAL › KEY now moves every note of the instrument tracks (1–8) in every pattern by the same amount, so the song follows the key to match a sample (C to F: everything up 5; the shortest way round, so turning back brings them back). Sample tracks stay. Before, KEY only re-laid the pads, and in CHROMATIC (the default) did nothing at all. CHROMATIC pads now start on the key too (pad 1 = the root). UNDO takes the move back. Log line KEY_TRANSPOSE.
+
 ## 0.12.8 — SAMPLE SELECT takes the whole sample (4 Dec 2026)
 - **SAMPLE SELECT takes all of a file** when you pick it (it used to take only the first 20 seconds, so longer loops, takes and breaks were cut short). It says TAKE ALL OF IT · 45.00 S. A file longer than 5 minutes (the most a pad holds) takes its first 5:00. K1 START and K3 TAKE still pick a part, and SHIFT + PUSH still chops what's taken over the bank.
 

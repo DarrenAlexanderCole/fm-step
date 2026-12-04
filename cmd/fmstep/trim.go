@@ -35,6 +35,9 @@ func (a *app) trimWindow(n, s, e int) (int, int) {
 	}
 	W = max(min(trimCols, n), min(n, W))
 	w0 := max(0, min(n-W, m-W/2))
+	if a.smp.panOn && a.smp.zoomW > 0 { // 0.12.9: where SHIFT + K3 moved it
+		w0 = max(0, min(n-W, a.smp.panW0))
+	}
 	return w0, W
 }
 
@@ -75,7 +78,22 @@ func (a *app) smpTrimKnob(k, delta int) {
 		if st := a.smpStep(k, delta); st != 0 {
 			ed.rev = !ed.rev
 		}
+	case a.shift && k == 2: // 0.12.9: SHIFT + K3 moves the view along the buffer
+		a.util.shiftUsed = true
+		w0, W := a.trimWindow(n, s, e)
+		if a.smp.zoomW <= 0 {
+			a.smp.zoomW = W
+		}
+		st := W / 60
+		if abs(delta) >= 3 {
+			st *= 3
+		}
+		a.smp.panW0, a.smp.panOn = max(0, min(n-W, w0+delta*max(1, st))), true
 	case k == 2:
+		if a.smp.panOn { // zoom around the middle of the moved view
+			w0, W := a.trimWindow(n, s, e)
+			defer func() { a.smp.panW0 = w0 + W/2 - a.smp.zoomW/2 }()
+		}
 		if a.smp.zoomW <= 0 {
 			a.smp.zoomW = W
 			a.smp.focus = 0
@@ -111,6 +129,7 @@ func (a *app) smpTrimFocus(f, W int) {
 		a.smp.zoomW = W
 	}
 	a.smp.focus = f
+	a.smp.panOn = false // 0.12.9
 }
 
 func (a *app) trimH() float64 {
@@ -151,7 +170,7 @@ func (a *app) drawSliceView(c *gfx.Canvas) {
 	}
 	supaButtons(c, [3]supaBtn{{icon: icText, text: "▶ FROM IN"}, {icon: icText, text: "CHOP"}, {icon: icText, text: "UP TO OUT ▶"}})
 	if i != a.smp.trimSel { // a new slice: start from its overview
-		a.smp.trimSel, a.smp.zoomW, a.smp.focus = i, 0, 0
+		a.smp.trimSel, a.smp.zoomW, a.smp.focus, a.smp.panOn = i, 0, 0, false
 	}
 	s, e, p, rev := a.smpSlice(i, n)
 	if e <= s {

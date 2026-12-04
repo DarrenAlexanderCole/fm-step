@@ -285,6 +285,8 @@ type smpState struct {
 	gzFor   int // slice the zoom was asked for
 	// SLICE: the zoom trim
 	zoomW   int     // frames across the screen (0 = the whole buffer)
+	panW0   int     // 0.12.9: where SHIFT + K3 moved the view (frames) ...
+	panOn   bool    // ... until IN / OUT is turned
 	focus   int     // the marker the view follows: 0 IN, 1 OUT
 	zh      float64 // wave height (SHIFT + K3)
 	gzmKey  int

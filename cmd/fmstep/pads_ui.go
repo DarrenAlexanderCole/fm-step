@@ -56,6 +56,8 @@ type padUI struct {
 	outLock  bool
 	fine     bool
 	zoom     float64   // TRIM: part of the pad shown (1 = all)
+	pan      float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
+	panOn    bool      // ... (a marker moved: the view follows it again)
 	follow   bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
 	followV  float64   // where the playhead was last (the view stays there between hits)
 	markAt   time.Time // a marker moved: the view holds on it a moment, even when following
@@ -450,8 +452,10 @@ func (a *app) smpData(d2 byte) {
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
 			if a.shift { // 0.9.32: SHIFT + DATA moves the last marker touched, finely
 				a.trimMarker(a.pui.trimOut, d*a.padAccel(), true)
-			} else { // DATA zooms in on the last marker touched
+			} else { // DATA zooms in on the last marker touched (0.12.9: or on the middle of a view K2 moved)
+				c := a.trimV0() + a.trimZoom()/2
 				a.pui.zoom = math.Max(0.002, math.Min(1, a.trimZoom()*math.Pow(1.08, -float64(d*a.padAccel()))))
+				a.pui.pan = c - a.pui.zoom/2
 			}
 			break
 		}
@@ -698,7 +702,12 @@ func (a *app) smpKnob(k, delta int) {
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
 	case pageTrim: // 0.9.32: K1 IN, K2 HEIGHT (SHIFT: SNAP), K3 OUT
 		if a.in.prts { // 0.11.1 RTS on the pad (0.11.4: K1 START, K2 SNAP, K3 END)
-			if k == 1 {
+			if k == 1 && a.in.prtsZoom > 1 && !a.shift { // 0.12.9: zoomed in: K2 moves the view (SHIFT: SNAP)
+				a.prtsPanKnob(delta)
+			} else if k == 1 {
+				if a.shift {
+					a.util.shiftUsed = true
+				}
 				a.rtsSnapKnob(delta)
 			} else {
 				a.prtsKnob(k, delta)
@@ -716,6 +725,16 @@ func (a *app) smpKnob(k, delta int) {
 					a.pui.snap = !a.pui.snap
 					a.say(map[bool]string{true: "SNAP: ZERO CROSSINGS (NO CLICKS)", false: "SNAP OFF"}[a.pui.snap])
 				}
+			} else if a.trimZoom() < 0.999 { // 0.12.9: zoomed in, K2 moves the view along the sound
+				if !a.pui.panOn {
+					a.pui.pan, a.pui.panOn = a.trimV0(), true
+				}
+				z := a.trimZoom()
+				step := z / 60
+				if abs(delta) >= 3 {
+					step *= 3
+				}
+				a.pui.pan = math.Max(0, math.Min(1-z, a.pui.pan+float64(delta)*step))
 			} else {
 				a.pui.height = math.Max(1, math.Min(8, a.trimHeight()*math.Pow(1.04, float64(delta))))
 			}
@@ -768,6 +787,7 @@ func (a *app) trimMarker(out bool, clicks int, fine bool) {
 	s := a.pslot(i)
 	a.pui.trimOut, a.pui.trimSet = out, true
 	a.pui.markAt = time.Now()
+	a.pui.panOn = false // 0.12.9: the view follows the marker again
 	step := a.trimZoom() / 60
 	if fine {
 		step = a.trimZoom() / 1200
@@ -1345,8 +1365,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
 	taken := a.padTaken(i)
 	z := a.trimZoom()
-	focus := a.trimFocus()
-	v0 := math.Max(0, math.Min(1-z, focus-z/2))
+	v0 := a.trimV0()
 	cols := int(w - 16)
 	var lo, hi, pos, vals []float64
 	line := false
@@ -1428,6 +1447,9 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		zs = fmt.Sprintf("%.0f MS", z*taken*1000)
 	}
 	k2l, k2v, k2n := "HEIGHT", fmt.Sprintf("x%.1f", a.trimHeight()), (a.trimHeight()-1)/7
+	if z < 0.999 { // 0.12.9: zoomed in: K2 moves the view
+		k2l, k2v, k2n = "MOVE", clockFine(a.trimV0()*taken), a.trimV0()/math.Max(1e-6, 1-z)
+	}
 	if a.shift {
 		k2l, k2v, k2n = "SNAP", map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap], b2f(a.pui.snap)
 	}
@@ -1455,6 +1477,16 @@ func (a *app) trimPlayV(p float64) float64 {
 // trimFocus: what the TRIM view centres on: the marker moved last, or with
 // FOLLOW on (0.9.53) the playhead (where it was last, between hits) unless a
 // marker has just been moved
+// trimV0 (0.12.9): where the TRIM view starts: where K2 moved it, or around
+// the marker moved last
+func (a *app) trimV0() float64 {
+	z := a.trimZoom()
+	if a.pui.panOn && z < 1 {
+		return math.Max(0, math.Min(1-z, a.pui.pan))
+	}
+	return math.Max(0, math.Min(1-z, a.trimFocus()-z/2))
+}
+
 func (a *app) trimFocus() float64 {
 	s := a.pslot(a.padSel())
 	mark := s.In
