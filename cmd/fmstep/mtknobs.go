@@ -741,3 +741,113 @@ func (a *app) drawPickOne(c *gfx.Canvas, k int, pos, n, al float64, words bool) 
 		c.Text(160, 229, fmt.Sprintf("K%d: TURN %s TO PICK IT UP", k+1, dir), gfx.Small, uText, gfx.Center|gfx.Mid)
 	}
 }
+
+// ---------------------------------------------------------------- 0.12.2 the wave, cached by column
+
+// waveCache keeps min / max / RMS per column of one take at one column length,
+// keyed by the column's number from the start, so a scrolling view only reads
+// the new columns from the card (a few KB a frame instead of the whole window).
+type waveCache struct {
+	path string
+	dur  float64
+	mod  time.Time
+	size int64
+	cols map[int][3]float32
+	norm float64
+	nmod time.Time
+	npth string
+}
+
+func (a *app) mtCols(path string, dur float64, i0, n int) (mn, mx, rms []float64) {
+	if path == "" || dur <= 0 || n <= 0 {
+		return nil, nil, nil
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, nil, nil
+	}
+	w := &a.mt.wc
+	if w.path != path || w.dur != dur || !w.mod.Equal(st.ModTime()) || w.size != st.Size() || len(w.cols) > 20000 {
+		w.path, w.dur, w.mod, w.size, w.cols = path, dur, st.ModTime(), st.Size(), map[int][3]float32{}
+	}
+	lo, hi := -1, -1 // the missing span
+	for i := i0; i < i0+n; i++ {
+		if _, ok := w.cols[i]; !ok && i >= 0 {
+			if lo < 0 {
+				lo = i
+			}
+			hi = i
+		}
+	}
+	if lo >= 0 {
+		readWaveCols(path, dur, lo, hi-lo+1, w.cols)
+	}
+	mn, mx, rms = make([]float64, n), make([]float64, n), make([]float64, n)
+	for k := 0; k < n; k++ {
+		if v, ok := w.cols[i0+k]; ok {
+			mn[k], mx[k], rms[k] = float64(v[0]), float64(v[1]), float64(v[2])
+		}
+	}
+	return mn, mx, rms
+}
+
+// readWaveCols reads columns [c0, c0+n) of dur seconds each from a 16-bit WAV.
+func readWaveCols(path string, dur float64, c0, n int, out map[int][3]float32) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	dataAt, ch := int64(44), 2
+	var hdr [44]byte
+	if _, err := io.ReadFull(f, hdr[:]); err == nil && string(hdr[36:40]) == "data" {
+		ch = max(1, int(binary.LittleEndian.Uint16(hdr[22:])))
+	}
+	fb := int64(2 * ch)
+	at := func(c int) int64 { return int64(math.Round(float64(c) * dur * 48000)) }
+	a0, a1 := at(c0), at(c0+n)
+	if a1 <= a0 {
+		return
+	}
+	buf := make([]byte, (a1-a0)*fb)
+	got, _ := f.ReadAt(buf, dataAt+a0*fb)
+	frames := int64(got) / fb
+	for c := c0; c < c0+n; c++ {
+		i0, i1 := at(c)-a0, max(at(c)-a0+1, at(c+1)-a0)
+		if i0 >= frames {
+			break // past the end of the take (or what is written so far)
+		}
+		lo, hi, sq, k := 0.0, 0.0, 0.0, 0
+		for i := i0; i < i1 && i < frames; i++ {
+			v := float64(int16(binary.LittleEndian.Uint16(buf[i*fb:]))) / 32768
+			if ch > 1 {
+				v = (v + float64(int16(binary.LittleEndian.Uint16(buf[i*fb+2:])))/32768) / 2
+			}
+			lo, hi, sq, k = math.Min(lo, v), math.Max(hi, v), sq+v*v, k+1
+		}
+		r := 0.0
+		if k > 0 {
+			r = math.Sqrt(sq / float64(k))
+		}
+		out[c] = [3]float32{float32(lo), float32(hi), float32(r)}
+	}
+}
+
+// mtNorm: the take's loudest peak (linear), from its overview.
+func (a *app) mtNorm(path string) float64 {
+	w := &a.mt.wc
+	st, err := os.Stat(peaksPath(path))
+	if err != nil {
+		return 0
+	}
+	if w.npth == path && w.nmod.Equal(st.ModTime()) {
+		return w.norm
+	}
+	top := 0
+	for _, b := range a.mtPeaks(path) {
+		top = max(top, int(b))
+	}
+	w.npth, w.nmod = path, st.ModTime()
+	w.norm = math.Pow(10, (float64(top)/255*48-48)/20)
+	return w.norm
+}

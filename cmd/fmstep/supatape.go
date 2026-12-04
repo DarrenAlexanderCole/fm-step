@@ -44,6 +44,9 @@ type supa struct {
 	// 0.9.25
 	height           float64   // K1 HEIGHT (1 = fit)
 	lineMin, lineMax []float64 // the real wave in the card's window (min / max per column, -1..1)
+	lineRMS          []float64 // 0.12.2: the body of the wave (RMS per column)
+	lineT0, lineDur  float64   // 0.12.2: the first column's time and each column's length
+	lineNorm         float64   // 0.12.2: the take's loudest peak (the card fits it)
 	selOut           bool      // the OUT marker is the one DATA moves
 }
 
@@ -199,6 +202,22 @@ func (s *supa) envAt(f float64) float64 {
 	}
 	i := int(f * float64(len(s.env)))
 	return s.env[max(0, min(len(s.env)-1, i))]
+}
+
+// envMax: the loudest overview value from f to f+w (0..1 of the take), so the
+// strip keeps every hit however long the take is (0.12.2).
+func (s *supa) envMax(f, w float64) float64 {
+	n := len(s.env)
+	if n == 0 {
+		return 0
+	}
+	i0 := max(0, min(n-1, int(f*float64(n))))
+	i1 := max(i0+1, min(n, int((f+w)*float64(n))))
+	v := 0.0
+	for _, e := range s.env[i0:i1] {
+		v = math.Max(v, e)
+	}
+	return v
 }
 
 func supaLevel(c *gfx.Canvas, lv [2]float64) {

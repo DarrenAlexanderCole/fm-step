@@ -231,6 +231,7 @@ type mtState struct {
 	selOut, monitor  bool
 	lineKey          string
 	lineMin, lineMax []float64
+	wc               waveCache // 0.12.2: the real wave, column by column
 	// mixer dots
 	lvShow   [lvN]float64
 	lvPeak   [lvN]float64
@@ -895,6 +896,18 @@ func (a *app) mtSupa() supa {
 	if time.Since(a.mt.knobAt) < 2*time.Second {
 		s.knobHot = a.mt.knobK
 	}
+	if !a.mtTrimming() && s.total > 0 && (s.state == supaListen || s.state == supaListenPaused || s.state == supaIdle) {
+		// 0.12.2: the real wave around the head while listening (and stopped), not the 0.1 s overview
+		path := a.mt.path
+		if s.state != supaIdle {
+			path = a.mt.playPath
+		}
+		s.lineDur = recWindowSecs / recCols
+		i0 := int(math.Floor((s.secs - recWindowSecs/2) / s.lineDur))
+		s.lineT0 = float64(i0) * s.lineDur
+		s.lineMin, s.lineMax, s.lineRMS = a.mtCols(path, s.lineDur, i0, recCols+1)
+		s.lineNorm = a.mtNorm(path)
+	}
 	if a.mtTrimming() {
 		s.trimming = true
 		if s.total <= 0 {
@@ -923,7 +936,13 @@ func (a *app) mtSupa() supa {
 		s.height = a.mtHeight()
 		s.selOut = a.mt.selOut
 		t0 := math.Max(0, math.Min(s.total-s.window, s.focusT-s.window/2))
-		s.lineMin, s.lineMax = a.mtLine(a.mt.path, t0, s.window, 296)
+		if s.window <= 60 { // 0.12.2: columns from the cache (wider views keep the overview)
+			s.lineDur = s.window / recCols
+			i0 := int(math.Floor(t0 / s.lineDur))
+			s.lineT0 = float64(i0) * s.lineDur
+			s.lineMin, s.lineMax, s.lineRMS = a.mtCols(a.mt.path, s.lineDur, i0, recCols+1)
+			s.lineNorm = a.mtNorm(a.mt.path)
+		}
 	}
 	return s
 }

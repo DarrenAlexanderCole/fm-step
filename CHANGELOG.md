@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.2 — test build: MIXTAPE shows the real wave (4 Dec 2026)
+- **The MIXTAPE card draws the take's real waveform** while listening and when stopped, not the 0.1-second level blocks: true peaks as a translucent outline with the RMS body solid inside, so every hit and its decay shows. It fits the take's loudest moment (a quiet take still fills the card; K1 HEIGHT still scales it).
+- The trim view (before KEEP) uses the same wave for the whole take and every zoom up to 60 s; zoomed in, single hits show their shape.
+- It stays light while it scrolls: columns are read from the card once and kept, so a playing take reads only the new few KB each frame.
+- The strip under the card keeps the loudest moment of each pixel (no hits skipped on long takes).
+- Recording still shows the live level (the wave is drawn from the file once the take is done).
+
 ## 0.12.1 — test build: USB LINK, logs and updates over the cable, a sharp screen (3 Dec 2026)
 - **SCREEN TO USB is now GLOBAL › USB LINK**, and it does more than the screen. The 0.12.0 test showed the MPC already gives the computer on the cable an address (its own USB network, 192.168.155.x), so the page is at **http://192.168.155.1:8080** (the MPC's built-in web server keeps port 80). The row shows the address.
 - **The screen stays sharp at any window size**, full screen too: the page draws at the display's own pixels, each MPC pixel a solid block. In 0.12.0 the browser blended pixels at in-between sizes, so it only looked sharp small.

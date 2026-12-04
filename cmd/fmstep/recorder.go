@@ -20,6 +20,7 @@ const (
 	recStripY      = 163.0
 	recWindowSecs  = 8.0 // the card shows this much of the take around the head
 	recHeadRecFrac = 0.78
+	recCols        = 296 // the card's wave columns (one per pixel)
 )
 
 // recColours: the state's colour (chip, head, strip).
@@ -161,16 +162,39 @@ func drawRecorder(c *gfx.Canvas, s *supa, blink bool, track uint32) {
 	_ = scale
 	hh := h * math.Max(1, s.height)
 	clip := func(y float64) float64 { return math.Max(recCardY0+3, math.Min(recCardY1-3, y)) }
-	if len(s.lineMin) > 0 && listen { // 0.9.25: the real wave as a line (min / max per column)
-		n := len(s.lineMin)
-		for i := 0; i < n; i++ {
-			x := x0 + (float64(i)+0.5)*(x1-x0)/float64(n)
-			lo, hi := s.lineMin[i], s.lineMax[i]
-			al, cl := 0.9*pa, uint32(0xE8E4D8)
-			if x > head {
-				al, cl = 0.32, 0xB0AEA6
+	if len(s.lineMin) > 0 && listen && s.lineDur > 0 { // 0.12.2: the real wave, column by column
+		// true peaks (min / max) as a translucent outline, the RMS body solid inside,
+		// fitted to the take's loudest moment, so a quiet take still fills the card
+		norm := 1.0
+		if s.lineNorm > 0.02 {
+			norm = 1 / s.lineNorm
+		}
+		g := hh * norm * 0.96
+		cw := (x1 - x0) / win * s.lineDur // a column's width in pixels
+		for i := range s.lineMin {
+			t := s.lineT0 + (float64(i)+0.5)*s.lineDur
+			if t < 0 || (s.total > 0 && t > s.total) {
+				continue
 			}
-			c.Line(x, clip(mid-hi*hh), x, clip(mid-lo*hh)+0.6, 0.9, cl, al)
+			x := tx(t)
+			if x < x0 || x > x1 {
+				continue
+			}
+			lo, hi := s.lineMin[i], s.lineMax[i]
+			body := 0.0
+			if i < len(s.lineRMS) {
+				body = s.lineRMS[i]
+			}
+			pk, bd, cl := 0.5*pa, 0.95*pa, uint32(0xE8E4D8)
+			if x > head {
+				pk, bd, cl = 0.16, 0.34, 0xB0AEA6
+			}
+			lw := math.Max(0.9, math.Min(1.4, cw))
+			c.Line(x, clip(mid-hi*g), x, clip(mid-lo*g)+0.6, lw, cl, pk)
+			if body > 0 {
+				b := math.Min(body*g, math.Max(hi, -lo)*g)
+				c.Line(x, clip(mid-b), x, clip(mid+b)+0.6, lw, cl, bd)
+			}
 		}
 		c.Line(x0, mid, x1, mid, 0.5, uFaint, 0.6)
 	} else { // the level as a thin mirrored line (recording, or wide views)
@@ -249,7 +273,7 @@ func drawRecorder(c *gfx.Canvas, s *supa, blink bool, track uint32) {
 		var v, a float64
 		switch {
 		case listen:
-			v = s.envAt(f)
+			v = s.envMax(f, 1/(sx1-sx0-8))
 			a = 0.28
 			if f <= frac {
 				a = 0.9
