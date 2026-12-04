@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.4 — SAMPLE SELECT: the whole card, and MIXTAPE TAKES one press away (4 Dec 2026)
+- **UP no longer gets stuck outside the card.** Started from HS Boot, FM-STEP sees the card through a small RAM folder that holds only a link to FMSTEP; going UP past FMSTEP landed there, where the link didn't show as a folder, so nothing else on the card could be reached. The browser's top is now the card itself (/ CARD), with every folder on it, and linked folders show as folders.
+- **MIXTAPE TAKES is pinned at the top of every folder** (in the cassette's orange): PUSH and you're in FMSTEP/MIXTAPE with the newest take picked, takes newest first with their time.
+- **After KEEP, SAMPLE SELECT opens on the takes** with the one you just kept picked.
+
 ## 0.12.3 — test build: dated takes, newest first; MIXTAPE FX: TAPE, 3-band EQ, SEND A switch, SUPAGLU (4 Dec 2026)
 - **MIXTAPE takes carry the date and time**: new takes are named `take 013 2026-12-04 0139.wav`. The MPC's clock runs hours off, so opening any USB LINK page sets FM-STEP's clock from the computer (time and time zone, kept on the card in clock.json; log line CLOCK_SET). Old takes use the file's time.
 - **Newest first everywhere you pick a take**: the LIBRARY and SAMPLE SELECT's MIXTAPE folder list takes by when they were recorded, each as TAKE 013 with TODAY 1:39 AM, YESTERDAY or DEC 2. The selected take shows RECORDED and the full time; the cassette shows it too.

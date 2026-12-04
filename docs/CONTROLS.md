@@ -127,6 +127,8 @@ The sound runs EQ › COMP › DRIVE › WIDTH › SUPAGLU › TAPE › ceiling.
 
 SAMPLE SELECT opens the **LIBRARY**: your MIXTAPE takes (newest first), then the WAVs and kits in `FMSTEP/samples`. Pads pick which pad gets the sound.
 
+In SAMPLE SELECT's folder browser, **> MIXTAPE TAKES** sits at the top of every folder: PUSH opens FMSTEP/MIXTAPE with the newest take picked. After KEEP on the cassette, SAMPLE SELECT opens there by itself. UP goes as far as the top of the card (/ CARD).
+
 | Control | Does |
 |---|---|
 | DATA | pick a take, file, folder or kit |

@@ -238,7 +238,7 @@ var projectMenu = []menuItem{
 	{"SAVE KIT", false, (*app).utilSaveKit},
 	{"LOAD KIT  ·  SAMPLE SELECT > FMSTEP > KITS", false, func(a *app) {
 		a.samplerOpen(smpTape)
-		a.pui.bdir, a.pui.bidx = a.kitsDir(), 0
+		a.pui.bdir, a.pui.bidx, a.pui.bjump = a.kitsDir(), 0, false
 		os.MkdirAll(a.kitsDir(), 0755)
 		a.browseScan()
 	}},

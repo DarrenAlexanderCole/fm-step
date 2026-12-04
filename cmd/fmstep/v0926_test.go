@@ -123,10 +123,10 @@ func TestPads0927(t *testing.T) {
 	}
 	a.onButton(controls.BtnDataPush, true) // into the folder
 	settle(a)
-	if filepath.Base(a.pui.bdir) != "breaks" || len(a.pui.bents) != 2 {
+	if filepath.Base(a.pui.bdir) != "breaks" || len(a.pui.bents) != 3 || !a.pui.bents[1].pin { // .., MIXTAPE TAKES (0.12.4), amen
 		t.Fatalf("folder %s %+v", a.pui.bdir, a.pui.bents)
 	}
-	a.pui.bidx = 1
+	a.pui.bidx = 2
 	a.onPad(4, 100, true) // the target pad: A05
 	a.onPad(4, 0, false)
 	settle(a)
@@ -168,7 +168,7 @@ func TestPads0927(t *testing.T) {
 	}
 	// SHIFT + push: chop over bank A
 	a.samplerOpen(smpTape)
-	a.pui.bidx = 1
+	a.pui.bidx = 2
 	a.shift = true
 	a.onButton(controls.BtnDataPush, true)
 	a.shift = false
@@ -235,7 +235,7 @@ func TestShots0927(t *testing.T) {
 		a.pui.bdir = filepath.Join(sd, "FMSTEP", "samples", "breaks")
 		a.browseScan()
 		settle(a)
-		a.pui.bidx = 1
+		a.pui.bidx = 2
 		e, _ := a.browseSel()
 		a.browseFile(e)
 		a.pui.bstart, a.pui.bwin = 1.2, 2.5

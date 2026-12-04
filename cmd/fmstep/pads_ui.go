@@ -65,20 +65,22 @@ type padUI struct {
 	clearArm time.Time
 	clearPad int
 	// SAMPLE SELECT
-	bdir           string
-	bents          []browseEnt
-	bidx           int
-	bscan          time.Time
-	bstart         float64 // seconds into the file
-	bwin           float64 // seconds taken
-	bfor           string
-	bwait          bool      // 0.9.30: the folder is still being read
-	lastLo, lastHi []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
-	bwant          string    // 0.9.30: select this name once the folder is read
-	bpend          string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
-	bpath          string    // the file bpend is for
-	acc            [3]float64
-	recPath        string
+	bdir            string
+	bents           []browseEnt
+	bidx            int
+	bscan           time.Time
+	bstart          float64 // seconds into the file
+	bwin            float64 // seconds taken
+	bfor            string
+	bwait           bool      // 0.9.30: the folder is still being read
+	lastLo, lastHi  []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
+	bwant           string    // 0.9.30: select this name once the folder is read
+	broot, brootFor string    // 0.12.4: the real card top (FMSTEP_SD it was found for)
+	bjump           bool      // 0.12.4: a take was just kept: open on MIXTAPE, newest first
+	bpend           string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
+	bpath           string    // the file bpend is for
+	acc             [3]float64
+	recPath         string
 }
 
 type browseEnt struct {
@@ -86,6 +88,7 @@ type browseEnt struct {
 	dir  bool
 	kit  bool // a .json kit
 	path string
+	pin  bool // 0.12.4: the MIXTAPE TAKES shortcut
 	// 0.12.3: a MIXTAPE take: its number and when it was recorded
 	take bool
 	num  int
@@ -843,9 +846,23 @@ func (a *app) recInToggle() {
 
 func (a *app) cardRoot() string {
 	if r := os.Getenv("FMSTEP_SD"); r != "" {
-		return r
+		// 0.12.4: on HS Boot FMSTEP_SD is a RAM folder holding only a link to
+		// the card's FMSTEP; the browser's top is the card itself.
+		if a.pui.broot == "" || a.pui.brootFor != r {
+			a.pui.broot, a.pui.brootFor = cardRootOf(r), r
+		}
+		return a.pui.broot
 	}
 	return a.user
+}
+
+// takesDir: the MIXTAPE folder as the browser sees it (under the real card).
+func (a *app) takesDir() string { return filepath.Join(a.cardRoot(), "FMSTEP", "MIXTAPE") }
+
+// inCard: dir is the card's top or under it.
+func (a *app) inCard(dir string) bool {
+	rel, err := filepath.Rel(a.cardRoot(), dir)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // browseScan lists the browser's folder. 0.9.30: the folder is read in the
@@ -854,6 +871,13 @@ func (a *app) cardRoot() string {
 func (a *app) browseScan() {
 	if a.pui.bdir == "" {
 		a.pui.bdir = filepath.Join(a.cardRoot(), "FMSTEP", "samples")
+	}
+	if !a.inCard(a.pui.bdir) { // 0.12.4: a path through the HS Boot link: the same folder on the card
+		if r, err := filepath.EvalSymlinks(a.pui.bdir); err == nil && a.inCard(r) {
+			a.pui.bdir = r
+		} else {
+			a.pui.bdir, a.pui.bidx = filepath.Join(a.cardRoot(), "FMSTEP", "samples"), 0
+		}
 	}
 	ents, err, ok := cio.Dir(a.pui.bdir)
 	if !ok {
@@ -875,8 +899,14 @@ func (a *app) browseScan() {
 			continue
 		}
 		p := filepath.Join(a.pui.bdir, n)
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 { // 0.12.4: a linked folder is a folder
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				isDir = true
+			}
+		}
 		switch {
-		case e.IsDir():
+		case isDir:
 			dirs = append(dirs, browseEnt{name: n, dir: true, path: p})
 		case strings.EqualFold(filepath.Ext(n), ".wav"):
 			files = append(files, browseEnt{name: n, path: p})
@@ -904,6 +934,10 @@ func (a *app) browseScan() {
 	all := []browseEnt{}
 	if filepath.Clean(a.pui.bdir) != filepath.Clean(a.cardRoot()) {
 		all = append(all, browseEnt{name: "..", dir: true, path: filepath.Dir(a.pui.bdir)})
+	}
+	// 0.12.4: MIXTAPE TAKES is pinned at the top of every other folder
+	if !strings.EqualFold(filepath.Base(a.pui.bdir), "MIXTAPE") {
+		all = append(all, browseEnt{name: "MIXTAPE TAKES", dir: true, pin: true, path: a.takesDir()})
 	}
 	a.pui.bents = append(append(all, dirs...), files...)
 	if a.pui.bwant != "" {
@@ -963,6 +997,13 @@ func (a *app) browseSel() (browseEnt, bool) {
 		return browseEnt{}, false
 	}
 	return a.pui.bents[a.pui.bidx], true
+}
+
+// browseTakes: open MIXTAPE with the newest take picked (after "..").
+func (a *app) browseTakes() {
+	a.pui.bdir, a.pui.bents, a.pui.bwant = a.takesDir(), nil, ""
+	a.pui.bidx = 1
+	a.browseScan()
 }
 
 func (a *app) browseUp() {
@@ -1038,6 +1079,11 @@ func (a *app) browseLoad(chop bool) {
 	case e.dir:
 		if e.name == ".." {
 			a.browseUp()
+			return
+		}
+		if e.pin {
+			os.MkdirAll(e.path, 0755)
+			a.browseTakes()
 			return
 		}
 		a.pui.bdir, a.pui.bidx, a.pui.bents = e.path, 0, nil
@@ -1494,6 +1540,10 @@ func (a *app) drawPadEmpty(c *gfx.Canvas) {
 
 // SAMPLE SELECT: folders on the left, the file's wave and the part to take
 func (a *app) drawBrowser(c *gfx.Canvas) {
+	if a.pui.bjump { // 0.12.4: straight to the takes, the newest picked
+		a.pui.bjump = false
+		a.browseTakes()
+	}
 	if time.Since(a.pui.bscan) > 4*time.Second || a.pui.bents == nil {
 		a.browseScan()
 	}
@@ -1537,6 +1587,9 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		}
 		if be.kit {
 			col = pYellow
+		}
+		if be.pin { // 0.12.4: the takes shortcut, in the cassette's colour
+			name, col = "> MIXTAPE TAKES", 0xE8A25C
 		}
 		if sel {
 			col = uBG

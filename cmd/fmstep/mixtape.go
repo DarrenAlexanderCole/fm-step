@@ -756,6 +756,7 @@ func (a *app) mtDelete() {
 // mtSave: SHIFT + PLAY keeps the take, trimmed to IN-OUT when it was trimmed.
 func (a *app) mtSave() {
 	a.mtListenStop()
+	a.pui.bjump = true // 0.12.4: SAMPLE SELECT opens on the takes, this one first
 	if total := a.mtTotal(); a.mt.trimIn > 0.01 || (a.mt.trimOut > 0 && a.mt.trimOut < total-0.01) {
 		if a.mt.saving {
 			return
