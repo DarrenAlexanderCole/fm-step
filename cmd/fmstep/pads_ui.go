@@ -86,6 +86,10 @@ type browseEnt struct {
 	dir  bool
 	kit  bool // a .json kit
 	path string
+	// 0.12.3: a MIXTAPE take: its number and when it was recorded
+	take bool
+	num  int
+	when time.Time
 }
 
 func (a *app) sampOn() bool { return a.smp.view != smpOff }
@@ -885,6 +889,18 @@ func (a *app) browseScan() {
 	}
 	less(dirs)
 	less(files)
+	if strings.EqualFold(filepath.Base(a.pui.bdir), "MIXTAPE") { // 0.12.3: takes, newest first, by when they were recorded
+		for i := range files {
+			files[i].num, files[i].when = takeWhen(files[i].path)
+			files[i].take = true
+		}
+		sort.SliceStable(files, func(i, j int) bool {
+			if !files[i].when.Equal(files[j].when) {
+				return files[i].when.After(files[j].when)
+			}
+			return files[i].num > files[j].num
+		})
+	}
 	all := []browseEnt{}
 	if filepath.Clean(a.pui.bdir) != filepath.Clean(a.cardRoot()) {
 		all = append(all, browseEnt{name: "..", dir: true, path: filepath.Dir(a.pui.bdir)})
@@ -1525,6 +1541,16 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		if sel {
 			col = uBG
 		}
+		if be.take { // 0.12.3: TAKE 013 and, on the right, when
+			name, _ = takeTitle(be.path)
+			if !be.when.IsZero() {
+				dc := uint32(uDim)
+				if sel {
+					dc = uBG
+				}
+				c.Text(130, y, wall.short(be.when), gfx.Small, dc, gfx.Right|gfx.Mid)
+			}
+		}
 		if len(name) > 20 {
 			name = name[:19] + "~"
 		}
@@ -1562,6 +1588,9 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		info := fmt.Sprintf("%.2f S", total)
 		if total >= 60 {
 			info = clock(total)
+		}
+		if e.take && !e.when.IsZero() { // 0.12.3
+			c.Text(152, 141, "RECORDED "+wall.label(e.when), gfx.Small, uText, gfx.Left|gfx.Mid)
 		}
 		c.Text(152, 152, strings.ToUpper(info)+" FILE", gfx.Small, uDim, gfx.Left|gfx.Mid)
 		c.Text(152, 166, fmt.Sprintf("TAKE %.2f S FROM %s", a.pui.bwin, clockFine(a.pui.bstart)), gfx.Small, uText, gfx.Left|gfx.Mid)

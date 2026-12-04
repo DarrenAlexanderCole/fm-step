@@ -94,7 +94,7 @@ K1 LOW, K2 MID, K3 HIGH: centre is flat, right boosts to +18 dB, left cuts to a 
 
 ## MIXTAPE (the cassette recorder)
 
-Tap SAMPLE RECORD and everything you hear is recorded to the card (after the effects, before MAIN VOLUME) as `FMSTEP/MIXTAPE/take 001.wav`, `take 002.wav`, … (16-bit stereo 48 kHz). A take can run 20 minutes, or less when the card is nearly full; the cassette shows the time left. Keep playing and switching views while it records: a red counter stays in the top bar. Tap SAMPLE RECORD again to stop.
+Tap SAMPLE RECORD and everything you hear is recorded to the card (after the effects, before MAIN VOLUME) as `FMSTEP/MIXTAPE/take 013 2026-12-04 0139.wav` (take number, date, time; 16-bit stereo 48 kHz). A take can run 20 minutes, or less when the card is nearly full; the cassette shows the time left. Keep playing and switching views while it records: a red counter stays in the top bar. Tap SAMPLE RECORD again to stop.
 
 | On stop | Does |
 |---|---|
@@ -106,6 +106,22 @@ Tap SAMPLE RECORD and everything you hear is recorded to the card (after the eff
 The question stays on screen until you answer it. Starting a new take keeps the last one whole.
 
 The file is safe on the card even if FM-STEP stops unexpectedly (good up to the last second). Takes shorter than half a second aren't kept.
+
+**The date and time**: the MPC's own clock is hours off, so FM-STEP takes the time from your computer: open any USB LINK page (http://192.168.155.1:8080) once and it is set and kept on the card. The cassette, the LIBRARY and SAMPLE SELECT's MIXTAPE folder show each take as TAKE 013 with TODAY 1:39 AM / YESTERDAY / DEC 2, newest first. Older takes without a date in the name use the file's time.
+
+**MIXTAPE FX** (the COMPRESSOR page): seven switches, left to right, in the order you'd think of them. PUSH turns the picked one on / off, K1–K3 set it:
+
+| Stage | K1 · K2 · K3 |
+|---|---|
+| TAPE | SATURATION (with a low bump) · WOW / FLUTTER · AGE (top end rolls off, a little hiss) |
+| COMP | THRESHOLD · RATIO · MAKE-UP (SHIFT: attack / release) |
+| EQ | LOW (120 Hz shelf) · MID · HIGH (8 kHz shelf), ±12 dB · SHIFT: LOW CUT |
+| DRIVE | DRIVE · TONE · MIX |
+| WIDTH | WIDTH · BASS MONO · — |
+| SEND A | on / off: the MIXTAPE's send to DUB DELAY |
+| SUPAGLU | PUSH steps OFF › LIGHT › MID › HEAVY: a bus glue compressor (1.5:1 / 2:1 / 3:1, slow to fast), with its own make-up and a GLUE meter |
+
+The sound runs EQ › COMP › DRIVE › WIDTH › SUPAGLU › TAPE › ceiling.
 
 ## Sampler LIBRARY
 

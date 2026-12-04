@@ -42,6 +42,8 @@ type mtData struct {
 	mu         sync.Mutex
 	gr         float64 // MTG: comp gain 0..1 (1 = no reduction)
 	grAt       time.Time
+	ggr        float64 // 0.12.3 SUPAGLU
+	ggrAt      time.Time
 	frames     int
 	pk         [2]float64
 	drops      int
@@ -129,6 +131,14 @@ func (d *mtData) parse(line string, logf func(string, ...any)) bool {
 			d.mu.Lock()
 			d.gr, _ = strconv.ParseFloat(f[1], 64)
 			d.grAt = time.Now()
+			d.mu.Unlock()
+		}
+		return true
+	case "MTGG": // 0.12.3: SUPAGLU's gain (lowest since the last report)
+		if len(f) == 2 {
+			d.mu.Lock()
+			d.ggr, _ = strconv.ParseFloat(f[1], 64)
+			d.ggrAt = time.Now()
 			d.mu.Unlock()
 		}
 		return true
@@ -256,7 +266,7 @@ func cardFree(dir string) uint64 {
 	return uint64(st.Bavail) * uint64(st.Bsize)
 }
 
-var takeRe = regexp.MustCompile(`(?i)^take (\d+)\.wav$`)
+var takeRe = regexp.MustCompile(`(?i)^take (\d+)\b.*\.wav$`) // 0.12.3: names carry the date after the number
 
 func nextTake(dir string) (string, int) {
 	n := 0
@@ -268,7 +278,7 @@ func nextTake(dir string) (string, int) {
 			}
 		}
 	}
-	return filepath.Join(dir, fmt.Sprintf("take %03d.wav", n+1)), n + 1
+	return filepath.Join(dir, takeFileName(n+1, wall.now())), n + 1
 }
 
 // mtRecButton: SAMPLE RECORD down / up. A short tap with nothing else
@@ -832,6 +842,11 @@ func (a *app) mtBadge(c *gfx.Canvas) {
 // mtSupa: the live recorder as the SUPA TAPE picture.
 func (a *app) mtSupa() supa {
 	s := supa{name: a.mt.name, angle: a.mt.angle}
+	if a.mt.path != "" && !a.mt.playing { // 0.12.3: when it was recorded
+		if _, lab := takeTitle(a.mt.path); lab != "" {
+			s.name += " · " + lab
+		}
+	}
 	if s.name == "" {
 		s.name = "NO TAKE YET"
 	}
@@ -873,8 +888,12 @@ func (a *app) mtSupa() supa {
 				s.env[i] = float64(b) / 255
 			}
 		}
-		if n := s.name; a.mt.playPath != a.mt.path || n == "NO TAKE YET" {
-			s.name = strings.ToUpper(strings.TrimSuffix(filepath.Base(a.mt.playPath), filepath.Ext(a.mt.playPath)))
+		if a.mt.playPath != "" { // 0.12.3: the take's number and when
+			name, lab := takeTitle(a.mt.playPath)
+			s.name = name
+			if lab != "" {
+				s.name += " · " + lab
+			}
 		}
 	default: // stopped: the last take, ready to listen to
 		if a.mt.path != "" {

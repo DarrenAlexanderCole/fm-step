@@ -40,7 +40,9 @@ static std::atomic<float> g_mt_gr{1.0f};     // lowest comp gain since the last 
 static std::atomic<float> g_mt_senda{0.0f};  // 0.9.26 COMP + FX: the dry mix into RACK send A
 // 0.9.27 TAPE FX: the take's own chain (never the mix bus). MTFX <i> <value>
 enum { MF_COMP_ON, MF_THRESH, MF_RATIO, MF_ATK, MF_REL, MF_MAKEUP, MF_EQ_ON, MF_LOWCUT, MF_MID, MF_AIR,
-       MF_DRIVE_ON, MF_DRIVE, MF_WIDTH_ON, MF_WIDTH, MF_COUNT };
+       MF_DRIVE_ON, MF_DRIVE, MF_WIDTH_ON, MF_WIDTH,
+       // 0.12.3: the 3-band EQ's LOW shelf (MID and AIR = HIGH are above), TAPE, SUPAGLU
+       MF_LOW, MF_TAPE_ON, MF_TAPE_SAT, MF_TAPE_WOW, MF_TAPE_AGE, MF_GLUE, MF_COUNT };
 static std::atomic<float> g_mtfx[MF_COUNT];
 static std::atomic<int> g_mtfx_ver{1};
 struct MtBiquad {
@@ -53,18 +55,50 @@ struct MtBiquad {
   void HShelf(float f, float db) { float A = powf(10, db / 40), w = 6.2831853f * f / 48000.0f, c = cosf(w), s = sinf(w), al = s / 2 * sqrtf(2.0f), sa = 2 * sqrtf(A) * al;
     Set(A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa), (A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa); }
 };
-static MtBiquad g_mt_hp, g_mt_mid, g_mt_air;
+static MtBiquad g_mt_hp, g_mt_mid, g_mt_air, g_mt_low;
+// 0.12.3 TAPE: head bump, soft saturation, wow / flutter (a short modulated delay), age (top end rolled off, a little hiss)
+static MtBiquad g_tp_bump;
+static float g_tp_buf[2][2048];
+static int g_tp_w = 0;
+static double g_tp_ph1 = 0, g_tp_ph2 = 0;
+static float g_tp_lp1[2] = {0, 0}, g_tp_lp2[2] = {0, 0}, g_tp_lpc = 1, g_tp_drv = 1, g_tp_norm = 1;
+// 0.12.3 SUPAGLU: a bus glue compressor, OFF / LIGHT / MID / HEAVY (RMS detector, soft knee, stereo linked)
+static float g_gl_env = 0, g_gl_thr = -10, g_gl_r = 2, g_gl_ca = 0, g_gl_cr = 0, g_gl_mk = 1;
+static std::atomic<float> g_mt_ggr{1.0f};  // lowest SUPAGLU gain since the last report
 static int g_mtfx_seen = 0;
 static float g_mtc_ca, g_mtc_cr, g_mtc_thr, g_mtc_ratio, g_mtc_mk;
 static void MtFxInit() {
-  const float d[MF_COUNT] = {1, -14, 3, 10, 150, 3, 0, 30, 0, 0, 0, 0.3f, 0, 1};
+  const float d[MF_COUNT] = {1, -14, 3, 10, 150, 3, 0, 30, 0, 0, 0, 0.3f, 0, 1, 0, 0, 0.35f, 0.2f, 0.3f, 0};
   for (int i = 0; i < MF_COUNT; ++i) g_mtfx[i].store(d[i]);
 }
 static void MtFxPrep() {  // audio thread, when MTFX changed
   g_mtfx_seen = g_mtfx_ver.load(std::memory_order_acquire);
   g_mt_hp.HP(std::max(20.0f, std::min(400.0f, g_mtfx[MF_LOWCUT].load())));
   g_mt_mid.Peak(1200.0f, std::max(-12.0f, std::min(12.0f, g_mtfx[MF_MID].load())), 0.8f);
-  g_mt_air.HShelf(9000.0f, std::max(-12.0f, std::min(12.0f, g_mtfx[MF_AIR].load())));
+  g_mt_air.HShelf(8000.0f, std::max(-12.0f, std::min(12.0f, g_mtfx[MF_AIR].load())));
+  {  // 0.12.3: LOW shelf at 120 Hz (a high shelf's mirror: low = signal minus a high shelf's lift)
+    float db = std::max(-12.0f, std::min(12.0f, g_mtfx[MF_LOW].load()));
+    float A = powf(10, db / 40), w = 6.2831853f * 120.0f / 48000.0f, c = cosf(w), sn = sinf(w), al = sn / 2 * sqrtf(2.0f), sa = 2 * sqrtf(A) * al;
+    g_mt_low.Set(A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa),
+                 (A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa);
+  }
+  {  // TAPE
+    float sat = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_SAT].load()));
+    float age = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_AGE].load()));
+    g_tp_bump.Peak(90.0f, 3.0f * sat, 0.9f);
+    g_tp_drv = 1.0f + 2.0f * sat;  // unity for quiet signals; peaks round off (about -4 dB at -6 dBFS when full)
+    g_tp_norm = 1.0f / g_tp_drv;
+    float fc = 20000.0f * powf(0.27f, age);  // 20 kHz (new) .. ~5.4 kHz (worn)
+    g_tp_lpc = 1.0f - expf(-6.2831853f * fc / 48000.0f);
+  }
+  {  // SUPAGLU presets: LIGHT, MID, HEAVY
+    int m = std::max(0, std::min(3, (int)lrintf(g_mtfx[MF_GLUE].load())));
+    static const float thr[4] = {0, -14, -18, -22}, rat[4] = {1, 1.5f, 2, 3}, atk[4] = {30, 30, 20, 10}, rel[4] = {300, 400, 250, 150}, mk[4] = {0, 1.5f, 3, 5};
+    g_gl_thr = thr[m]; g_gl_r = rat[m];
+    g_gl_ca = 1.0f - expf(-1.0f / (atk[m] * 0.001f * kSR));
+    g_gl_cr = 1.0f - expf(-1.0f / (rel[m] * 0.001f * kSR));
+    g_gl_mk = powf(10.0f, mk[m] / 20.0f);
+  }
   g_mtc_thr = powf(10.0f, std::max(-40.0f, std::min(0.0f, g_mtfx[MF_THRESH].load())) / 20.0f);
   g_mtc_ratio = std::max(1.0f, std::min(20.0f, g_mtfx[MF_RATIO].load()));
   g_mtc_ca = 1.0f - expf(-1.0f / (std::max(0.1f, g_mtfx[MF_ATK].load()) * 0.001f * kSR));
@@ -97,8 +131,8 @@ static inline void MixtapeWrite(float* pl, float* pr) {
   if (g_mtfx_seen != g_mtfx_ver.load(std::memory_order_relaxed)) MtFxPrep();
   // TAPE FX (0.9.27): EQ, COMP, DRIVE, WIDTH, each with its own switch
   if (g_mtfx[MF_EQ_ON].load(std::memory_order_relaxed) > 0.5f) {
-    l = g_mt_air.Run(g_mt_mid.Run(g_mt_hp.Run(l, 0), 0), 0);
-    r = g_mt_air.Run(g_mt_mid.Run(g_mt_hp.Run(r, 1), 1), 1);
+    l = g_mt_air.Run(g_mt_mid.Run(g_mt_low.Run(g_mt_hp.Run(l, 0), 0), 0), 0);
+    r = g_mt_air.Run(g_mt_mid.Run(g_mt_low.Run(g_mt_hp.Run(r, 1), 1), 1), 1);
   }
   if (g_mtfx[MF_COMP_ON].load(std::memory_order_relaxed) > 0.5f) {
     float pk = std::max(fabsf(l), fabsf(r));
@@ -117,6 +151,41 @@ static inline void MixtapeWrite(float* pl, float* pr) {
     float w = std::max(0.0f, std::min(2.0f, g_mtfx[MF_WIDTH].load(std::memory_order_relaxed)));
     float m = 0.5f * (l + r), sd = 0.5f * (l - r) * w;
     l = m + sd; r = m - sd;
+  }
+  if (g_mtfx[MF_GLUE].load(std::memory_order_relaxed) > 0.5f) {  // 0.12.3 SUPAGLU
+    float sq = 0.5f * (l * l + r * r);
+    g_gl_env += (sq - g_gl_env) * (sq > g_gl_env ? g_gl_ca : g_gl_cr);
+    float lvl = 10.0f * log10f(g_gl_env + 1e-12f);  // RMS in dB
+    float over = lvl - g_gl_thr, gr = 0;
+    if (over > 3.0f) gr = (1.0f / g_gl_r - 1.0f) * over;
+    else if (over > -3.0f) gr = (1.0f / g_gl_r - 1.0f) * (over + 3.0f) * (over + 3.0f) / 12.0f;  // 6 dB soft knee
+    float g = powf(10.0f, gr / 20.0f);
+    if (g < g_mt_ggr.load(std::memory_order_relaxed)) g_mt_ggr.store(g, std::memory_order_relaxed);
+    g *= g_gl_mk;
+    l *= g; r *= g;
+  }
+  if (g_mtfx[MF_TAPE_ON].load(std::memory_order_relaxed) > 0.5f) {  // 0.12.3 TAPE, last: the sound going onto the tape
+    float wow = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_WOW].load(std::memory_order_relaxed)));
+    float age = std::max(0.0f, std::min(1.0f, g_mtfx[MF_TAPE_AGE].load(std::memory_order_relaxed)));
+    float in[2] = {l, r}, out[2];
+    g_tp_ph1 += 0.55 / 48000.0; if (g_tp_ph1 >= 1) g_tp_ph1 -= 1;  // wow
+    g_tp_ph2 += 6.8 / 48000.0; if (g_tp_ph2 >= 1) g_tp_ph2 -= 1;   // flutter
+    float d = 96.0f + wow * (30.0f * sinf(6.2831853f * (float)g_tp_ph1) + 3.0f * sinf(6.2831853f * (float)g_tp_ph2));
+    for (int c = 0; c < 2; ++c) {
+      float x = g_tp_bump.Run(in[c], c);
+      x = tanhf(x * g_tp_drv) * g_tp_norm;
+      g_tp_buf[c][g_tp_w] = x;
+      float rp = (float)g_tp_w - d;
+      if (rp < 0) rp += 2048.0f;
+      int i0 = (int)rp, i1 = (i0 + 1) & 2047;
+      float fr = rp - (float)i0;
+      float y = g_tp_buf[c][i0] * (1 - fr) + g_tp_buf[c][i1] * fr;
+      g_tp_lp1[c] += (y - g_tp_lp1[c]) * g_tp_lpc;
+      g_tp_lp2[c] += (g_tp_lp1[c] - g_tp_lp2[c]) * g_tp_lpc;
+      out[c] = g_tp_lp2[c] + MtRand() * 0.003f * age * age;  // hiss, about -56 dBFS when worn
+    }
+    g_tp_w = (g_tp_w + 1) & 2047;
+    l = out[0]; r = out[1];
   }
   auto ceil = [](float x) { float a = fabsf(x); return a < 0.9f ? x : copysignf(0.9f + 0.1f * tanhf((a - 0.9f) * 10.0f), x); };
   l = ceil(l); r = ceil(r);
@@ -370,7 +439,7 @@ static void MixtapeReport(int tick) {
     if (g_mt_busy.load())
       printf("MTR %ld %.3f %.3f %u\n", g_mt_frames.load(), g_mt_pk[0].exchange(0), g_mt_pk[1].exchange(0), g_mt_drop.load());
     if (g_mp_on.load()) printf("MTP %ld %ld\n", g_mp_pos.load(), g_mp_total.load());
-    if (g_mt_on.load() || g_mt_mon.load()) printf("MTG %.3f\n", g_mt_gr.exchange(1.0f));
+    if (g_mt_on.load() || g_mt_mon.load()) printf("MTG %.3f\nMTGG %.3f\n", g_mt_gr.exchange(1.0f), g_mt_ggr.exchange(1.0f));
   }
   if (g_mp_ended.exchange(0)) printf("MTPEND\n");
   // 0.9.31: the live wave while recording shows what goes to the card (MONITOR

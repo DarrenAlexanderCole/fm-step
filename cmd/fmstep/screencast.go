@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -162,7 +163,7 @@ func (c *caster) handler() http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write([]byte(castPage))
+		w.Write([]byte(strings.Replace(castPage, "<body>", "<body>"+clockJS, 1)))
 	})
 	m.HandleFunc("/frame", c.serveFrame)
 	if c.dev != nil {

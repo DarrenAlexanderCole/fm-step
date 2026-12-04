@@ -2,6 +2,16 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.3 — test build: dated takes, newest first; MIXTAPE FX: TAPE, 3-band EQ, SEND A switch, SUPAGLU (4 Dec 2026)
+- **MIXTAPE takes carry the date and time**: new takes are named `take 013 2026-12-04 0139.wav`. The MPC's clock runs hours off, so opening any USB LINK page sets FM-STEP's clock from the computer (time and time zone, kept on the card in clock.json; log line CLOCK_SET). Old takes use the file's time.
+- **Newest first everywhere you pick a take**: the LIBRARY and SAMPLE SELECT's MIXTAPE folder list takes by when they were recorded, each as TAKE 013 with TODAY 1:39 AM, YESTERDAY or DEC 2. The selected take shows RECORDED and the full time; the cassette shows it too.
+- **MIXTAPE FX is seven switches**: TAPE · COMP · EQ · DRIVE · WIDTH · SEND A · SUPAGLU.
+  - **TAPE** (new): saturation with a low bump, wow and flutter, and age (top end rolls off, a little hiss). Level-neutral on quiet material.
+  - **EQ** is now a 3-band graphic: LOW 120 Hz shelf · MID · HIGH 8 kHz shelf, ±12 dB (LOW CUT on SHIFT).
+  - **SEND A** is a switch now (on keeps your send amount).
+  - **SUPAGLU** (new): a glue compressor with three settings, LIGHT (1.5:1), MID (2:1), HEAVY (3:1), each with its own attack, release and make-up, and a GLUE meter.
+- The engine (fmstep-dsp) changed, so this update replaces it too.
+
 ## 0.12.2 — test build: MIXTAPE shows the real wave (4 Dec 2026)
 - **The MIXTAPE card draws the take's real waveform** while listening and when stopped, not the 0.1-second level blocks: true peaks as a translucent outline with the RMS body solid inside, so every hit and its decay shows. It fits the take's loudest moment (a quiet take still fills the card; K1 HEIGHT still scales it).
 - The trim view (before KEEP) uses the same wave for the whole take and every zoom up to 60 s; zoomed in, single hits show their shape.

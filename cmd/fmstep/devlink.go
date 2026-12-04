@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -63,6 +64,7 @@ type devlink struct {
 	logf     func(string, ...any)
 	restart  func() // asks the UI loop to save and restart
 	mu       sync.Mutex
+	lastOff  float64
 }
 
 // cardRootOf: FMSTEP_SD may be HS Boot's RAM folder with FMSTEP linked in, so
@@ -81,6 +83,7 @@ func (d *devlink) routes(m *http.ServeMux) {
 	m.HandleFunc("/logs.zip", d.serveLogsZip)
 	m.HandleFunc("/update", d.serveUpdate)
 	m.HandleFunc("/restart", d.serveRestart)
+	m.HandleFunc("/clock", d.serveClock) // 0.12.3
 }
 
 type logEntry struct {
@@ -192,6 +195,32 @@ func (d *devlink) serveRestart(w http.ResponseWriter, r *http.Request) {
 		go func() { time.Sleep(300 * time.Millisecond); d.restart() }()
 	}
 }
+
+// serveClock (0.12.3): the page sends the computer's time and time zone, so
+// MIXTAPE takes get the real date (the MPC's own clock is not set).
+func (d *devlink) serveClock(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var v struct {
+		MS int64 `json:"ms"`
+		TZ int   `json:"tz"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&v); err != nil || v.MS < 1.7e12 || v.TZ < -840 || v.TZ > 840 {
+		http.Error(w, "bad time", http.StatusBadRequest)
+		return
+	}
+	was := wall.Set
+	off := wall.learn(v.MS, v.TZ)
+	if !was || math.Abs(off-d.lastOff) > 2 {
+		d.logf("CLOCK_SET offset_s=%.0f tz_min=%d now=%s", off, v.TZ, wall.now().Format("2006-01-02 15:04"))
+	}
+	d.lastOff = off
+	w.Write([]byte("ok\n"))
+}
+
+const clockJS = `<script>fetch('/clock',{method:'POST',body:JSON.stringify({ms:Date.now(),tz:-new Date().getTimezoneOffset()})}).catch(()=>{})</script>`
 
 type updateResult struct {
 	OK      bool     `json:"ok"`
@@ -473,7 +502,7 @@ h1{font-size:18px;color:#fff}table{border-collapse:collapse}td{padding:3px 14px 
 .r{text-align:right}.b{display:inline-block;background:#b6f36b;color:#111;padding:6px 12px;border-radius:6px;text-decoration:none;margin-right:12px}
 button{font:inherit;background:#b6f36b;color:#111;border:0;padding:8px 14px;border-radius:6px;cursor:pointer}
 button:disabled{opacity:.4}#drop{border:2px dashed #555;border-radius:10px;padding:40px;text-align:center;margin:16px 0;max-width:560px}
-#drop.on{border-color:#b6f36b}pre{white-space:pre-wrap;background:#1a1a1a;padding:12px;border-radius:8px;max-width:760px}</style></head><body>`
+#drop.on{border-color:#b6f36b}pre{white-space:pre-wrap;background:#1a1a1a;padding:12px;border-radius:8px;max-width:760px}</style></head><body>` + clockJS
 }
 
 const updatePage = `<h1>FM-STEP {{VER}} · update</h1>

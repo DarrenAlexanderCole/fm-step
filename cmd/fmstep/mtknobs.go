@@ -57,7 +57,7 @@ func (a *app) mtSendRec() {
 func (a *app) mtSendA() {
 	v := 0.0
 	if a.mt.view && (a.mt.compPage || a.mt.rec) {
-		v = a.char["mt_senda"]
+		v = a.char["mt_senda"] * math.Round(a.char["mt_senda_on"]) // 0.12.3: SEND A has its own switch
 	}
 	if v != a.mt.sentSendA && a.dsp != nil {
 		a.mt.sentSendA = v

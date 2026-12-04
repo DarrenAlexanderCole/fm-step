@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,5 +114,132 @@ func TestMixtapeWaveShots(t *testing.T) {
 	// a quiet take still fills the card
 	if n := a.mtNorm(tk); n < 0.5 || n > 1.01 {
 		t.Fatalf("norm %v", n)
+	}
+}
+
+// 0.12.3 TAPE FX: seven stages, what each knob sets, the engine values
+func TestTapeFxStages(t *testing.T) {
+	a := newTestApp(t)
+	var buf bytes.Buffer
+	a.dsp = &dsp{in: nopWC{&buf}}
+	a.mt = mtState{view: true, compPage: true}
+	want := map[int]string{stTape: "mtfx_tape_sat", stComp: "mtfx_thresh", stEQ: "mtfx_low", stDrive: "mtfx_drive", stWidth: "mtfx_width", stSendA: "mt_senda", stGlue: ""}
+	for st, p := range want {
+		a.mt.fxStage = st
+		if got := a.mtFxParam(0); got != p {
+			t.Fatalf("stage %s K1 = %q, want %q", mtStages[st], got, p)
+		}
+		shotPNG(t, a, "v0123-tapefx-"+strings.ReplaceAll(strings.ToLower(mtStages[st]), " ", ""))
+	}
+	// TAPE on, SUPAGLU through its settings, SEND A switch
+	a.mt.fxStage = stTape
+	a.mtFxToggle()
+	if !a.mtStageOn(stTape) {
+		t.Fatal("tape not on")
+	}
+	a.mt.fxStage = stGlue
+	for i, w := range []string{"LIGHT", "MID", "HEAVY", "OFF"} {
+		a.mtFxToggle()
+		if g := int(a.char["mtfx_glue"]); glueNames[g] != w {
+			t.Fatalf("press %d: %s", i, glueNames[g])
+		}
+		if i == 2 {
+			shotPNG(t, a, "v0123-tapefx-supaglu-heavy")
+		}
+	}
+	a.char["mt_senda"], a.char["mt_senda_on"] = 0.6, 1
+	a.mt.fxStage = stSendA
+	a.mtFxToggle()
+	if a.mtStageOn(stSendA) {
+		t.Fatal("send a still on")
+	}
+	buf.Reset()
+	a.char["mtfx_glue"] = 2
+	a.mtFxSend()
+	joined := buf.String()
+	for _, w := range []string{"MTFX 15 1.0000", "MTFX 19 2.0000", "MTFX 14 0.0000"} {
+		if !strings.Contains(joined, w) {
+			t.Fatalf("engine lines lack %q:\n%s", w, joined)
+		}
+	}
+}
+
+// 0.12.3: takes carry the date and time, the library lists them newest first
+func TestDatedTakes(t *testing.T) {
+	sd := t.TempDir()
+	t.Setenv("FMSTEP_SD", sd)
+	sOff, sTZ, sSet, sPath := wall.Offset, wall.TZ, wall.Set, wall.path
+	defer func() { wall.Offset, wall.TZ, wall.Set, wall.path = sOff, sTZ, sSet, sPath }()
+	wall.path = filepath.Join(sd, "clock.json")
+	// the computer says it is 8 hours later than the MPC thinks, in New York
+	off := wall.learn(time.Now().Add(8*time.Hour).UnixMilli(), -300)
+	if off < 8*3600-5 || off > 8*3600+5 || wall.TZ != -300 {
+		t.Fatalf("offset %v tz %d", off, wall.TZ)
+	}
+	if b, err := os.ReadFile(wall.path); err != nil || !strings.Contains(string(b), "tz_minutes") {
+		t.Fatalf("clock not kept: %v", err)
+	}
+	a := newTestApp(t)
+	dir := a.mixtapeDir()
+	os.MkdirAll(dir, 0755)
+	// two old takes (no date in the name) and two new ones
+	old := func(name string, ago time.Duration) {
+		p := filepath.Join(dir, name)
+		writeTestWav(t, p, 48000)
+		mt := time.Now().Add(-ago)
+		os.Chtimes(p, mt, mt)
+	}
+	old("take 011.wav", 50*time.Hour)
+	old("take 012.wav", 26*time.Hour)
+	p13, n := nextTake(dir)
+	if n != 13 || !strings.HasPrefix(filepath.Base(p13), "take 013 ") {
+		t.Fatalf("next take %s %d", p13, n)
+	}
+	writeTestWav(t, p13, 48000)
+	when := wall.now().Add(-3 * time.Hour)
+	p14 := filepath.Join(dir, takeFileName(14, when))
+	writeTestWav(t, p14, 48000)
+	if _, n := nextTake(dir); n != 15 {
+		t.Fatalf("numbering after dated names: %d", n)
+	}
+	// p14 says it was 3 hours ago but has a newer number; the list goes by time
+	a.smp.view = smpTape
+	a.smpScan()
+	var got []string
+	for _, e := range a.smp.files {
+		if e.take {
+			got = append(got, e.name)
+		}
+	}
+	if len(got) != 4 || !strings.HasPrefix(got[0], "TAKE 013 · TODAY") || !strings.HasPrefix(got[1], "TAKE 014 · ") ||
+		!strings.HasPrefix(got[2], "TAKE 012 · YESTERDAY") || !strings.HasPrefix(got[3], "TAKE 011 · ") {
+		t.Fatalf("order / names: %q", got)
+	}
+	// SAMPLE SELECT's folder browser, in FMSTEP/MIXTAPE
+	a.pui.bdir = dir
+	for i := 0; i < 50 && (a.pui.bents == nil || a.pui.bwait); i++ {
+		a.browseScan()
+		time.Sleep(10 * time.Millisecond)
+	}
+	var br []string
+	for _, e := range a.pui.bents {
+		if e.take {
+			br = append(br, filepath.Base(e.path))
+		}
+	}
+	if len(br) != 4 || !strings.HasPrefix(br[0], "take 013") || br[3] != "take 011.wav" {
+		t.Fatalf("browser order: %q", br)
+	}
+	a.pui.bidx = 1
+	shotPNG(t, a, "v0123-browser-dated")
+	// the clock over the USB link
+	d := &devlink{logf: t.Logf}
+	m := http.NewServeMux()
+	d.routes(m)
+	srv := httptest.NewServer(m)
+	defer srv.Close()
+	r, err := http.Post(srv.URL+"/clock", "application/json", strings.NewReader(fmt.Sprintf(`{"ms":%d,"tz":60}`, time.Now().UnixMilli())))
+	if err != nil || r.StatusCode != 200 || wall.TZ != 60 || math.Abs(wall.Offset) > 5 {
+		t.Fatalf("clock over the link: %v %v tz=%d off=%v", err, r, wall.TZ, wall.Offset)
 	}
 }

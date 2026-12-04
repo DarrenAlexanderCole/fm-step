@@ -26,8 +26,7 @@ func TestMixtape(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "take 006.wav"), []byte("x"), 0644)
 	tap := func() { a.onButton(controls.BtnSampleRecord, true); a.onButton(controls.BtnSampleRecord, false) }
 	tap()
-	want := "MTREC " + filepath.Join(dir, "take 007.wav")
-	if !a.mt.rec || !a.mt.view || !strings.Contains(out.String(), want) {
+	if !a.mt.rec || !a.mt.view || !strings.HasPrefix(filepath.Base(lastRec(out.String())), "take 007 ") {
 		t.Fatalf("start: rec=%t view=%t %q", a.mt.rec, a.mt.view, out.String())
 	}
 	a.dsp.mt.parse("MTR 2880000 0.5 0.4 0", noLog)
@@ -58,7 +57,7 @@ func TestMixtape(t *testing.T) {
 		t.Fatal("stop")
 	}
 	// the engine finishes: write a real take so the LIBRARY can read it
-	path := filepath.Join(dir, "take 007.wav")
+	path := lastRec(out.String()) // take 007 <date> <time>.wav
 	writeTestWav(t, path, 48000*60)
 	os.MkdirAll(filepath.Join(dir, ".peaks"), 0755)
 	os.WriteFile(peaksPath(path), make([]byte, 600), 0644)
@@ -150,8 +149,8 @@ func TestMixtape(t *testing.T) {
 	}
 	// a too-short take is thrown away
 	tap()
-	p8 := filepath.Join(dir, "take 007.wav")
-	if !strings.Contains(out.String(), "MTREC "+p8) {
+	p8 := lastRec(out.String())
+	if !strings.HasPrefix(filepath.Base(p8), "take 007 ") {
 		t.Fatalf("number reuse: %q", out.String()[len(out.String())-80:])
 	}
 	tap()
@@ -199,4 +198,17 @@ func writeTestWav(t *testing.T, path string, frames int) {
 	if err := os.WriteFile(path, b, 0644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// lastRec: the path of the last MTREC the app sent the engine
+func lastRec(s string) string {
+	i := strings.LastIndex(s, "MTREC ")
+	if i < 0 {
+		return ""
+	}
+	r := s[i+6:]
+	if j := strings.IndexByte(r, '\n'); j >= 0 {
+		r = r[:j]
+	}
+	return r
 }

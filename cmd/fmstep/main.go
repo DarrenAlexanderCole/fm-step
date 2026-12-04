@@ -1762,6 +1762,7 @@ func pcmDevice() string {
 func main() {
 	a := &app{held: map[int]int{}}
 	a.user = filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "user")
+	wall.load(filepath.Join(a.user, "clock.json")) // 0.12.3: the real time for MIXTAPE takes
 	os.MkdirAll(a.soundsDir(), 0755)
 	lk := os.NewFile(link.FD, "link")
 	send := func(c byte) { lk.Write([]byte{c}) }
