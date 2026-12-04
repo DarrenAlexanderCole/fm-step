@@ -2,6 +2,9 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.8 — SAMPLE SELECT takes the whole sample (4 Dec 2026)
+- **SAMPLE SELECT takes all of a file** when you pick it (it used to take only the first 20 seconds, so longer loops, takes and breaks were cut short). It says TAKE ALL OF IT · 45.00 S. A file longer than 5 minutes (the most a pad holds) takes its first 5:00. K1 START and K3 TAKE still pick a part, and SHIFT + PUSH still chops what's taken over the bank.
+
 ## 0.12.7 — FM-STEP DRUMS, FILES over the cable, a clean NEW PROJECT (4 Dec 2026)
 - **FM-STEP DRUMS**: an original 16-sound drum kit made by FM-STEP itself (synthesised on the MPC, no samples from anyone, free to use in anything): kick, punch kick, long 808, snare, clap, rim, closed and open hat, three toms, cowbell, shaker, crash, snap, an FM blip. Written once to FMSTEP/samples/FM-STEP DRUMS the first time 0.12.7 starts, so SAMPLE SELECT shows it straight away, and **PROJECT › LOAD KIT › FM-STEP DRUMS** puts all 16 on track 9's pads A01–A16.
 - **FILES over USB LINK** (http://192.168.155.1:8080/files): browse the card from the computer, **drop files or whole folders** in (a sample pack keeps its folders), download any file, or a whole folder as a zip, make a folder. A name already there is never replaced (the new one gets " 2"). FM-STEP's own program folders (FMSTEP/bin, autorun) are read only. A true "hard drive mode" can't work while FM-STEP runs from the card (the MPC and the computer writing one card at once would damage it), so this does it through FM-STEP. Log lines USB_LINK_FILES_PUT / _ZIP / _MKDIR.

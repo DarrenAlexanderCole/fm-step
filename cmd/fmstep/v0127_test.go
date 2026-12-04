@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 0.12.7: FM-STEP DRUMS is written once, 16 sounds, and its kit loads them
@@ -120,4 +121,42 @@ func TestUsbFiles(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(card, "FMSTEP", "samples", "Drums 2")); err != nil || !st.IsDir() {
 		t.Fatal("mkdir")
 	}
+}
+
+// 0.12.8: SAMPLE SELECT takes the whole file (it used to stop at 20 s)
+func TestSelectWholeFile(t *testing.T) {
+	sd := t.TempDir()
+	t.Setenv("FMSTEP_SD", sd)
+	a := newTestApp(t)
+	dir := filepath.Join(sd, "FMSTEP", "samples")
+	os.MkdirAll(dir, 0755)
+	p := filepath.Join(dir, "long loop.wav")
+	writeTestWav(t, p, 48000*45) // 45 s
+	a.samplerOpen(smpTape)
+	a.pui.bdir = dir
+	for i := 0; i < 100; i++ {
+		a.browseScan()
+		if !a.pui.bwait && a.pui.bents != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	for i, e := range a.pui.bents {
+		if e.path == p {
+			a.pui.bidx = i
+		}
+	}
+	e, _ := a.browseSel()
+	var total float64
+	for i := 0; i < 100; i++ {
+		var ok bool
+		if total, ok = a.browseFile(e); ok {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if total < 44.9 || a.pui.bwin < total-0.01 {
+		t.Fatalf("total %.2f took %.2f", total, a.pui.bwin)
+	}
+	shotPNG(t, a, "v0128-whole")
 }

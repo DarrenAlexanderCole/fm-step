@@ -1646,7 +1646,13 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 			c.Text(152, 141, "RECORDED "+wall.label(e.when), gfx.Small, uText, gfx.Left|gfx.Mid)
 		}
 		c.Text(152, 152, strings.ToUpper(info)+" FILE", gfx.Small, uDim, gfx.Left|gfx.Mid)
-		c.Text(152, 166, fmt.Sprintf("TAKE %.2f S FROM %s", a.pui.bwin, clockFine(a.pui.bstart)), gfx.Small, uText, gfx.Left|gfx.Mid)
+		if a.pui.bstart == 0 && a.pui.bwin >= total-0.005 { // 0.12.8
+			c.Text(152, 166, fmt.Sprintf("TAKE ALL OF IT  ·  %.2f S", a.pui.bwin), gfx.Small, uText, gfx.Left|gfx.Mid)
+		} else if total > padMaxSecs && a.pui.bstart == 0 && a.pui.bwin >= padMaxSecs-0.005 {
+			c.Text(152, 166, "TAKE THE FIRST 5:00 (A PAD'S MOST)", gfx.Small, uText, gfx.Left|gfx.Mid)
+		} else {
+			c.Text(152, 166, fmt.Sprintf("TAKE %.2f S FROM %s", a.pui.bwin, clockFine(a.pui.bstart)), gfx.Small, uText, gfx.Left|gfx.Mid)
+		}
 		c.Text(152, 178, "SHIFT + PUSH: CHOP OVER BANK "+bankName(a.pads.bank), gfx.Small, uDim, gfx.Left|gfx.Mid)
 	} else if ok && e.kit {
 		c.Text(228, 120, "A KIT: 128 PADS", gfx.Small, uDim, gfx.Center|gfx.Mid)
