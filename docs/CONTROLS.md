@@ -176,3 +176,16 @@ Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MON
 | LFO | middle button: CUTOFF · RESONANCE · DEPTH (the LFO drawn around the cutoff) · SHAPE (smooth: sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K3 TARGET (cutoff, pitch, VOICE K1, level, pan) |
 
 A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.
+
+## PROJECT menu (SHIFT + pad 16)
+
+DATA picks, PUSH does, any other button closes.
+
+| Item | Does |
+|---|---|
+| SAVE · THE PROJECT AND ITS SAMPLES | saves to the project's slot (or the first empty one): instruments, patterns, song, automation and every sample pad with its chops |
+| NAME PROJECT | DATA letter · PUSH / + next · ERASE / − delete · right button DONE |
+| PROJECT SLOTS · LOAD | the 16 slots: a pad loads (samples too); SAMPLE RECORD + pad saves to that slot |
+| NEW PROJECT · CLEAR SAMPLES | empty project, every sample pad cleared (press twice; the old one goes to PROJECTS/BEFORE_NEW) |
+| NEW PROJECT · KEEP SAMPLES | empty patterns, same sounds and pads |
+| CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO, OUTPUT CHECK | as before |

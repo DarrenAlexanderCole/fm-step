@@ -9,6 +9,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -590,17 +591,22 @@ func (a *app) onProjectPad(i int) {
 	switch {
 	case a.recHeld:
 		if a.proj.Name == "" || a.proj.Name == "NEW PROJECT" || a.proj.Name == "STARTER GROOVES" {
-			a.proj.Name = fmt.Sprintf("PROJECT %d", n)
+			a.proj.Name = strings.ToUpper(wall.now().Format("Jan 2 3:04 PM")) // 0.12.5: unnamed: when it was saved
 		}
 		if err := a.proj.Save(path); err != nil {
 			a.say("SAVE FAILED")
 			a.log("PROJECT_SAVE_FAILED slot=%d err=%v", n, err)
 			return
 		}
+		a.padsInit()
+		if err := os.WriteFile(kitSide(path), a.kitJSON(), 0644); err != nil { // 0.12.5: and its samples
+			a.say("SAVED, BUT NOT ITS SAMPLES")
+			a.log("PROJECT_KIT_SAVE_FAILED slot=%d err=%v", n, err)
+		}
 		a.sq.projSlot, a.sq.projNames[i] = n, a.proj.Name
 		a.saveSession()
-		a.say(fmt.Sprintf("PROJECT SAVED TO SLOT %d", n))
-		a.log("PROJECT_SAVED slot=%d", n)
+		a.say(fmt.Sprintf("SAVED TO SLOT %d: %s  ·  %d SAMPLE PADS", n, a.proj.Name, a.padsUsed()))
+		a.log("PROJECT_SAVED slot=%d name=%q pads=%d", n, a.proj.Name, a.padsUsed())
 	case a.sq.eraseHeld:
 		// new project: keep the 8 sounds and globals, clear every pattern
 		a.proj.Save(filepath.Join(a.projectsDir(), "before_new.json"))
@@ -615,10 +621,16 @@ func (a *app) onProjectPad(i int) {
 			a.say(fmt.Sprintf("SLOT %d IS EMPTY", n))
 			return
 		}
-		a.proj.Save(filepath.Join(a.projectsDir(), "before_load.json")) // safety copy
+		bl := filepath.Join(a.projectsDir(), "before_load.json")
+		a.proj.Save(bl) // safety copy
+		os.WriteFile(kitSide(bl), a.kitJSON(), 0644)
 		a.setProject(p)
 		a.sq.projSlot = n
-		a.say(fmt.Sprintf("LOADED PROJECT %d: %s", n, p.Name))
+		if kb, err := os.ReadFile(kitSide(path)); err == nil && a.kitReplace(kb) { // 0.12.5: its samples too
+			a.say(fmt.Sprintf("LOADED %d: %s  ·  %d SAMPLE PADS", n, p.Name, a.padsUsed()))
+		} else {
+			a.say(fmt.Sprintf("LOADED %d: %s  ·  SAVED BEFORE 0.12.5: PADS AS THEY WERE", n, p.Name))
+		}
 		a.log("PROJECT_LOADED slot=%d", n)
 	}
 	a.sq.projDirty = true

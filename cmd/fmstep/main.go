@@ -1361,6 +1361,12 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 			a.paintPads()
 		}
 	}
+	if a.util.menu && a.util.name.on { // 0.12.5: NAME PROJECT
+		if down {
+			a.nameButton(note)
+		}
+		return
+	}
 	if a.util.menu { // PROJECT menu: DATA push does, any other button closes
 		if !down {
 			return
@@ -1923,6 +1929,12 @@ func main() {
 				case st == 0xB0 && d1 == controls.CCData && a.shift && a.mt.view: // 0.9.27: SHIFT + DATA scrolls the tape (no sheet)
 					a.util.shiftUsed = true
 					a.mtDataTurn(d2)
+				case st == 0xB0 && d1 == controls.CCData && a.util.menu && a.util.name.on:
+					if d2 == 1 {
+						a.nameData(1)
+					} else if d2 == 127 {
+						a.nameData(-1)
+					}
 				case st == 0xB0 && d1 == controls.CCData && a.util.menu:
 					if d2 == 1 {
 						a.utilMenuData(1)

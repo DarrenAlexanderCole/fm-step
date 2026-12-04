@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.5 — PROJECT menu: projects keep their samples, a name, and a clean start (4 Dec 2026)
+- **A project keeps its samples.** SAVE writes the project (the 8 instruments, every pattern, the song, automation) and now also its sample pads (which file on which pad, every chop, trim, envelope, tune, level and pan) as projectNN.kit.json beside it. Loading the project from PROJECT SLOTS brings the pads back. Projects saved before 0.12.5 load with the pads as they were.
+- **SAVE without a slot picks the first empty one** (before, it sent you to the slots page). The message says the slot, the name and how many sample pads went with it.
+- **NAME PROJECT**: DATA picks the letter, PUSH (or +) goes to the next one, ERASE (or −) deletes, the right screen button is DONE. A project already in a slot is saved with the new name straight away. A project nobody named is saved under the date and time (DEC 4 3:02 AM).
+- **NEW PROJECT · CLEAR SAMPLES**: a new, empty project with every sample pad cleared (the 8 instrument sounds stay). Press twice. What was there is copied to PROJECTS/BEFORE_NEW first, pads included, and UNDO brings the patterns back. The old one is still **NEW PROJECT · KEEP SAMPLES**.
+- The PROJECT menu scrolls (it has 13 items now).
+- The WAV files themselves stay where they are on the card (MIXTAPE, samples): don't delete a take a saved project uses. A self-contained project folder is part of the EXPORT work next.
+
 ## 0.12.4 — SAMPLE SELECT: the whole card, and MIXTAPE TAKES one press away (4 Dec 2026)
 - **UP no longer gets stuck outside the card.** Started from HS Boot, FM-STEP sees the card through a small RAM folder that holds only a link to FMSTEP; going UP past FMSTEP landed there, where the link didn't show as a folder, so nothing else on the card could be reached. The browser's top is now the card itself (/ CARD), with every folder on it, and linked folders show as folders.
 - **MIXTAPE TAKES is pinned at the top of every folder** (in the cassette's orange): PUSH and you're in FMSTEP/MIXTAPE with the newest take picked, takes newest first with their time.

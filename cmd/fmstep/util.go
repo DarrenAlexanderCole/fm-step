@@ -43,6 +43,8 @@ type utilState struct {
 	askAt     time.Time
 	undoName  string
 	undo      func()
+	name      nameEdit // 0.12.5: NAME PROJECT
+	menuTop   int      // 0.12.5: the menu scrolls
 }
 
 // utilShift: SHIFT went down / up.
@@ -215,7 +217,7 @@ func (a *app) utilDo(idx int) {
 		a.sq.projDirty = true
 		a.say(fmt.Sprintf("TIME CORRECT: %d NOTES OF TRACK %d ON THE STEPS", n, a.proj.Track+1))
 	case 15: // PROJECT
-		a.util.menu, a.util.menuIdx, a.util.ask = true, 0, ""
+		a.util.menu, a.util.menuIdx, a.util.ask, a.util.name.on = true, 0, "", false
 		a.say("PROJECT  ·  DATA: PICK  ·  PUSH: DO")
 	}
 }
@@ -229,9 +231,11 @@ type menuItem struct {
 }
 
 var projectMenu = []menuItem{
-	{"SAVE", false, (*app).utilSave},
-	{"PROJECT SLOTS", false, func(a *app) { a.setMode(modeProject); a.paintPads() }},
-	{"NEW PROJECT", true, (*app).utilNew},
+	{"SAVE  ·  THE PROJECT AND ITS SAMPLES", false, (*app).utilSave},
+	{"NAME PROJECT", false, (*app).nameStart},
+	{"PROJECT SLOTS  ·  LOAD", false, func(a *app) { a.setMode(modeProject); a.paintPads() }},
+	{"NEW PROJECT  ·  CLEAR SAMPLES", true, (*app).utilNewEmpty},
+	{"NEW PROJECT  ·  KEEP SAMPLES", true, (*app).utilNew},
 	{"CLEAR PATTERN", true, (*app).utilClearPattern},
 	{"CLEAR AUTOMATION  ·  TRACK", true, func(a *app) { a.utilClearAuto(true) }},
 	{"CLEAR AUTOMATION  ·  PATTERN", true, func(a *app) { a.utilClearAuto(false) }},
@@ -244,7 +248,7 @@ var projectMenu = []menuItem{
 	}},
 	{"UNDO", false, (*app).utilUndo},
 	{"OUTPUT CHECK  ·  7 STEPS OF 90 S", false, (*app).ioCheckStart},
-	{"EXPORT WAV  ·  NOT YET", false, func(a *app) { a.say("EXPORT: NOT IN FM-STEP YET (MIXTAPE RECORDS THE MIX)") }},
+	{"EXPORT  ·  COMING NEXT", false, func(a *app) { a.say("EXPORT: COMING NEXT (MIXTAPE RECORDS THE MIX)") }},
 }
 
 // utilMenuData: DATA turn in the menu
@@ -267,10 +271,18 @@ func (a *app) utilMenuPush() {
 
 func (a *app) utilSave() {
 	n := a.sq.projSlot
+	if n < 1 { // 0.12.5: never saved: the first empty slot
+		for i, nm := range a.sq.projNames {
+			if nm == "" {
+				n = i + 1
+				break
+			}
+		}
+	}
 	if n < 1 {
 		a.setMode(modeProject)
 		a.paintPads()
-		a.say("NOT SAVED YET  ·  HOLD SAMPLE RECORD + PAD: SAVE TO THAT SLOT")
+		a.say("ALL 16 SLOTS USED  ·  HOLD SAMPLE RECORD + PAD: SAVE OVER THAT SLOT")
 		return
 	}
 	held := a.recHeld
@@ -376,6 +388,10 @@ func (a *app) drawUtil(c *gfx.Canvas) {
 
 // drawProjectMenu: pad 16's list
 func (a *app) drawProjectMenu(c *gfx.Canvas) {
+	if a.util.name.on {
+		a.drawNameEdit(c)
+		return
+	}
 	c.RoundRect(0, 22, 320, 218, 0, uBG, 1)
 	c.Text(10, 34, "PROJECT", gfx.Big, uText, gfx.Left|gfx.Mid)
 	name := a.proj.Name
@@ -384,8 +400,19 @@ func (a *app) drawProjectMenu(c *gfx.Canvas) {
 	}
 	c.Text(100, 35, name, gfx.Small, uDim, gfx.Left|gfx.Mid)
 	glass(c, 8, 48, 304, 166, 8, 0xD8FF4A)
+	const rows = 10
+	a.util.menuTop = max(0, min(len(projectMenu)-rows, max(a.util.menuIdx-rows+1, min(a.util.menuTop, a.util.menuIdx))))
+	if a.util.menuTop > 0 {
+		c.Text(304, 52, "^", gfx.Small, uDim, gfx.Right|gfx.Mid)
+	}
+	if a.util.menuTop+rows < len(projectMenu) {
+		c.Text(304, 210, "v", gfx.Small, uDim, gfx.Right|gfx.Mid)
+	}
 	for i, it := range projectMenu {
-		y := 58 + float64(i)*15.5
+		if i < a.util.menuTop || i >= a.util.menuTop+rows {
+			continue
+		}
+		y := 58 + float64(i-a.util.menuTop)*15.5
 		if i == a.util.menuIdx {
 			c.RoundRect(14, y-7, 292, 14, 5, 0xD8FF4A, 0.9)
 			lab := it.label
