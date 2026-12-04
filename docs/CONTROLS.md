@@ -178,6 +178,14 @@ Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MON
 
 A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.
 
+## FILES over the cable (USB LINK)
+
+With GLOBAL › USB LINK on, open **http://192.168.155.1:8080/files** on the computer: the card's folders. Drop files or whole folders onto the box to copy them into the folder you're in (sample packs keep their folders; put them in FMSTEP/samples to find them in SAMPLE SELECT). **download** gets a file, **zip** a whole folder. FM-STEP's program folders are read only.
+
+## FM-STEP DRUMS
+
+An original kit FM-STEP makes on the card (FMSTEP/samples/FM-STEP DRUMS, 16 sounds, free to use). PROJECT › LOAD KIT › FM-STEP DRUMS puts it on track 9, pads A01–A16.
+
 ## PROJECT menu (SHIFT + pad 16)
 
 DATA picks, PUSH does, any other button closes.

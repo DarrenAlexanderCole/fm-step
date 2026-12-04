@@ -50,7 +50,8 @@ func (a *app) kitReplace(b []byte) bool {
 		a.keySend(t, a.pads.keys[t]-1)
 	}
 	a.pads.dirty = true
-	a.padsSave(true)
+	a.pads.savedAt = time.Time{}
+	a.padsSave(false) // 0.12.7: in the background (it used to wait up to 2 s for the card)
 	a.smp.scanned = time.Time{}
 	return true
 }
@@ -84,6 +85,13 @@ func (a *app) utilNewEmpty() {
 	n := a.padsUsed()
 	a.kitReplace([]byte(`{"pads":{}}`))
 	a.sq.projDirty = true
+	// 0.12.7: land somewhere clean: out of the sampler (its empty pads open
+	// "IS EMPTY" on every press), on the sequencer
+	if a.smp.view != smpOff {
+		a.smpLeave()
+	}
+	a.smp.ask = -1
+	a.setMode(modeStep)
 	a.log("PROJECT_NEW_EMPTY pads_cleared=%d", n)
 	a.say(fmt.Sprintf("NEW PROJECT  ·  %d PADS CLEARED  ·  OLD ONE: PROJECTS/BEFORE_NEW", n))
 	a.paintPads()

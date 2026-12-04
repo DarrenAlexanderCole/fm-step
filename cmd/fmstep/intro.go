@@ -364,7 +364,7 @@ func uptimeSec() float64 {
 }
 
 // appVersion is the build shown in the logs and the startup moment.
-const appVersion = "0.12.6"
+const appVersion = "0.12.7"
 
 // uptime returns /proc/uptime's first field, to line app logs up with the
 // launcher's and supervisor's "up=" stamps.

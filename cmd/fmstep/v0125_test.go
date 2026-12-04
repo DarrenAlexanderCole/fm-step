@@ -72,7 +72,11 @@ func TestProjectWithSamples(t *testing.T) {
 	}
 	// clear for a new one
 	out.Reset()
+	a.samplerOpen(smpBanks) // 0.12.7: cleared from the sampler: lands on the sequencer
 	menu("NEW PROJECT  ·  CLEAR")
+	if a.smp.view != smpOff || a.mode != modeStep {
+		t.Fatalf("after the clear: sampler view %d mode %d", a.smp.view, a.mode)
+	}
 	if a.padsUsed() != 0 || a.sq.projSlot != 0 || a.proj.Pat[0].S[8][0].On {
 		t.Fatalf("not cleared: pads %d slot %d", a.padsUsed(), a.sq.projSlot)
 	}

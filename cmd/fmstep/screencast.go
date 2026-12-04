@@ -409,7 +409,7 @@ canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 #s{position:fixed;left:10px;bottom:8px;font:12px ui-monospace,monospace;color:#666}
 #nav{position:fixed;right:12px;top:8px;font:12px ui-monospace,monospace}#nav a{color:#777;margin-left:12px}
 </style></head>
-<body><canvas id="c"></canvas><div id="s">connecting…</div><div id="nav"><a href="/logs">logs</a><a href="/update">update</a></div>
+<body><canvas id="c"></canvas><div id="s">connecting…</div><div id="nav"><a href="/files">files</a><a href="/logs">logs</a><a href="/update">update</a></div>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d'),s=document.getElementById('s');
 const bare=/bare/.test(location.search);

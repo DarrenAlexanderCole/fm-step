@@ -2,6 +2,11 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.7 — FM-STEP DRUMS, FILES over the cable, a clean NEW PROJECT (4 Dec 2026)
+- **FM-STEP DRUMS**: an original 16-sound drum kit made by FM-STEP itself (synthesised on the MPC, no samples from anyone, free to use in anything): kick, punch kick, long 808, snare, clap, rim, closed and open hat, three toms, cowbell, shaker, crash, snap, an FM blip. Written once to FMSTEP/samples/FM-STEP DRUMS the first time 0.12.7 starts, so SAMPLE SELECT shows it straight away, and **PROJECT › LOAD KIT › FM-STEP DRUMS** puts all 16 on track 9's pads A01–A16.
+- **FILES over USB LINK** (http://192.168.155.1:8080/files): browse the card from the computer, **drop files or whole folders** in (a sample pack keeps its folders), download any file, or a whole folder as a zip, make a folder. A name already there is never replaced (the new one gets " 2"). FM-STEP's own program folders (FMSTEP/bin, autorun) are read only. A true "hard drive mode" can't work while FM-STEP runs from the card (the MPC and the computer writing one card at once would damage it), so this does it through FM-STEP. Log lines USB_LINK_FILES_PUT / _ZIP / _MKDIR.
+- **NEW PROJECT · CLEAR SAMPLES lands on the sequencer**: done from the sampler, every pad was empty and each press opened its "IS EMPTY" screen, so pads and SEQ seemed not to answer. It also no longer waits for the card while saving the cleared pads.
+
 ## 0.12.6 — MIXTAPE: takes sound like what you hear (TAPE removed, the app's EQ, MONITOR like SAMPLE IN) (4 Dec 2026)
 - **Why takes sounded distorted**: the take is recorded before MAIN VOLUME, and the end of its chain was a soft clipper that started at -0.9 dBFS. A loud mix you were hearing at a comfortable MAIN VOLUME was being squashed on the way to the card (a +3 dB peak came out with its distortion only 18 dB below the music). **It is now a clean peak limiter at -1 dBFS**: below that, the take is the mix sample for sample (checked: no difference at all at -20, -6 and -1.4 dBFS); above it, peaks are turned down, not clipped (distortion over 150 dB down).
 - **TAPE is gone** from MIXTAPE FX (and from the engine). An old setting that had it on is ignored.

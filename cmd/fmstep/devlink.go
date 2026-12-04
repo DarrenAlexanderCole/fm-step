@@ -84,6 +84,7 @@ func (d *devlink) routes(m *http.ServeMux) {
 	m.HandleFunc("/update", d.serveUpdate)
 	m.HandleFunc("/restart", d.serveRestart)
 	m.HandleFunc("/clock", d.serveClock) // 0.12.3
+	d.fileRoutes(m)                      // 0.12.7: FILES
 }
 
 type logEntry struct {
@@ -150,7 +151,7 @@ func (d *devlink) serveLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	var sb strings.Builder
 	sb.WriteString(pageHead("FM-STEP logs"))
-	fmt.Fprintf(&sb, "<h1>FM-STEP %s · logs</h1><p><a class=b href=\"/logs.zip\">Download all (zip)</a> <a href=\"/\">screen</a> · <a href=\"/update\">update</a></p><table>", html.EscapeString(d.version))
+	fmt.Fprintf(&sb, "<h1>FM-STEP %s · logs</h1><p><a class=b href=\"/logs.zip\">Download all (zip)</a> <a href=\"/\">screen</a> · <a href=\"/files\">files</a> · <a href=\"/update\">update</a></p><table>", html.EscapeString(d.version))
 	for _, e := range d.logList() {
 		q := "f=" + urlq(e.Name)
 		fmt.Fprintf(&sb, "<tr><td>%s</td><td class=r>%s</td><td>%s</td><td><a href=\"/logs/tail?%s\">end</a> · <a href=\"/logs/file?%s\">file</a></td></tr>",
@@ -510,7 +511,7 @@ const updatePage = `<h1>FM-STEP {{VER}} · update</h1>
 the launcher's own list before writing anything, and keeps the files it replaces in FMSTEP/backup.</p>
 <div id="drop">drop the zip here<br><br><input type="file" id="pick" accept=".zip"></div>
 <p><button id="go" disabled>Install</button> <button id="rs" disabled>Restart FM-STEP</button>
-&nbsp; <a href="/">screen</a> · <a href="/logs">logs</a></p>
+&nbsp; <a href="/">screen</a> · <a href="/logs">logs</a> · <a href="/files">files</a></p>
 <pre id="out">waiting for a zip…</pre>
 <script>
 let file=null;const out=document.getElementById('out'),go=document.getElementById('go'),rs=document.getElementById('rs'),drop=document.getElementById('drop');
