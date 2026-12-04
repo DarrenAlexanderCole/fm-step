@@ -238,9 +238,11 @@ type sliceEdit struct {
 type cardEntry struct {
 	name string
 	kit  bool
-	take bool    // a MIXTAPE take
-	secs float64 // length (loops and takes)
-	info string  // "KIT · 12" / "2.0 S" / "4:12"
+	take bool      // a MIXTAPE take
+	num  int       // 0.12.3: the take's number
+	when time.Time // 0.12.3: when the take was recorded
+	secs float64   // length (loops and takes)
+	info string    // "KIT · 12" / "2.0 S" / "4:12"
 	path string
 }
 
@@ -283,6 +285,8 @@ type smpState struct {
 	gzFor   int // slice the zoom was asked for
 	// SLICE: the zoom trim
 	zoomW   int     // frames across the screen (0 = the whole buffer)
+	panW0   int     // 0.12.9: where SHIFT + K3 moved the view (frames) ...
+	panOn   bool    // ... until IN / OUT is turned
 	focus   int     // the marker the view follows: 0 IN, 1 OUT
 	zh      float64 // wave height (SHIFT + K3)
 	gzmKey  int
@@ -628,9 +632,20 @@ func (a *app) smpScan() {
 		}
 		p := filepath.Join(a.mixtapeDir(), n)
 		sec := wavSeconds(p)
-		takes = append(takes, cardEntry{name: strings.TrimSuffix(n, filepath.Ext(n)), take: true, secs: sec, info: clock(sec), path: p})
+		// 0.12.3: "TAKE 013 · TODAY 1:39 AM", newest first by when it was recorded
+		num, when := takeWhen(p)
+		name, lab := takeTitle(p)
+		if lab != "" {
+			name += " · " + lab
+		}
+		takes = append(takes, cardEntry{name: name, take: true, secs: sec, info: clock(sec), path: p, num: num, when: when})
 	}
-	sort.Slice(takes, func(i, j int) bool { return strings.ToLower(takes[i].name) > strings.ToLower(takes[j].name) })
+	sort.SliceStable(takes, func(i, j int) bool {
+		if !takes[i].when.Equal(takes[j].when) {
+			return takes[i].when.After(takes[j].when)
+		}
+		return takes[i].num > takes[j].num
+	})
 	a.smp.files = append(takes, a.smp.files...)
 	a.smp.fileIdx = max(0, min(a.smp.fileIdx, len(a.smp.files)-1))
 	if a.mt.saved != "" { // a take just saved: it's the one to chop

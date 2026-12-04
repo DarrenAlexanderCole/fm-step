@@ -142,9 +142,13 @@ func TestRackMasterGlobal(t *testing.T) {
 		t.Fatalf("TAPE row %q", a.knobParam(0).key)
 	}
 	shotPNG(t, a, "v0941-rack-tape")
-	a.rackData(1)
-	a.rackData(1) // 0.10.3: MUTE GROUPS is the last row
+	a.rackData(1) // 0.10.3: MUTE GROUPS
 	if a.knobParam(0).key != "pad_group_start" {
+		t.Fatalf("mute groups row %q", a.knobParam(0).key)
+	}
+	a.rackData(1)
+	a.rackData(1) // 0.12.0: SCREEN TO USB is the last row
+	if a.knobParam(0).key != "screen_usb" {
 		t.Fatalf("last row %q", a.knobParam(0).key)
 	}
 	a.onButton(controls.BtnScreenMiddle, true)

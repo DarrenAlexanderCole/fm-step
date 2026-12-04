@@ -531,12 +531,17 @@ func (a *app) prtsData(d int) {
 	if z < 1 {
 		z = 1
 	}
+	pv0, pv1 := a.prtsView() // 0.12.9: a moved view zooms around its middle
 	if d > 0 {
 		z = math.Min(prtsZoomMax, z*2)
 	} else {
 		z = math.Max(1, z/2)
 	}
 	a.in.prtsZoom, a.in.prtsFollow = z, follow
+	if a.in.prtsPanOn {
+		_, length, _ := a.prtsRegion()
+		a.in.prtsPan = (pv0+pv1)/2 - length/z/2
+	}
 	a.say(fmt.Sprintf("ZOOM %.0fx%s", z, map[bool]string{true: "  ·  FOLLOW: THE VIEW RIDES THE PLAYHEAD", false: ""}[follow]))
 	a.dirty = true
 }
@@ -551,6 +556,10 @@ func (a *app) prtsView() (t0, t1 float64) {
 	span := length / z
 	if z <= 1 || length <= 0 {
 		return 0, length
+	}
+	if a.in.prtsPanOn { // 0.12.9: where K2 moved it
+		t0 = math.Max(0, math.Min(length-span, a.in.prtsPan))
+		return t0, t0 + span
 	}
 	var c float64
 	ms := a.prtsOrder()
@@ -810,13 +819,17 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 		st, en, sv, ev = fmtSecs(marks[k].secs), fmtSecs(e), marks[k].secs/length, e/length
 	}
 	kl := [3]string{"START", "SNAP", "END"}
+	k2v, k2n := fmt.Sprintf("%s  %.0f", sn, bpm), float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1)
+	if a.in.prtsZoom > 1 && !a.shift { // 0.12.9: zoomed in: K2 moves the view (SHIFT: SNAP)
+		v0, v1 := a.prtsView()
+		kl[1], k2v, k2n = "MOVE", fmtSecs(v0), v0/math.Max(1e-6, length-(v1-v0))
+	}
 	if a.in.prtsGrab == 1 {
 		kl[0] = "START  [DATA]"
 	} else if a.in.prtsGrab == 2 {
 		kl[2] = "END  [DATA]"
 	}
-	mockKnobs(c, kl, [3]string{st, fmt.Sprintf("%s  %.0f", sn, bpm), en},
-		[3]float64{sv, float64(a.rtsSnapIdx()) / float64(len(rtsSnaps)-1), ev}, a.smpHot())
+	mockKnobs(c, kl, [3]string{st, k2v, en}, [3]float64{sv, k2n, ev}, a.smpHot())
 	hint := "SLICE PAD: PLAY  ·  EMPTY PAD: CUT  ·  ERASE + PAD: CLEAR  ·  K1 / K3  ·  DATA: ZOOM"
 	if !a.in.prtsTake && len(marks) > 0 {
 		hint = "PAD: PLAY FROM IT  ·  K1 START  ·  K3 END  ·  DATA: ZOOM  ·  SHIFT + DATA: FOLLOW"
@@ -836,6 +849,7 @@ func (a *app) prtsKnob(k, delta int) {
 		return
 	}
 	a.in.prtsGrab = map[int]int{0: 1, 2: 2}[k]
+	a.in.prtsPanOn = false // 0.12.9: back on the mark
 	v0, v1 := a.prtsView()
 	step := math.Max(0.00005, (v1-v0)/2000) // fine: a tenth of a pixel
 	if a.shift {
@@ -992,4 +1006,21 @@ func (a *app) prtsDrawWave(c *gfx.Canvas, gx0, gx1, ym, amp, v0, v1 float64, col
 		}
 	}
 	a.animate(time.Now().Add(100 * time.Millisecond)) // drawn again once the audio is in
+}
+
+// prtsPanKnob (0.12.9): zoomed in, K2 moves the view along the sound
+func (a *app) prtsPanKnob(delta int) {
+	v0, v1 := a.prtsView()
+	_, length, _ := a.prtsRegion()
+	span := v1 - v0
+	if !a.in.prtsPanOn {
+		a.in.prtsPan, a.in.prtsPanOn = v0, true
+	}
+	step := span / 60
+	if abs(delta) >= 3 {
+		step *= 3
+	}
+	a.in.prtsPan = math.Max(0, math.Min(length-span, a.in.prtsPan+float64(delta)*step))
+	a.in.prtsGrab = 0
+	a.dirty = true
 }

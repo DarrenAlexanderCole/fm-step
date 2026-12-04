@@ -56,6 +56,8 @@ type padUI struct {
 	outLock  bool
 	fine     bool
 	zoom     float64   // TRIM: part of the pad shown (1 = all)
+	pan      float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
+	panOn    bool      // ... (a marker moved: the view follows it again)
 	follow   bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
 	followV  float64   // where the playhead was last (the view stays there between hits)
 	markAt   time.Time // a marker moved: the view holds on it a moment, even when following
@@ -65,20 +67,22 @@ type padUI struct {
 	clearArm time.Time
 	clearPad int
 	// SAMPLE SELECT
-	bdir           string
-	bents          []browseEnt
-	bidx           int
-	bscan          time.Time
-	bstart         float64 // seconds into the file
-	bwin           float64 // seconds taken
-	bfor           string
-	bwait          bool      // 0.9.30: the folder is still being read
-	lastLo, lastHi []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
-	bwant          string    // 0.9.30: select this name once the folder is read
-	bpend          string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
-	bpath          string    // the file bpend is for
-	acc            [3]float64
-	recPath        string
+	bdir            string
+	bents           []browseEnt
+	bidx            int
+	bscan           time.Time
+	bstart          float64 // seconds into the file
+	bwin            float64 // seconds taken
+	bfor            string
+	bwait           bool      // 0.9.30: the folder is still being read
+	lastLo, lastHi  []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
+	bwant           string    // 0.9.30: select this name once the folder is read
+	broot, brootFor string    // 0.12.4: the real card top (FMSTEP_SD it was found for)
+	bjump           bool      // 0.12.4: a take was just kept: open on MIXTAPE, newest first
+	bpend           string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
+	bpath           string    // the file bpend is for
+	acc             [3]float64
+	recPath         string
 }
 
 type browseEnt struct {
@@ -86,6 +90,11 @@ type browseEnt struct {
 	dir  bool
 	kit  bool // a .json kit
 	path string
+	pin  bool // 0.12.4: the MIXTAPE TAKES shortcut
+	// 0.12.3: a MIXTAPE take: its number and when it was recorded
+	take bool
+	num  int
+	when time.Time
 }
 
 func (a *app) sampOn() bool { return a.smp.view != smpOff }
@@ -443,8 +452,10 @@ func (a *app) smpData(d2 byte) {
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
 			if a.shift { // 0.9.32: SHIFT + DATA moves the last marker touched, finely
 				a.trimMarker(a.pui.trimOut, d*a.padAccel(), true)
-			} else { // DATA zooms in on the last marker touched
+			} else { // DATA zooms in on the last marker touched (0.12.9: or on the middle of a view K2 moved)
+				c := a.trimV0() + a.trimZoom()/2
 				a.pui.zoom = math.Max(0.002, math.Min(1, a.trimZoom()*math.Pow(1.08, -float64(d*a.padAccel()))))
+				a.pui.pan = c - a.pui.zoom/2
 			}
 			break
 		}
@@ -691,7 +702,12 @@ func (a *app) smpKnob(k, delta int) {
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
 	case pageTrim: // 0.9.32: K1 IN, K2 HEIGHT (SHIFT: SNAP), K3 OUT
 		if a.in.prts { // 0.11.1 RTS on the pad (0.11.4: K1 START, K2 SNAP, K3 END)
-			if k == 1 {
+			if k == 1 && a.in.prtsZoom > 1 && !a.shift { // 0.12.9: zoomed in: K2 moves the view (SHIFT: SNAP)
+				a.prtsPanKnob(delta)
+			} else if k == 1 {
+				if a.shift {
+					a.util.shiftUsed = true
+				}
 				a.rtsSnapKnob(delta)
 			} else {
 				a.prtsKnob(k, delta)
@@ -709,6 +725,16 @@ func (a *app) smpKnob(k, delta int) {
 					a.pui.snap = !a.pui.snap
 					a.say(map[bool]string{true: "SNAP: ZERO CROSSINGS (NO CLICKS)", false: "SNAP OFF"}[a.pui.snap])
 				}
+			} else if a.trimZoom() < 0.999 { // 0.12.9: zoomed in, K2 moves the view along the sound
+				if !a.pui.panOn {
+					a.pui.pan, a.pui.panOn = a.trimV0(), true
+				}
+				z := a.trimZoom()
+				step := z / 60
+				if abs(delta) >= 3 {
+					step *= 3
+				}
+				a.pui.pan = math.Max(0, math.Min(1-z, a.pui.pan+float64(delta)*step))
 			} else {
 				a.pui.height = math.Max(1, math.Min(8, a.trimHeight()*math.Pow(1.04, float64(delta))))
 			}
@@ -761,6 +787,7 @@ func (a *app) trimMarker(out bool, clicks int, fine bool) {
 	s := a.pslot(i)
 	a.pui.trimOut, a.pui.trimSet = out, true
 	a.pui.markAt = time.Now()
+	a.pui.panOn = false // 0.12.9: the view follows the marker again
 	step := a.trimZoom() / 60
 	if fine {
 		step = a.trimZoom() / 1200
@@ -839,9 +866,23 @@ func (a *app) recInToggle() {
 
 func (a *app) cardRoot() string {
 	if r := os.Getenv("FMSTEP_SD"); r != "" {
-		return r
+		// 0.12.4: on HS Boot FMSTEP_SD is a RAM folder holding only a link to
+		// the card's FMSTEP; the browser's top is the card itself.
+		if a.pui.broot == "" || a.pui.brootFor != r {
+			a.pui.broot, a.pui.brootFor = cardRootOf(r), r
+		}
+		return a.pui.broot
 	}
 	return a.user
+}
+
+// takesDir: the MIXTAPE folder as the browser sees it (under the real card).
+func (a *app) takesDir() string { return filepath.Join(a.cardRoot(), "FMSTEP", "MIXTAPE") }
+
+// inCard: dir is the card's top or under it.
+func (a *app) inCard(dir string) bool {
+	rel, err := filepath.Rel(a.cardRoot(), dir)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // browseScan lists the browser's folder. 0.9.30: the folder is read in the
@@ -850,6 +891,13 @@ func (a *app) cardRoot() string {
 func (a *app) browseScan() {
 	if a.pui.bdir == "" {
 		a.pui.bdir = filepath.Join(a.cardRoot(), "FMSTEP", "samples")
+	}
+	if !a.inCard(a.pui.bdir) { // 0.12.4: a path through the HS Boot link: the same folder on the card
+		if r, err := filepath.EvalSymlinks(a.pui.bdir); err == nil && a.inCard(r) {
+			a.pui.bdir = r
+		} else {
+			a.pui.bdir, a.pui.bidx = filepath.Join(a.cardRoot(), "FMSTEP", "samples"), 0
+		}
 	}
 	ents, err, ok := cio.Dir(a.pui.bdir)
 	if !ok {
@@ -871,8 +919,14 @@ func (a *app) browseScan() {
 			continue
 		}
 		p := filepath.Join(a.pui.bdir, n)
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 { // 0.12.4: a linked folder is a folder
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				isDir = true
+			}
+		}
 		switch {
-		case e.IsDir():
+		case isDir:
 			dirs = append(dirs, browseEnt{name: n, dir: true, path: p})
 		case strings.EqualFold(filepath.Ext(n), ".wav"):
 			files = append(files, browseEnt{name: n, path: p})
@@ -885,9 +939,25 @@ func (a *app) browseScan() {
 	}
 	less(dirs)
 	less(files)
+	if strings.EqualFold(filepath.Base(a.pui.bdir), "MIXTAPE") { // 0.12.3: takes, newest first, by when they were recorded
+		for i := range files {
+			files[i].num, files[i].when = takeWhen(files[i].path)
+			files[i].take = true
+		}
+		sort.SliceStable(files, func(i, j int) bool {
+			if !files[i].when.Equal(files[j].when) {
+				return files[i].when.After(files[j].when)
+			}
+			return files[i].num > files[j].num
+		})
+	}
 	all := []browseEnt{}
 	if filepath.Clean(a.pui.bdir) != filepath.Clean(a.cardRoot()) {
 		all = append(all, browseEnt{name: "..", dir: true, path: filepath.Dir(a.pui.bdir)})
+	}
+	// 0.12.4: MIXTAPE TAKES is pinned at the top of every other folder
+	if !strings.EqualFold(filepath.Base(a.pui.bdir), "MIXTAPE") {
+		all = append(all, browseEnt{name: "MIXTAPE TAKES", dir: true, pin: true, path: a.takesDir()})
 	}
 	a.pui.bents = append(append(all, dirs...), files...)
 	if a.pui.bwant != "" {
@@ -947,6 +1017,13 @@ func (a *app) browseSel() (browseEnt, bool) {
 		return browseEnt{}, false
 	}
 	return a.pui.bents[a.pui.bidx], true
+}
+
+// browseTakes: open MIXTAPE with the newest take picked (after "..").
+func (a *app) browseTakes() {
+	a.pui.bdir, a.pui.bents, a.pui.bwant = a.takesDir(), nil, ""
+	a.pui.bidx = 1
+	a.browseScan()
 }
 
 func (a *app) browseUp() {
@@ -1022,6 +1099,11 @@ func (a *app) browseLoad(chop bool) {
 	case e.dir:
 		if e.name == ".." {
 			a.browseUp()
+			return
+		}
+		if e.pin {
+			os.MkdirAll(e.path, 0755)
+			a.browseTakes()
 			return
 		}
 		a.pui.bdir, a.pui.bidx, a.pui.bents = e.path, 0, nil
@@ -1283,8 +1365,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	glass(c, x0, y0, w, h, 10, 0x9AA0A6)
 	taken := a.padTaken(i)
 	z := a.trimZoom()
-	focus := a.trimFocus()
-	v0 := math.Max(0, math.Min(1-z, focus-z/2))
+	v0 := a.trimV0()
 	cols := int(w - 16)
 	var lo, hi, pos, vals []float64
 	line := false
@@ -1366,6 +1447,9 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		zs = fmt.Sprintf("%.0f MS", z*taken*1000)
 	}
 	k2l, k2v, k2n := "HEIGHT", fmt.Sprintf("x%.1f", a.trimHeight()), (a.trimHeight()-1)/7
+	if z < 0.999 { // 0.12.9: zoomed in: K2 moves the view
+		k2l, k2v, k2n = "MOVE", clockFine(a.trimV0()*taken), a.trimV0()/math.Max(1e-6, 1-z)
+	}
 	if a.shift {
 		k2l, k2v, k2n = "SNAP", map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap], b2f(a.pui.snap)
 	}
@@ -1393,6 +1477,16 @@ func (a *app) trimPlayV(p float64) float64 {
 // trimFocus: what the TRIM view centres on: the marker moved last, or with
 // FOLLOW on (0.9.53) the playhead (where it was last, between hits) unless a
 // marker has just been moved
+// trimV0 (0.12.9): where the TRIM view starts: where K2 moved it, or around
+// the marker moved last
+func (a *app) trimV0() float64 {
+	z := a.trimZoom()
+	if a.pui.panOn && z < 1 {
+		return math.Max(0, math.Min(1-z, a.pui.pan))
+	}
+	return math.Max(0, math.Min(1-z, a.trimFocus()-z/2))
+}
+
 func (a *app) trimFocus() float64 {
 	s := a.pslot(a.padSel())
 	mark := s.In
@@ -1478,6 +1572,10 @@ func (a *app) drawPadEmpty(c *gfx.Canvas) {
 
 // SAMPLE SELECT: folders on the left, the file's wave and the part to take
 func (a *app) drawBrowser(c *gfx.Canvas) {
+	if a.pui.bjump { // 0.12.4: straight to the takes, the newest picked
+		a.pui.bjump = false
+		a.browseTakes()
+	}
 	if time.Since(a.pui.bscan) > 4*time.Second || a.pui.bents == nil {
 		a.browseScan()
 	}
@@ -1522,8 +1620,21 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		if be.kit {
 			col = pYellow
 		}
+		if be.pin { // 0.12.4: the takes shortcut, in the cassette's colour
+			name, col = "> MIXTAPE TAKES", 0xE8A25C
+		}
 		if sel {
 			col = uBG
+		}
+		if be.take { // 0.12.3: TAKE 013 and, on the right, when
+			name, _ = takeTitle(be.path)
+			if !be.when.IsZero() {
+				dc := uint32(uDim)
+				if sel {
+					dc = uBG
+				}
+				c.Text(130, y, wall.short(be.when), gfx.Small, dc, gfx.Right|gfx.Mid)
+			}
 		}
 		if len(name) > 20 {
 			name = name[:19] + "~"
@@ -1563,8 +1674,17 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		if total >= 60 {
 			info = clock(total)
 		}
+		if e.take && !e.when.IsZero() { // 0.12.3
+			c.Text(152, 141, "RECORDED "+wall.label(e.when), gfx.Small, uText, gfx.Left|gfx.Mid)
+		}
 		c.Text(152, 152, strings.ToUpper(info)+" FILE", gfx.Small, uDim, gfx.Left|gfx.Mid)
-		c.Text(152, 166, fmt.Sprintf("TAKE %.2f S FROM %s", a.pui.bwin, clockFine(a.pui.bstart)), gfx.Small, uText, gfx.Left|gfx.Mid)
+		if a.pui.bstart == 0 && a.pui.bwin >= total-0.005 { // 0.12.8
+			c.Text(152, 166, fmt.Sprintf("TAKE ALL OF IT  ·  %.2f S", a.pui.bwin), gfx.Small, uText, gfx.Left|gfx.Mid)
+		} else if total > padMaxSecs && a.pui.bstart == 0 && a.pui.bwin >= padMaxSecs-0.005 {
+			c.Text(152, 166, "TAKE THE FIRST 5:00 (A PAD'S MOST)", gfx.Small, uText, gfx.Left|gfx.Mid)
+		} else {
+			c.Text(152, 166, fmt.Sprintf("TAKE %.2f S FROM %s", a.pui.bwin, clockFine(a.pui.bstart)), gfx.Small, uText, gfx.Left|gfx.Mid)
+		}
 		c.Text(152, 178, "SHIFT + PUSH: CHOP OVER BANK "+bankName(a.pads.bank), gfx.Small, uDim, gfx.Left|gfx.Mid)
 	} else if ok && e.kit {
 		c.Text(228, 120, "A KIT: 128 PADS", gfx.Small, uDim, gfx.Center|gfx.Mid)

@@ -42,6 +42,12 @@ type mtData struct {
 	mu         sync.Mutex
 	gr         float64 // MTG: comp gain 0..1 (1 = no reduction)
 	grAt       time.Time
+	ggr        float64 // 0.12.3 SUPAGLU
+	ggrAt      time.Time
+	mpk        [2]float64 // 0.12.6: MONITOR's meter (MTM), what a take would get
+	mpkAt      time.Time
+	lim        float64 // the limiter's lowest gain since the last report (MTM / MTLG)
+	limAt      time.Time
 	frames     int
 	pk         [2]float64
 	drops      int
@@ -93,6 +99,24 @@ func (d *mtData) parse(line string, logf func(string, ...any)) bool {
 			d.mu.Unlock()
 		}
 		return true
+	case "MTM": // 0.12.6: MONITOR's meter: left, right, limiter gain
+		if len(f) == 4 {
+			d.mu.Lock()
+			d.mpk[0], _ = strconv.ParseFloat(f[1], 64)
+			d.mpk[1], _ = strconv.ParseFloat(f[2], 64)
+			d.lim, _ = strconv.ParseFloat(f[3], 64)
+			d.mpkAt, d.limAt = time.Now(), time.Now()
+			d.mu.Unlock()
+		}
+		return true
+	case "MTLG":
+		if len(f) == 2 {
+			d.mu.Lock()
+			d.lim, _ = strconv.ParseFloat(f[1], 64)
+			d.limAt = time.Now()
+			d.mu.Unlock()
+		}
+		return true
 	case "MTR":
 		if len(f) == 5 {
 			d.mu.Lock()
@@ -129,6 +153,14 @@ func (d *mtData) parse(line string, logf func(string, ...any)) bool {
 			d.mu.Lock()
 			d.gr, _ = strconv.ParseFloat(f[1], 64)
 			d.grAt = time.Now()
+			d.mu.Unlock()
+		}
+		return true
+	case "MTGG": // 0.12.3: SUPAGLU's gain (lowest since the last report)
+		if len(f) == 2 {
+			d.mu.Lock()
+			d.ggr, _ = strconv.ParseFloat(f[1], 64)
+			d.ggrAt = time.Now()
 			d.mu.Unlock()
 		}
 		return true
@@ -218,19 +250,24 @@ type mtState struct {
 	saving          bool
 	saveMsg         chan string
 	// 0.9.25
-	compPage         bool    // 0.9.26: COMP + FX page (right button while recording, SHIFT + pad 5)
-	fxStage          int     // 0.9.27 TAPE FX: the stage the knobs work on
-	loopA            float64 // 0.9.26: where the loop starts (its own place: IN / OUT stay put)
-	inLock, outLock  bool    // 0.9.26: a marker pressed again is locked
-	selOutSet        bool    // a marker has been picked (the next press of it locks)
-	sentSendA        float64
-	viewT            float64 // 0.9.26: SHIFT + DATA: the window's centre (viewSet)
-	viewSet          bool
-	dataAt           time.Time // DATA acceleration
-	height, zoom     float64
-	selOut, monitor  bool
-	lineKey          string
-	lineMin, lineMax []float64
+	compPage           bool    // 0.9.26: COMP + FX page (right button while recording, SHIFT + pad 5)
+	fxStage            int     // 0.9.27 TAPE FX: the stage the knobs work on
+	loopA              float64 // 0.9.26: where the loop starts (its own place: IN / OUT stay put)
+	inLock, outLock    bool    // 0.9.26: a marker pressed again is locked
+	selOutSet          bool    // a marker has been picked (the next press of it locks)
+	sentSendA          float64
+	viewT              float64 // 0.9.26: SHIFT + DATA: the window's centre (viewSet)
+	viewSet            bool
+	dataAt             time.Time // DATA acceleration
+	height, zoom       float64
+	selOut, monitor    bool
+	monSent, monSentOK bool       // 0.12.6: what the engine was last told for MONITOR
+	hold               [2]float64 // 0.12.6: the meter's peak hold
+	holdAt             time.Time
+	hotAt              time.Time // the limiter worked (TOO HOT)
+	lineKey            string
+	lineMin, lineMax   []float64
+	wc                 waveCache // 0.12.2: the real wave, column by column
 	// mixer dots
 	lvShow   [lvN]float64
 	lvPeak   [lvN]float64
@@ -255,7 +292,7 @@ func cardFree(dir string) uint64 {
 	return uint64(st.Bavail) * uint64(st.Bsize)
 }
 
-var takeRe = regexp.MustCompile(`(?i)^take (\d+)\.wav$`)
+var takeRe = regexp.MustCompile(`(?i)^take (\d+)\b.*\.wav$`) // 0.12.3: names carry the date after the number
 
 func nextTake(dir string) (string, int) {
 	n := 0
@@ -267,7 +304,7 @@ func nextTake(dir string) (string, int) {
 			}
 		}
 	}
-	return filepath.Join(dir, fmt.Sprintf("take %03d.wav", n+1)), n + 1
+	return filepath.Join(dir, takeFileName(n+1, wall.now())), n + 1
 }
 
 // mtRecButton: SAMPLE RECORD down / up. A short tap with nothing else
@@ -386,6 +423,7 @@ func (a *app) mtTick() {
 		return
 	}
 	a.mtSendA()
+	a.mtMonSync()
 	d := &a.dsp.mt
 	d.mu.Lock()
 	frames, pk, recAt := d.frames, d.pk, d.recAt
@@ -401,6 +439,7 @@ func (a *app) mtTick() {
 		for i := range pk {
 			a.mt.pk[i] = math.Max(pk[i], a.mt.pk[i]*0.85)
 		}
+		a.mtHold(pk)
 		if a.mt.limit > 0 && frames >= a.mt.limit {
 			a.mtStop()
 		}
@@ -745,6 +784,7 @@ func (a *app) mtDelete() {
 // mtSave: SHIFT + PLAY keeps the take, trimmed to IN-OUT when it was trimmed.
 func (a *app) mtSave() {
 	a.mtListenStop()
+	a.pui.bjump = true // 0.12.4: SAMPLE SELECT opens on the takes, this one first
 	if total := a.mtTotal(); a.mt.trimIn > 0.01 || (a.mt.trimOut > 0 && a.mt.trimOut < total-0.01) {
 		if a.mt.saving {
 			return
@@ -831,6 +871,11 @@ func (a *app) mtBadge(c *gfx.Canvas) {
 // mtSupa: the live recorder as the SUPA TAPE picture.
 func (a *app) mtSupa() supa {
 	s := supa{name: a.mt.name, angle: a.mt.angle}
+	if a.mt.path != "" && !a.mt.playing { // 0.12.3: when it was recorded
+		if _, lab := takeTitle(a.mt.path); lab != "" {
+			s.name += " · " + lab
+		}
+	}
 	if s.name == "" {
 		s.name = "NO TAKE YET"
 	}
@@ -872,8 +917,12 @@ func (a *app) mtSupa() supa {
 				s.env[i] = float64(b) / 255
 			}
 		}
-		if n := s.name; a.mt.playPath != a.mt.path || n == "NO TAKE YET" {
-			s.name = strings.ToUpper(strings.TrimSuffix(filepath.Base(a.mt.playPath), filepath.Ext(a.mt.playPath)))
+		if a.mt.playPath != "" { // 0.12.3: the take's number and when
+			name, lab := takeTitle(a.mt.playPath)
+			s.name = name
+			if lab != "" {
+				s.name += " · " + lab
+			}
 		}
 	default: // stopped: the last take, ready to listen to
 		if a.mt.path != "" {
@@ -889,11 +938,36 @@ func (a *app) mtSupa() supa {
 	if !a.mt.rec {
 		lv := math.Pow(10, (m*60-60)/20)
 		s.level = [2]float64{lv, lv}
+		if a.dsp != nil { // 0.12.6: MONITOR on: what a take would get
+			d := &a.dsp.mt
+			d.mu.Lock()
+			mpk, at := d.mpk, d.mpkAt
+			d.mu.Unlock()
+			if time.Since(at) < 500*time.Millisecond {
+				for i := range mpk {
+					a.mt.pk[i] = math.Max(mpk[i], a.mt.pk[i]*0.85)
+				}
+				a.mtHold(mpk)
+				s.level = a.mt.pk
+			}
+		}
 	}
 	s.knobs = a.mtKnobRow()
 	s.knobHot = -1
 	if time.Since(a.mt.knobAt) < 2*time.Second {
 		s.knobHot = a.mt.knobK
+	}
+	if !a.mtTrimming() && s.total > 0 && (s.state == supaListen || s.state == supaListenPaused || s.state == supaIdle) {
+		// 0.12.2: the real wave around the head while listening (and stopped), not the 0.1 s overview
+		path := a.mt.path
+		if s.state != supaIdle {
+			path = a.mt.playPath
+		}
+		s.lineDur = recWindowSecs / recCols
+		i0 := int(math.Floor((s.secs - recWindowSecs/2) / s.lineDur))
+		s.lineT0 = float64(i0) * s.lineDur
+		s.lineMin, s.lineMax, s.lineRMS = a.mtCols(path, s.lineDur, i0, recCols+1)
+		s.lineNorm = a.mtNorm(path)
 	}
 	if a.mtTrimming() {
 		s.trimming = true
@@ -923,7 +997,13 @@ func (a *app) mtSupa() supa {
 		s.height = a.mtHeight()
 		s.selOut = a.mt.selOut
 		t0 := math.Max(0, math.Min(s.total-s.window, s.focusT-s.window/2))
-		s.lineMin, s.lineMax = a.mtLine(a.mt.path, t0, s.window, 296)
+		if s.window <= 60 { // 0.12.2: columns from the cache (wider views keep the overview)
+			s.lineDur = s.window / recCols
+			i0 := int(math.Floor(t0 / s.lineDur))
+			s.lineT0 = float64(i0) * s.lineDur
+			s.lineMin, s.lineMax, s.lineRMS = a.mtCols(a.mt.path, s.lineDur, i0, recCols+1)
+			s.lineNorm = a.mtNorm(a.mt.path)
+		}
 	}
 	return s
 }
@@ -991,16 +1071,20 @@ func (a *app) drawMixtape(c *gfx.Canvas) {
 		hint = "SAMPLE RECORD: START A TAKE (UP TO 20 MIN)"
 	}
 	if !a.mt.ask && !a.mt.stopping && !(a.mt.playing && !a.mt.ask) { // 0.9.26: the right button: COMP + FX
-		b[2] = supaBtn{icon: icText, text: "TAPE FX", on: a.mt.compPage}
+		b[2] = supaBtn{icon: icText, text: "FX", on: a.mt.compPage}
 		if a.mt.compPage {
 			supaButtons(c, b)
 			a.drawMtComp(c)
 			return
 		}
 	}
+	if a.mtTooHot() && (a.mt.rec || !a.mt.ask) {
+		hint = "TOO HOT  ·  THE LIMITER IS WORKING  ·  TURN K1 REC LEVEL DOWN"
+	}
 	supaButtons(c, b)
 	drawRecorder(c, &s, blink, tcol(a.proj.Track))
 	supaLevel(c, s.level)
+	a.mtMeterExtras(c) // 0.12.6: peak hold, -1 dB mark, TOO HOT
 	untouched := a.mt.trimIn == 0 && a.mt.trimOut == 0 && a.mt.loopIdx == 0 && !a.mt.fine && a.mt.knobAt.IsZero() && !a.mt.selOut && !a.mt.selOutSet
 	if a.mt.ask && !a.mt.playing && untouched && !a.mt.saving {
 		c.RoundRect(52, 92, 216, 52, 10, uBG, 0.94)
@@ -1077,3 +1161,45 @@ const (
 	lvN   = 17 // 16 tracks + the mix
 	lvMix = 16
 )
+
+// mtHold (0.12.6): the meter's peak hold (2 s), and the limiter's TOO HOT
+func (a *app) mtHold(pk [2]float64) {
+	if time.Since(a.mt.holdAt) > 2*time.Second {
+		a.mt.hold = [2]float64{}
+	}
+	for i := range pk {
+		if pk[i] >= a.mt.hold[i] {
+			a.mt.hold[i], a.mt.holdAt = pk[i], time.Now()
+		}
+	}
+	if a.dsp != nil {
+		d := &a.dsp.mt
+		d.mu.Lock()
+		lim, at := d.lim, d.limAt
+		d.mu.Unlock()
+		if time.Since(at) < 600*time.Millisecond && lim > 0 && lim < 0.97 { // more than 0.25 dB off a peak
+			a.mt.hotAt = time.Now()
+		}
+	}
+}
+
+func (a *app) mtTooHot() bool { return time.Since(a.mt.hotAt) < 1500*time.Millisecond }
+
+// mtMeterExtras: on the recorder's stereo meter: the peak hold, a mark at
+// -1 dB (where the limiter starts), and the bars red while it is TOO HOT
+func (a *app) mtMeterExtras(c *gfx.Canvas) {
+	mx := 12 + 296*(1.0-1.0/48)
+	c.Line(mx, 208, mx, 218, 0.8, uText, 0.5)
+	for i := 0; i < 2; i++ {
+		if a.mt.hold[i] <= 0 {
+			continue
+		}
+		db := 20 * math.Log10(a.mt.hold[i]+1e-6)
+		f := math.Max(0, math.Min(1, (db+48)/48))
+		col := uint32(uText)
+		if a.mtTooHot() {
+			col = uRed
+		}
+		c.RoundRect(12+296*f-1.5, 210+float64(i)*4, 3, 3, 1, col, 1)
+	}
+}

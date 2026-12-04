@@ -40,7 +40,9 @@ static std::atomic<float> g_mt_gr{1.0f};     // lowest comp gain since the last 
 static std::atomic<float> g_mt_senda{0.0f};  // 0.9.26 COMP + FX: the dry mix into RACK send A
 // 0.9.27 TAPE FX: the take's own chain (never the mix bus). MTFX <i> <value>
 enum { MF_COMP_ON, MF_THRESH, MF_RATIO, MF_ATK, MF_REL, MF_MAKEUP, MF_EQ_ON, MF_LOWCUT, MF_MID, MF_AIR,
-       MF_DRIVE_ON, MF_DRIVE, MF_WIDTH_ON, MF_WIDTH, MF_COUNT };
+       MF_DRIVE_ON, MF_DRIVE, MF_WIDTH_ON, MF_WIDTH,
+       // 0.12.3: the 3-band EQ's LOW shelf (MID and AIR = HIGH are above), TAPE, SUPAGLU
+       MF_LOW, MF_TAPE_ON, MF_TAPE_SAT, MF_TAPE_WOW, MF_TAPE_AGE, MF_GLUE, MF_COUNT };
 static std::atomic<float> g_mtfx[MF_COUNT];
 static std::atomic<int> g_mtfx_ver{1};
 struct MtBiquad {
@@ -53,18 +55,46 @@ struct MtBiquad {
   void HShelf(float f, float db) { float A = powf(10, db / 40), w = 6.2831853f * f / 48000.0f, c = cosf(w), s = sinf(w), al = s / 2 * sqrtf(2.0f), sa = 2 * sqrtf(A) * al;
     Set(A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa), (A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa); }
 };
-static MtBiquad g_mt_hp, g_mt_mid, g_mt_air;
+static MtBiquad g_mt_hp, g_mt_mid, g_mt_air, g_mt_low;
+// 0.12.6: TAPE is gone (its MTFX slots 15-18 are ignored). The EQ is the
+// instruments' 3-band EQ (MTEQ, like SAMPLE IN's INEQ) and the end of the
+// chain is a clean peak limiter at -1 dBFS (it only acts on peaks above it).
+static SmoothEq3 g_mteq;
+static std::atomic<float> g_mteq_v[6];
+static std::atomic<int> g_mteq_dirty{1};
+static UsbLim g_mtlim;
+static std::atomic<float> g_mt_lgr{1.0f};  // lowest limiter gain since the last report
+// 0.12.3 SUPAGLU: a bus glue compressor, OFF / LIGHT / MID / HEAVY (RMS detector, soft knee, stereo linked)
+static float g_gl_env = 0, g_gl_thr = -10, g_gl_r = 2, g_gl_ca = 0, g_gl_cr = 0, g_gl_mk = 1;
+static std::atomic<float> g_mt_ggr{1.0f};  // lowest SUPAGLU gain since the last report
 static int g_mtfx_seen = 0;
 static float g_mtc_ca, g_mtc_cr, g_mtc_thr, g_mtc_ratio, g_mtc_mk;
 static void MtFxInit() {
-  const float d[MF_COUNT] = {1, -14, 3, 10, 150, 3, 0, 30, 0, 0, 0, 0.3f, 0, 1};
+  const float d[MF_COUNT] = {0, -14, 3, 10, 150, 3, 0, 30, 0, 0, 0, 0.3f, 0, 1, 0, 0, 0.35f, 0.2f, 0.3f, 0};  // 0.12.6: all off until told
   for (int i = 0; i < MF_COUNT; ++i) g_mtfx[i].store(d[i]);
+  const float e[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};  // the EQ flat
+  for (int k = 0; k < 6; ++k) g_mteq_v[k].store(e[k]);
+  g_mteq_dirty.store(1);
 }
 static void MtFxPrep() {  // audio thread, when MTFX changed
   g_mtfx_seen = g_mtfx_ver.load(std::memory_order_acquire);
   g_mt_hp.HP(std::max(20.0f, std::min(400.0f, g_mtfx[MF_LOWCUT].load())));
   g_mt_mid.Peak(1200.0f, std::max(-12.0f, std::min(12.0f, g_mtfx[MF_MID].load())), 0.8f);
-  g_mt_air.HShelf(9000.0f, std::max(-12.0f, std::min(12.0f, g_mtfx[MF_AIR].load())));
+  g_mt_air.HShelf(8000.0f, std::max(-12.0f, std::min(12.0f, g_mtfx[MF_AIR].load())));
+  {  // 0.12.3: LOW shelf at 120 Hz (a high shelf's mirror: low = signal minus a high shelf's lift)
+    float db = std::max(-12.0f, std::min(12.0f, g_mtfx[MF_LOW].load()));
+    float A = powf(10, db / 40), w = 6.2831853f * 120.0f / 48000.0f, c = cosf(w), sn = sinf(w), al = sn / 2 * sqrtf(2.0f), sa = 2 * sqrtf(A) * al;
+    g_mt_low.Set(A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa),
+                 (A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa);
+  }
+  {  // SUPAGLU presets: LIGHT, MID, HEAVY
+    int m = std::max(0, std::min(3, (int)lrintf(g_mtfx[MF_GLUE].load())));
+    static const float thr[4] = {0, -14, -18, -22}, rat[4] = {1, 1.5f, 2, 3}, atk[4] = {30, 30, 20, 10}, rel[4] = {300, 400, 250, 150}, mk[4] = {0, 1.5f, 3, 5};
+    g_gl_thr = thr[m]; g_gl_r = rat[m];
+    g_gl_ca = 1.0f - expf(-1.0f / (atk[m] * 0.001f * kSR));
+    g_gl_cr = 1.0f - expf(-1.0f / (rel[m] * 0.001f * kSR));
+    g_gl_mk = powf(10.0f, mk[m] / 20.0f);
+  }
   g_mtc_thr = powf(10.0f, std::max(-40.0f, std::min(0.0f, g_mtfx[MF_THRESH].load())) / 20.0f);
   g_mtc_ratio = std::max(1.0f, std::min(20.0f, g_mtfx[MF_RATIO].load()));
   g_mtc_ca = 1.0f - expf(-1.0f / (std::max(0.1f, g_mtfx[MF_ATK].load()) * 0.001f * kSR));
@@ -95,11 +125,13 @@ static inline void MixtapeWrite(float* pl, float* pr) {
   float gn = g_mt_gain.load(std::memory_order_relaxed);
   l *= gn; r *= gn;
   if (g_mtfx_seen != g_mtfx_ver.load(std::memory_order_relaxed)) MtFxPrep();
-  // TAPE FX (0.9.27): EQ, COMP, DRIVE, WIDTH, each with its own switch
-  if (g_mtfx[MF_EQ_ON].load(std::memory_order_relaxed) > 0.5f) {
-    l = g_mt_air.Run(g_mt_mid.Run(g_mt_hp.Run(l, 0), 0), 0);
-    r = g_mt_air.Run(g_mt_mid.Run(g_mt_hp.Run(r, 1), 1), 1);
+  // the take's chain: EQ, COMP, DRIVE, WIDTH, SUPAGLU (each with its own switch), then the limiter
+  if (g_mteq_dirty.exchange(0, std::memory_order_acq_rel)) {  // 0.12.6: the instruments' EQ
+    float v[6];
+    for (int k = 0; k < 6; ++k) v[k] = g_mteq_v[k].load(std::memory_order_relaxed);
+    g_mteq.Target(v, v[3], v[4], v[5]);
   }
+  if (g_mtfx[MF_EQ_ON].load(std::memory_order_relaxed) > 0.5f) g_mteq.Process(&l, &r, 1);
   if (g_mtfx[MF_COMP_ON].load(std::memory_order_relaxed) > 0.5f) {
     float pk = std::max(fabsf(l), fabsf(r));
     g_mt_env += (pk - g_mt_env) * (pk > g_mt_env ? g_mtc_ca : g_mtc_cr);
@@ -118,10 +150,40 @@ static inline void MixtapeWrite(float* pl, float* pr) {
     float m = 0.5f * (l + r), sd = 0.5f * (l - r) * w;
     l = m + sd; r = m - sd;
   }
-  auto ceil = [](float x) { float a = fabsf(x); return a < 0.9f ? x : copysignf(0.9f + 0.1f * tanhf((a - 0.9f) * 10.0f), x); };
-  l = ceil(l); r = ceil(r);
+  if (g_mtfx[MF_GLUE].load(std::memory_order_relaxed) > 0.5f) {  // 0.12.3 SUPAGLU
+    float sq = 0.5f * (l * l + r * r);
+    g_gl_env += (sq - g_gl_env) * (sq > g_gl_env ? g_gl_ca : g_gl_cr);
+    float lvl = 10.0f * log10f(g_gl_env + 1e-12f);  // RMS in dB
+    float over = lvl - g_gl_thr, gr = 0;
+    if (over > 3.0f) gr = (1.0f / g_gl_r - 1.0f) * over;
+    else if (over > -3.0f) gr = (1.0f / g_gl_r - 1.0f) * (over + 3.0f) * (over + 3.0f) / 12.0f;  // 6 dB soft knee
+    float g = powf(10.0f, gr / 20.0f);
+    if (g < g_mt_ggr.load(std::memory_order_relaxed)) g_mt_ggr.store(g, std::memory_order_relaxed);
+    g *= g_gl_mk;
+    l *= g; r *= g;
+  }
+  {  // 0.12.6: a clean peak limiter at -1 dBFS (was a soft clipper from -0.9 dB, which coloured loud mixes)
+    UsbLim& m = g_mtlim;
+    const float ceil = 0.891f;
+    m.dl[2 * m.pos] = l; m.dl[2 * m.pos + 1] = r;
+    m.pk[m.pos] = std::max(fabsf(l), fabsf(r));
+    m.pos = (m.pos + 1) % UsbLim::L;
+    float mx = 0;
+    for (int i = 0; i < UsbLim::L; ++i) mx = std::max(mx, m.pk[i]);
+    const float target = mx > ceil ? ceil / mx : 1.0f;
+    if (target < m.g) m.g += (target - m.g) * 0.25f;
+    else m.g += (target - m.g) * 0.0004f;
+    if (m.g < g_mt_lgr.load(std::memory_order_relaxed)) g_mt_lgr.store(m.g, std::memory_order_relaxed);
+    l = std::max(-0.999f, std::min(0.999f, m.dl[2 * m.pos] * m.g));
+    r = std::max(-0.999f, std::min(0.999f, m.dl[2 * m.pos + 1] * m.g));
+  }
   if (mon) { *pl = l; *pr = r; }
-  if (!rec) return;
+  if (!rec) {  // 0.12.6: MONITOR meters what a take would get
+    float al = fabsf(l), ar = fabsf(r);
+    if (al > g_mt_pk[0].load(std::memory_order_relaxed)) g_mt_pk[0].store(al, std::memory_order_relaxed);
+    if (ar > g_mt_pk[1].load(std::memory_order_relaxed)) g_mt_pk[1].store(ar, std::memory_order_relaxed);
+    return;
+  }
   uint32_t w = g_mt_w.load(std::memory_order_relaxed);
   if (w - g_mt_r.load(std::memory_order_acquire) >= kMtRing) { g_mt_drop.fetch_add(1, std::memory_order_relaxed); return; }
   uint32_t i = (w & (kMtRing - 1)) * 2;
@@ -369,8 +431,11 @@ static void MixtapeReport(int tick) {
   if (tick % 25 == 0) {
     if (g_mt_busy.load())
       printf("MTR %ld %.3f %.3f %u\n", g_mt_frames.load(), g_mt_pk[0].exchange(0), g_mt_pk[1].exchange(0), g_mt_drop.load());
+    else if (g_mt_mon.load())  // 0.12.6: the meter while monitoring
+      printf("MTM %.3f %.3f %.3f\n", g_mt_pk[0].exchange(0), g_mt_pk[1].exchange(0), g_mt_lgr.exchange(1.0f));
+    if (g_mt_busy.load()) printf("MTLG %.3f\n", g_mt_lgr.exchange(1.0f));
     if (g_mp_on.load()) printf("MTP %ld %ld\n", g_mp_pos.load(), g_mp_total.load());
-    if (g_mt_on.load() || g_mt_mon.load()) printf("MTG %.3f\n", g_mt_gr.exchange(1.0f));
+    if (g_mt_on.load() || g_mt_mon.load()) printf("MTG %.3f\nMTGG %.3f\n", g_mt_gr.exchange(1.0f), g_mt_ggr.exchange(1.0f));
   }
   if (g_mp_ended.exchange(0)) printf("MTPEND\n");
   // 0.9.31: the live wave while recording shows what goes to the card (MONITOR
@@ -464,6 +529,13 @@ static int MixtapeParse(const char* op, const char* a) {
     return 0;
   }
   if (!strcmp(op, "MTGAIN")) { float db = 0; sscanf(a, "%f", &db); g_mt_gain.store(powf(10.0f, std::max(-60.0f, std::min(24.0f, db)) / 20.0f)); return 0; }
+  if (!strcmp(op, "MTEQ")) {  // 0.12.6: low mid high gains; low, mid, high freqs (the instruments' 0..1)
+    float v[6] = {0.5f, 0.5f, 0.5f, 0.5740f, 0.5f, 0.5283f};
+    sscanf(a, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
+    for (int k = 0; k < 6; ++k) g_mteq_v[k].store(std::max(0.0f, std::min(1.0f, v[k])));
+    g_mteq_dirty.store(1);
+    return 0;
+  }
   if (!strcmp(op, "MTMON")) { int m = 0; sscanf(a, "%d", &m); g_mt_mon.store(m != 0); return 0; }
   if (!strcmp(op, "MTFX")) {
     int i = -1; float v = 0;

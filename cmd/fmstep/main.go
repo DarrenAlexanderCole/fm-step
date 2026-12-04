@@ -464,6 +464,8 @@ type tourStep struct {
 }
 
 type app struct {
+	cast        *caster     // 0.12.0 SCREEN TO USB (nil when off)
+	linkRestart atomic.Bool // 0.12.1: /restart from the USB link
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	help        helpState   // 0.10.0 HELP, replaces the tour (help.go)
@@ -805,6 +807,12 @@ func (a *app) setVal(key string, v float64) {
 		a.char[key] = v
 		a.dsp.set(key, v)
 	case seq.IsGlobal(key):
+		if key == "key_root" { // 0.12.9: the instruments' notes follow the key
+			old := int(math.Round(a.proj.G[key]))
+			if d := (((int(math.Round(v))-old)+6)%12+12)%12 - 6; d != 0 {
+				a.transposeInstruments(d)
+			}
+		}
 		a.proj.G[key] = v
 		a.sq.projDirty = true
 		a.dsp.set(key, v)
@@ -1359,6 +1367,12 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 			a.paintPads()
 		}
 	}
+	if a.util.menu && a.util.name.on { // 0.12.5: NAME PROJECT
+		if down {
+			a.nameButton(note)
+		}
+		return
+	}
 	if a.util.menu { // PROJECT menu: DATA push does, any other button closes
 		if !down {
 			return
@@ -1760,6 +1774,10 @@ func pcmDevice() string {
 func main() {
 	a := &app{held: map[int]int{}}
 	a.user = filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "user")
+	wall.load(filepath.Join(a.user, "clock.json")) // 0.12.3: the real time for MIXTAPE takes
+	if sd := os.Getenv("FMSTEP_SD"); sd != "" {    // 0.12.7: FM-STEP DRUMS, made once, in the background
+		go drumKitEnsure(cardRootOf(sd), a.log)
+	}
 	os.MkdirAll(a.soundsDir(), 0755)
 	lk := os.NewFile(link.FD, "link")
 	send := func(c byte) { lk.Write([]byte{c}) }
@@ -1920,6 +1938,12 @@ func main() {
 				case st == 0xB0 && d1 == controls.CCData && a.shift && a.mt.view: // 0.9.27: SHIFT + DATA scrolls the tape (no sheet)
 					a.util.shiftUsed = true
 					a.mtDataTurn(d2)
+				case st == 0xB0 && d1 == controls.CCData && a.util.menu && a.util.name.on:
+					if d2 == 1 {
+						a.nameData(1)
+					} else if d2 == 127 {
+						a.nameData(-1)
+					}
 				case st == 0xB0 && d1 == controls.CCData && a.util.menu:
 					if d2 == 1 {
 						a.utilMenuData(1)
@@ -1978,6 +2002,11 @@ func main() {
 		a.mtTick()
 		a.padsTick()
 		a.puiTick()
+		a.castTick()
+		if a.linkRestart.Load() {
+			a.log("EXIT_BY_USB_LINK")
+			exit = true
+		}
 		meter := a.tapHeld && time.Since(lastDraw) > 100*time.Millisecond // 0.9.30: USB meter (0.9.40: under TAP TEMPO)
 		if a.dirty || meter || time.Now().Before(a.ui.animUntil) || time.Since(lastDraw) > 300*time.Millisecond {
 			a.draw()
@@ -2012,6 +2041,7 @@ func main() {
 	}
 	a.saveSessionNow()
 	a.saveCharacterNow()
+	a.castStop()
 	a.dsp.stop()
 	a.log("DSP_STOPPED")
 	if a.scr != nil {

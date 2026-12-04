@@ -14,7 +14,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
 | SHIFT + 16 LEVELS | **HELP** (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close |
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click (+ SHIFT: 0.01 BPM, e.g. 120.84) · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
-| RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up · **MUTE GROUPS**: K1 START IN, the group a new pad sound starts in (GROUP 1 to start, OFF to 8; the pads of a group on a track cut each other, across all 8 of its banks), K2 PUSH MOVES THIS TRACK / ALL TRACKS, DATA push moves the pads there) · DATA picks the row |
+| RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up · **MUTE GROUPS**: K1 START IN, the group a new pad sound starts in (GROUP 1 to start, OFF to 8; the pads of a group on a track cut each other, across all 8 of its banks), K2 PUSH MOVES THIS TRACK / ALL TRACKS, DATA push moves the pads there · **USB LINK**: PUSH or K1 on / off; on a computer on the USB-C cable open http://192.168.155.1:8080 for the live screen (/?bare for OBS), /logs and /update) · DATA picks the row |
 | − / + | octave |
 | SHIFT + − / SHIFT + + | **UNDO / REDO** (0.9.46): steps, sounds, mixer, track and pad effects, pads. One undo takes back one gesture (a burst of turns and presses); up to 40. The music keeps playing |
 | NOTE REPEAT | **hold + pads: note repeat** (on the grid while playing; SEQ RECORD records the hits) · tap: next rate (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32) · SHIFT + hold: dub throw into the delay |
@@ -94,7 +94,7 @@ K1 LOW, K2 MID, K3 HIGH: centre is flat, right boosts to +18 dB, left cuts to a 
 
 ## MIXTAPE (the cassette recorder)
 
-Tap SAMPLE RECORD and everything you hear is recorded to the card (after the effects, before MAIN VOLUME) as `FMSTEP/MIXTAPE/take 001.wav`, `take 002.wav`, … (16-bit stereo 48 kHz). A take can run 20 minutes, or less when the card is nearly full; the cassette shows the time left. Keep playing and switching views while it records: a red counter stays in the top bar. Tap SAMPLE RECORD again to stop.
+Tap SAMPLE RECORD and everything you hear is recorded to the card (after the effects, before MAIN VOLUME) as `FMSTEP/MIXTAPE/take 013 2026-12-04 0139.wav` (take number, date, time; 16-bit stereo 48 kHz). A take can run 20 minutes, or less when the card is nearly full; the cassette shows the time left. Keep playing and switching views while it records: a red counter stays in the top bar. Tap SAMPLE RECORD again to stop.
 
 | On stop | Does |
 |---|---|
@@ -107,9 +107,28 @@ The question stays on screen until you answer it. Starting a new take keeps the 
 
 The file is safe on the card even if FM-STEP stops unexpectedly (good up to the last second). Takes shorter than half a second aren't kept.
 
+**The date and time**: the MPC's own clock is hours off, so FM-STEP takes the time from your computer: open any USB LINK page (http://192.168.155.1:8080) once and it is set and kept on the card. The cassette, the LIBRARY and SAMPLE SELECT's MIXTAPE folder show each take as TAKE 013 with TODAY 1:39 AM / YESTERDAY / DEC 2, newest first. Older takes without a date in the name use the file's time.
+
+**MONITOR** (left button) is on by default: while the cassette is up or a take records you hear exactly what goes on the card. The meter under the knobs shows that level, holds peaks, marks -1 dB and says TOO HOT when the limiter is working (turn K1 REC LEVEL down).
+
+**MIXTAPE FX** (the cassette's right button FX, or the COMPRESSOR page): six switches. DATA picks one, PUSH turns it on / off, K1–K3 set it:
+
+| Stage | K1 · K2 · K3 |
+|---|---|
+| COMP | THRESHOLD · RATIO · MAKE-UP (SHIFT: attack / release) |
+| EQ | LOW · MID · HIGH (the app's EQ: FLAT in the middle, down to KILL) · SHIFT: their frequencies |
+| DRIVE | DRIVE |
+| WIDTH | WIDTH |
+| SEND A | on / off: the MIXTAPE's send to RACK A |
+| SUPAGLU | PUSH steps OFF › LIGHT › MID › HEAVY: a bus glue compressor, with a GLUE meter |
+
+The sound runs EQ › COMP › DRIVE › WIDTH › SUPAGLU › a clean limiter at -1 dBFS (nothing below that level is changed).
+
 ## Sampler LIBRARY
 
 SAMPLE SELECT opens the **LIBRARY**: your MIXTAPE takes (newest first), then the WAVs and kits in `FMSTEP/samples`. Pads pick which pad gets the sound.
+
+In SAMPLE SELECT's folder browser, **> MIXTAPE TAKES** sits at the top of every folder: PUSH opens FMSTEP/MIXTAPE with the newest take picked. After KEEP on the cassette, SAMPLE SELECT opens there by itself. UP goes as far as the top of the card (/ CARD).
 
 | Control | Does |
 |---|---|
@@ -158,3 +177,24 @@ Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MON
 | LFO | middle button: CUTOFF · RESONANCE · DEPTH (the LFO drawn around the cutoff) · SHAPE (smooth: sine, tri, saw, square, S&H) · RATE (synced) · DEPTH · SHIFT+K3 TARGET (cutoff, pitch, VOICE K1, level, pan) |
 
 A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.
+
+## FILES over the cable (USB LINK)
+
+With GLOBAL › USB LINK on, open **http://192.168.155.1:8080/files** on the computer: the card's folders. Drop files or whole folders onto the box to copy them into the folder you're in (sample packs keep their folders; put them in FMSTEP/samples to find them in SAMPLE SELECT). **download** gets a file, **zip** a whole folder. FM-STEP's program folders are read only.
+
+## FM-STEP DRUMS
+
+An original kit FM-STEP makes on the card (FMSTEP/samples/FM-STEP DRUMS, 16 sounds, free to use). PROJECT › LOAD KIT › FM-STEP DRUMS puts it on track 9, pads A01–A16.
+
+## PROJECT menu (SHIFT + pad 16)
+
+DATA picks, PUSH does, any other button closes.
+
+| Item | Does |
+|---|---|
+| SAVE · THE PROJECT AND ITS SAMPLES | saves to the project's slot (or the first empty one): instruments, patterns, song, automation and every sample pad with its chops |
+| NAME PROJECT | DATA letter · PUSH / + next · ERASE / − delete · right button DONE |
+| PROJECT SLOTS · LOAD | the 16 slots: a pad loads (samples too); SAMPLE RECORD + pad saves to that slot |
+| NEW PROJECT · CLEAR SAMPLES | empty project, every sample pad cleared (press twice; the old one goes to PROJECTS/BEFORE_NEW) |
+| NEW PROJECT · KEEP SAMPLES | empty patterns, same sounds and pads |
+| CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO, OUTPUT CHECK | as before |

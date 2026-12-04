@@ -2,6 +2,71 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.12.9 — chops each get their own steps; move the zoomed view; KEY moves the instruments (4 Dec 2026)
+- **STEPS on a sample track: every chop gets its own steps.** Before, tapping a lit step with another pad picked turned it off, and the next tap put the new pad there instead of the old one. Now a tap on a lit step adds the picked pad to it (up to 7 pads on a step, "STEP 5: + A03 · 2 PADS"); a tap on a step that has the picked pad takes only that pad off. Steps where other pads play but not the picked one show dim, so you see the picked chop's own pattern. Pick the chop by playing its pad (as before).
+- **Zoomed in on a pad's TRIM or RTS, K2 moves the view** along the sound (it reads MOVE). Zoomed all the way out, K2 is HEIGHT (TRIM) / SNAP (RTS) as before, and SHIFT + K2 is SNAP. Turning a marker brings the view back to it; DATA zooms around the middle of a moved view. In the RTS slice trim (SLICE), **SHIFT + K3** moves the view.
+- **KEY moves the instruments.** Turning GLOBAL › KEY now moves every note of the instrument tracks (1–8) in every pattern by the same amount, so the song follows the key to match a sample (C to F: everything up 5; the shortest way round, so turning back brings them back). Sample tracks stay. Before, KEY only re-laid the pads, and in CHROMATIC (the default) did nothing at all. CHROMATIC pads now start on the key too (pad 1 = the root). UNDO takes the move back. Log line KEY_TRANSPOSE.
+
+## 0.12.8 — SAMPLE SELECT takes the whole sample (4 Dec 2026)
+- **SAMPLE SELECT takes all of a file** when you pick it (it used to take only the first 20 seconds, so longer loops, takes and breaks were cut short). It says TAKE ALL OF IT · 45.00 S. A file longer than 5 minutes (the most a pad holds) takes its first 5:00. K1 START and K3 TAKE still pick a part, and SHIFT + PUSH still chops what's taken over the bank.
+
+## 0.12.7 — FM-STEP DRUMS, FILES over the cable, a clean NEW PROJECT (4 Dec 2026)
+- **FM-STEP DRUMS**: an original 16-sound drum kit made by FM-STEP itself (synthesised on the MPC, no samples from anyone, free to use in anything): kick, punch kick, long 808, snare, clap, rim, closed and open hat, three toms, cowbell, shaker, crash, snap, an FM blip. Written once to FMSTEP/samples/FM-STEP DRUMS the first time 0.12.7 starts, so SAMPLE SELECT shows it straight away, and **PROJECT › LOAD KIT › FM-STEP DRUMS** puts all 16 on track 9's pads A01–A16.
+- **FILES over USB LINK** (http://192.168.155.1:8080/files): browse the card from the computer, **drop files or whole folders** in (a sample pack keeps its folders), download any file, or a whole folder as a zip, make a folder. A name already there is never replaced (the new one gets " 2"). FM-STEP's own program folders (FMSTEP/bin, autorun) are read only. A true "hard drive mode" can't work while FM-STEP runs from the card (the MPC and the computer writing one card at once would damage it), so this does it through FM-STEP. Log lines USB_LINK_FILES_PUT / _ZIP / _MKDIR.
+- **NEW PROJECT · CLEAR SAMPLES lands on the sequencer**: done from the sampler, every pad was empty and each press opened its "IS EMPTY" screen, so pads and SEQ seemed not to answer. It also no longer waits for the card while saving the cleared pads.
+
+## 0.12.6 — MIXTAPE: takes sound like what you hear (TAPE removed, the app's EQ, MONITOR like SAMPLE IN) (4 Dec 2026)
+- **Why takes sounded distorted**: the take is recorded before MAIN VOLUME, and the end of its chain was a soft clipper that started at -0.9 dBFS. A loud mix you were hearing at a comfortable MAIN VOLUME was being squashed on the way to the card (a +3 dB peak came out with its distortion only 18 dB below the music). **It is now a clean peak limiter at -1 dBFS**: below that, the take is the mix sample for sample (checked: no difference at all at -20, -6 and -1.4 dBFS); above it, peaks are turned down, not clipped (distortion over 150 dB down).
+- **TAPE is gone** from MIXTAPE FX (and from the engine). An old setting that had it on is ignored.
+- **The EQ is the one used across the app**: K1 LOW · K2 MID · K3 HIGH (FLAT in the middle, down to KILL), SHIFT: their frequencies, the same as the instruments' and SAMPLE IN's EQ. Off until you PUSH it on. The old LOW CUT went with the old EQ.
+- **MONITOR works like SAMPLE IN's**: it's on by default and stays as you leave it. While the cassette is up or a take records, you hear exactly what goes on the card (level, pad, FX, limiter). Turn it off (left button) to hear the plain mix.
+- **The meter shows what the take gets** (with MONITOR on, before you record too), holds peaks for 2 s, marks -1 dB, and says **TOO HOT · TURN K1 REC LEVEL DOWN** when the limiter is working.
+- MIXTAPE FX is six switches now: COMP · EQ · DRIVE · WIDTH · SEND A · SUPAGLU. The cassette's right button is FX.
+- The engine (fmstep-dsp) changed, so this update replaces it too.
+
+## 0.12.5 — PROJECT menu: projects keep their samples, a name, and a clean start (4 Dec 2026)
+- **A project keeps its samples.** SAVE writes the project (the 8 instruments, every pattern, the song, automation) and now also its sample pads (which file on which pad, every chop, trim, envelope, tune, level and pan) as projectNN.kit.json beside it. Loading the project from PROJECT SLOTS brings the pads back. Projects saved before 0.12.5 load with the pads as they were.
+- **SAVE without a slot picks the first empty one** (before, it sent you to the slots page). The message says the slot, the name and how many sample pads went with it.
+- **NAME PROJECT**: DATA picks the letter, PUSH (or +) goes to the next one, ERASE (or −) deletes, the right screen button is DONE. A project already in a slot is saved with the new name straight away. A project nobody named is saved under the date and time (DEC 4 3:02 AM).
+- **NEW PROJECT · CLEAR SAMPLES**: a new, empty project with every sample pad cleared (the 8 instrument sounds stay). Press twice. What was there is copied to PROJECTS/BEFORE_NEW first, pads included, and UNDO brings the patterns back. The old one is still **NEW PROJECT · KEEP SAMPLES**.
+- The PROJECT menu scrolls (it has 13 items now).
+- The WAV files themselves stay where they are on the card (MIXTAPE, samples): don't delete a take a saved project uses. A self-contained project folder is part of the EXPORT work next.
+
+## 0.12.4 — SAMPLE SELECT: the whole card, and MIXTAPE TAKES one press away (4 Dec 2026)
+- **UP no longer gets stuck outside the card.** Started from HS Boot, FM-STEP sees the card through a small RAM folder that holds only a link to FMSTEP; going UP past FMSTEP landed there, where the link didn't show as a folder, so nothing else on the card could be reached. The browser's top is now the card itself (/ CARD), with every folder on it, and linked folders show as folders.
+- **MIXTAPE TAKES is pinned at the top of every folder** (in the cassette's orange): PUSH and you're in FMSTEP/MIXTAPE with the newest take picked, takes newest first with their time.
+- **After KEEP, SAMPLE SELECT opens on the takes** with the one you just kept picked.
+
+## 0.12.3 — test build: dated takes, newest first; MIXTAPE FX: TAPE, 3-band EQ, SEND A switch, SUPAGLU (4 Dec 2026)
+- **MIXTAPE takes carry the date and time**: new takes are named `take 013 2026-12-04 0139.wav`. The MPC's clock runs hours off, so opening any USB LINK page sets FM-STEP's clock from the computer (time and time zone, kept on the card in clock.json; log line CLOCK_SET). Old takes use the file's time.
+- **Newest first everywhere you pick a take**: the LIBRARY and SAMPLE SELECT's MIXTAPE folder list takes by when they were recorded, each as TAKE 013 with TODAY 1:39 AM, YESTERDAY or DEC 2. The selected take shows RECORDED and the full time; the cassette shows it too.
+- **MIXTAPE FX is seven switches**: TAPE · COMP · EQ · DRIVE · WIDTH · SEND A · SUPAGLU.
+  - **TAPE** (new): saturation with a low bump, wow and flutter, and age (top end rolls off, a little hiss). Level-neutral on quiet material.
+  - **EQ** is now a 3-band graphic: LOW 120 Hz shelf · MID · HIGH 8 kHz shelf, ±12 dB (LOW CUT on SHIFT).
+  - **SEND A** is a switch now (on keeps your send amount).
+  - **SUPAGLU** (new): a glue compressor with three settings, LIGHT (1.5:1), MID (2:1), HEAVY (3:1), each with its own attack, release and make-up, and a GLUE meter.
+- The engine (fmstep-dsp) changed, so this update replaces it too.
+
+## 0.12.2 — test build: MIXTAPE shows the real wave (4 Dec 2026)
+- **The MIXTAPE card draws the take's real waveform** while listening and when stopped, not the 0.1-second level blocks: true peaks as a translucent outline with the RMS body solid inside, so every hit and its decay shows. It fits the take's loudest moment (a quiet take still fills the card; K1 HEIGHT still scales it).
+- The trim view (before KEEP) uses the same wave for the whole take and every zoom up to 60 s; zoomed in, single hits show their shape.
+- It stays light while it scrolls: columns are read from the card once and kept, so a playing take reads only the new few KB each frame.
+- The strip under the card keeps the loudest moment of each pixel (no hits skipped on long takes).
+- Recording still shows the live level (the wave is drawn from the file once the take is done).
+
+## 0.12.1 — test build: USB LINK, logs and updates over the cable, a sharp screen (3 Dec 2026)
+- **SCREEN TO USB is now GLOBAL › USB LINK**, and it does more than the screen. The 0.12.0 test showed the MPC already gives the computer on the cable an address (its own USB network, 192.168.155.x), so the page is at **http://192.168.155.1:8080** (the MPC's built-in web server keeps port 80). The row shows the address.
+- **The screen stays sharp at any window size**, full screen too: the page draws at the display's own pixels, each MPC pixel a solid block. In 0.12.0 the browser blended pixels at in-between sizes, so it only looked sharp small.
+- **Logs over the cable**: /logs lists the card's logs (newest first), with the end of each one, the whole file, or all of them as one zip. No card out to send logs.
+- **Updates over the cable**: /update takes a release zip. FM-STEP checks every program file against the launcher's own hash list before writing anything, writes only FM-STEP's own files (FMSTEP/bin and autorun/os/fm-step, never projects, kits or samples), keeps what it replaces in FMSTEP/backup (the last 5), writes the launcher last, reads everything back, and offers a restart. A damaged or wrong zip changes nothing. The launcher checks the hashes again at the next start, so a bad install still falls back to the stock software.
+- Log lines: USB_LINK_UPDATE_INSTALLED / _REFUSED / _NOTHING, USB_LINK_LOGS_ZIP, USB_LINK_RESTART, EXIT_BY_USB_LINK.
+
+## 0.12.0 — test build: SCREEN TO USB, the screen on your computer over USB-C (3 Dec 2026)
+- **GLOBAL › SCREEN TO USB** (the last row; PUSH or K1 turns it on). The MPC's USB-C port already offers a small network link next to its audio and MIDI (usb0, found by the 0.9.15 probe). With this on, FM-STEP gives that link the address 169.254.77.1 and serves the screen there: on the computer at the other end of the cable, open **http://169.254.77.1** in a browser and the screen shows live, scaled up with sharp pixels. For Zoom, share that window; or add the page to OBS as a Browser Source (add `?bare` to hide the line at the bottom) and turn on OBS's Virtual Camera, which Zoom then lists as a camera. The sound goes over the same cable as always: pick the MPC as the microphone (Zoom: turn on Original Sound).
+- Only frames that change are sent, as PNG, about 30 a second at most, and nothing at all unless a page is open. Off by default; it stays on after a restart if you leave it on. Off again takes the address back off usb0.
+- The log says what happened: SCREEN_USB_ON (the address and whether it was set), SCREEN_USB_NET_ERR, SCREEN_USB_PAGE (a computer opened the page), SCREEN_USB_OFF (frames sent).
+- GLOBAL's rows are a little slimmer to fit the ninth.
+
 ## 0.11.9 — RTS on a pad: the real wave, for exact slices (3 Dec 2026)
 - **The RTS screen draws the sound's real wave**, read from the pad's audio in memory the way TRIM does. Each pixel shows its lowest and highest value at the whole sound's scale, so the height stays put as you zoom. Zoomed in far enough, it draws a line through the samples themselves, with dots once they are far apart. Transients show sharp, so you can put a start right on the attack. Before, it stretched a 1,024-point overview of the whole sound: about 6 ms a point on a 6 s sound, so 32x zoom showed blocks.
 - The wave and TRIM now look at up to 2,048 values per pixel column (up from 512), so a short click between them isn't skipped.

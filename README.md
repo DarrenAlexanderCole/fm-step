@@ -5,7 +5,9 @@
 ![Knob pick-up: K2's marker travels to the CUTOFF value, catches it, and the value follows the knob](docs/press/media/pickup.gif)
 ![FM-STEP as a record in HS Boot's menu, next to Stock. Boot menu: HS Boot by Henry Skillz](docs/press/now/hsboot-menu-credit.png)
 
-> **Experimental release v0.11.9, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+> **Experimental release v0.12.9, with HS Boot by Henry Skillz.** One card zip for the MPC Sample on stock firmware **1.3.0.12**: power on, pick FM-STEP in [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, play. FM-STEP works and is played every day, but it is young: expect rough edges and use a spare card. It has been tested on one MPC Sample; on any other firmware the launcher steps aside and the stock software starts. Unofficial: not affiliated with or endorsed by Akai Professional or inMusic.
+
+**New in 0.12:** **USB LINK** (GLOBAL › USB LINK): plug the MPC into a computer by USB-C and open http://192.168.155.1:8080 to see the screen (for Zoom or OBS), read the logs, copy samples and whole folders on and off the card (**FILES**), and install updates without taking the card out. **MIXTAPE** takes are named with the date and time, listed newest first, and recorded clean: what you hear is what goes on the card, with the app's EQ, a −1 dB limiter and a TOO HOT meter. Projects keep their sample pads, and you can name them or start a new one with the pads cleared. **FM-STEP DRUMS** is an original 16-sound kit FM-STEP makes on the card. SAMPLE SELECT takes the whole sample. In STEPS each chop gets its own steps, and K2 moves the view when zoomed in on TRIM or RTS. **KEY** moves the instrument tracks to the new key.
 
 **New in 0.11:** every sample track now has **8 banks of 16 pads** (128 pads, PAD BANK pages A–H), with mute groups across the whole track. **RTS slicing on a pad:** from TRIM, press left and play the sound from pad 1, then tap empty pads to cut it in time. Every slice stays on its own pad, so you can jam on them, and past pad 16 the next bank comes up. To place a mark exactly, zoom in on the real waveform, grab START or END with K1 / K3, move it with the encoder and push to set it. SEND copies a slice to any pad, and ERASE + pad clears one. **Fine tempo:** SHIFT + DATA on TAP TEMPO sets BPM in steps of 0.01 (e.g. 120.84). Plus GLOBAL MUTE GROUPS, SNAP for RTS, and STOP ends a take.
 
@@ -37,7 +39,7 @@
 
 ## Install (players)
 
-1. Download `fm-step-0.11.9-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file.
+1. Download `fm-step-0.12.9-experimental-mpc-sample-1.3.zip` from the [Releases](../../releases) page and check it against its `.sha256` file. (Already on 0.12.x? Install it over the cable instead: GLOBAL › USB LINK, then drop the zip on http://192.168.155.1:8080/update.)
 2. **Use a spare exFAT SD card** (or back yours up). Unzip and copy everything to the root of the card, keeping the `autorun` and `FMSTEP` folders as they are.
 3. Insert the card and power on. **HS Boot**, Henry Skillz's boot menu, appears: turn the encoder or tap a pad to pick **FM-STEP**, push the encoder to start it. **Stock** starts the normal MPC. (If the MPC is plugged into a computer by USB-C when it powers on, the card's autorun doesn't run, so unplug it first.)
 4. **Help:** SHIFT + 16 LEVELS opens a quick reference on the MPC (it also opens once on the first start).

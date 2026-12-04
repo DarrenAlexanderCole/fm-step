@@ -30,7 +30,7 @@ const (
 	padSlots     = seq.SamplePads // 0.11.0: 1024 (was 128)
 	trackPads    = seq.TrackPads  // 128 on each sample track
 	padMaxSecs   = 300.0          // 0.9.48: 5 minutes (was 20 s): SAMPLE IN FREE, and the most a pad can take
-	padWinDflt   = 20.0           // SAMPLE SELECT still offers the first 20 s of a file to begin with
+	padWinDflt   = padMaxSecs     // 0.12.8: SAMPLE SELECT takes the whole file (was the first 20 s), up to 5 minutes
 	padTrackDflt = 7              // T8: the sampler track
 )
 
