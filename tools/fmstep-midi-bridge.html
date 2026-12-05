@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>FM-STEP MIDI bridge</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#141414;color:#e8e8e8;font:15px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+main{max-width:640px;margin:0 auto;padding:28px 20px}
+h1{font-size:20px;margin:0 0 4px}
+p{color:#9a9a9a;margin:6px 0 18px}
+label{display:block;margin:14px 0 6px;color:#c8ff4a}
+select,button{font:inherit;background:#222;color:#e8e8e8;border:1px solid #444;border-radius:8px;padding:9px 10px}
+select{width:100%}
+button{cursor:pointer;margin-top:16px}
+button:hover{border-color:#c8ff4a}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+#state{margin-top:18px;padding:12px;border-radius:10px;background:#1d1d1d;border:1px solid #333;white-space:pre-wrap}
+#dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#333;vertical-align:-1px;margin-right:8px;transition:background .08s}
+#dot.on{background:#c8ff4a}
+#log{margin-top:12px;color:#7d7d7d;font-size:13px;height:9em;overflow:hidden}
+.bad{color:#ff6b6b}
+</style></head><body><main>
+<h1>FM-STEP MIDI bridge</h1>
+<p>Lets a USB controller plugged into this computer (a Midi Fighter, a keyboard, pads) play FM-STEP on the MPC over the same USB-C cable. Keep this page open while you play. Works in Chrome or Edge. Safari can't use MIDI.</p>
+
+<label for="in">FROM: your controller</label>
+<select id="in"></select>
+<label for="out">TO: the MPC (it shows up as a MIDI device over USB-C)</label>
+<select id="out"></select>
+<div class="row">
+  <button id="panic">All notes off</button>
+  <button id="rescan">Look again</button>
+</div>
+<div id="state"><span id="dot"></span><span id="msg">Starting…</span></div>
+<div id="log"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let access = null, inPort = null, outPort = null, count = 0;
+const store = {
+  get(k){ try { return localStorage.getItem(k) } catch(e) { return null } },
+  set(k,v){ try { localStorage.setItem(k,v) } catch(e) {} }
+};
+// the MPC's own port over USB-C goes by one of these names
+const MPC_RE = /mpc|sample|gadget|f_midi|akai|fm-step/i;
+const CTRL_RE = /midi fighter|fighter|keyboard|pad|launch|mpk|keystep|novation|arturia|korg|akai/i;
+
+function say(t, bad){ $("msg").textContent = t; $("msg").className = bad ? "bad" : ""; }
+function logLine(t){
+  const l = $("log"); const d = document.createElement("div"); d.textContent = t;
+  l.prepend(d); while (l.childNodes.length > 9) l.lastChild.remove();
+}
+function blink(){ const d = $("dot"); d.classList.add("on"); clearTimeout(blink.t); blink.t = setTimeout(() => d.classList.remove("on"), 90); }
+const NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+function describe(m){
+  const st = m[0] & 0xF0, ch = (m[0] & 15) + 1;
+  if (st === 0x90 && m[2]) return `ch ${ch}  note ${NAMES[m[1]%12]}${Math.floor(m[1]/12)-2} (${m[1]})  vel ${m[2]}`;
+  if (st === 0x80 || st === 0x90) return `ch ${ch}  note off ${m[1]}`;
+  if (st === 0xB0) return `ch ${ch}  CC ${m[1]} = ${m[2]}`;
+  return Array.from(m).map(b => b.toString(16).padStart(2,"0")).join(" ");
+}
+
+function fill(sel, ports, want, re, key){
+  const keep = store.get(key) || want;
+  sel.innerHTML = "";
+  const none = document.createElement("option"); none.value = ""; none.textContent = ports.length ? "(pick one)" : "(nothing found)";
+  sel.append(none);
+  let pick = "";
+  for (const p of ports) {
+    const o = document.createElement("option"); o.value = p.id; o.textContent = p.name + (p.manufacturer ? "  ·  " + p.manufacturer : "");
+    sel.append(o);
+    if (p.id === keep || p.name === keep) pick = p.id;
+  }
+  if (!pick) { const m = ports.find(p => re.test(p.name + " " + (p.manufacturer||""))); if (m) pick = m.id; }
+  sel.value = pick;
+}
+
+function connect(){
+  if (inPort) inPort.onmidimessage = null;
+  const ins = [...access.inputs.values()], outs = [...access.outputs.values()];
+  inPort = ins.find(p => p.id === $("in").value) || null;
+  outPort = outs.find(p => p.id === $("out").value) || null;
+  if (inPort) { store.set("fmstep-in", inPort.name); inPort.onmidimessage = forward; }
+  if (outPort) store.set("fmstep-out", outPort.name);
+  if (!ins.length) return say("No controller found. Plug it into this computer, then press Look again.", true);
+  if (!outs.length || !outPort) return say("The MPC isn't showing up as a MIDI device. Check the USB-C cable to the computer and that FM-STEP is running, then press Look again.", true);
+  if (!inPort) return say("Pick your controller under FROM.", true);
+  if (inPort === outPort || inPort.name === outPort.name) return say("FROM and TO are the same device. Pick the MPC under TO.", true);
+  say(`Playing FM-STEP from ${inPort.name}  →  ${outPort.name}\nOn an instrument track you play notes. On a sample track you play pads (C1 = pad 1). Messages sent: ${count}`);
+}
+
+function forward(e){
+  const m = e.data;
+  if (!outPort || !m.length) return;
+  if (m[0] === 0xF0 || m[0] === 0xF8 || m[0] === 0xFE) return; // no SysEx, clock or active sensing
+  try { outPort.send(m); } catch(err) { say("Couldn't send to the MPC: " + err.message, true); return; }
+  count++; blink();
+  if ((m[0] & 0xF0) !== 0xD0 && (m[0] & 0xF0) !== 0xA0) logLine(describe(m));
+  if (count % 25 === 1) connect();
+}
+
+function refresh(){
+  const ins = [...access.inputs.values()], outs = [...access.outputs.values()];
+  fill($("in"), ins, "", CTRL_RE, "fmstep-in");
+  fill($("out"), outs, "", MPC_RE, "fmstep-out");
+  if ($("in").value && $("in").value === $("out").value) $("out").value = "";
+  connect();
+}
+
+$("in").onchange = connect;
+$("out").onchange = connect;
+$("rescan").onclick = refresh;
+$("panic").onclick = () => {
+  if (!outPort) return;
+  for (let ch = 0; ch < 16; ch++) { outPort.send([0xB0|ch, 123, 0]); for (let n = 36; n < 100; n++) outPort.send([0x80|ch, n, 0]); }
+  logLine("all notes off");
+};
+
+if (!navigator.requestMIDIAccess) {
+  say("This browser can't use MIDI. Open this page in Chrome or Edge.", true);
+} else {
+  navigator.requestMIDIAccess({ sysex: false }).then(a => {
+    access = a; a.onstatechange = () => refresh(); refresh();
+  }, err => say("MIDI was not allowed (" + err.message + "). Reload and press Allow when Chrome asks.", true));
+}
+</script>
+</main></body></html>
