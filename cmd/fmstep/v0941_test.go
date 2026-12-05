@@ -146,8 +146,7 @@ func TestRackMasterGlobal(t *testing.T) {
 	if a.knobParam(0).key != "pad_group_start" {
 		t.Fatalf("mute groups row %q", a.knobParam(0).key)
 	}
-	a.rackData(1)
-	a.rackData(1) // 0.12.0: SCREEN TO USB is the last row
+	a.rackData(1) // 0.12.0: USB LINK (0.13.0: then MIDI IN, the last row)
 	if a.knobParam(0).key != "screen_usb" {
 		t.Fatalf("last row %q", a.knobParam(0).key)
 	}

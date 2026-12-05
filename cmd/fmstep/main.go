@@ -509,6 +509,10 @@ type app struct {
 	mode        mode
 	lastCC      [128]int
 	ccKnown     [128]bool
+	mi          *midiIn   // 0.13.0: MIDI IN (jack, USB-C) and MIDI LEARN
+	miScan      time.Time // when the ports were last looked for
+	knobSrc     [3]string // which hand last moved knob k ("" = the MPC's own)
+	extKnob     bool      // onKnob is being called for a learned control
 	accum       [3]float64
 	held        map[int]int
 	taps        []time.Time
@@ -988,6 +992,14 @@ func (a *app) onKnob(k, value int) {
 	if delta == 0 {
 		return
 	}
+	if !a.extKnob { // 0.13.0: the MPC's own knob: MIDI LEARN takes it, or it takes the knob back
+		if a.midiLearnBind(fmt.Sprintf("K%d", k+1)) {
+			return
+		}
+		if a.knobSrc[k] != "" {
+			a.knobSrc[k], a.kp[k].picked = "", false
+		}
+	}
 	if a.help.on { // 0.10.0: knobs change nothing behind HELP
 		return
 	}
@@ -1335,6 +1347,11 @@ func (a *app) tapTempo() {
 }
 
 func (a *app) onButton(note byte, down bool) (exit bool) {
+	if down && a.mi != nil && a.mi.learn && a.mi.learnSrc != "" { // 0.13.0: MIDI LEARN
+		if t, ok := map[byte]string{controls.BtnPlay: "PLAY", controls.BtnStop: "STOP", controls.BtnSeqRecord: "REC", controls.BtnSampleRecord: "SAMPLE REC"}[note]; ok && a.midiLearnBind(t) {
+			return false
+		}
+	}
 	if down { // which buttons get pressed, and which send anything at all
 		a.log("BTN %d mode=%d shift=%t", note, a.mode, a.shift)
 	}
@@ -1775,6 +1792,7 @@ func main() {
 	a := &app{held: map[int]int{}}
 	a.user = filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "user")
 	wall.load(filepath.Join(a.user, "clock.json")) // 0.12.3: the real time for MIXTAPE takes
+	a.mi = newMidiIn(a.user)                       // 0.13.0
 	if sd := os.Getenv("FMSTEP_SD"); sd != "" {    // 0.12.7: FM-STEP DRUMS, made once, in the background
 		go drumKitEnsure(cardRootOf(sd), a.log)
 	}
@@ -1881,6 +1899,7 @@ func main() {
 		if cio.takeChanged() {
 			a.dirty = true
 		}
+		a.midiTick() // 0.13.0
 		if a.cs != nil {
 			for _, b := range a.cs.Read(buf) {
 				if b >= 0xF8 {
