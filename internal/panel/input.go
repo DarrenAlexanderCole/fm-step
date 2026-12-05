@@ -175,3 +175,17 @@ func (c *ControlSurface) Write(b []byte) error {
 	_, err := c.f.Write(b)
 	return err
 }
+
+// RawmidiName (0.13.0): a rawmidi port's name, e.g. "External MIDI",
+// "MIDI Gadget", "Control Surface".
+func RawmidiName(f *os.File) string {
+	var info rawmidiInfo
+	if ioctl(f.Fd(), sndRawmidiIoctlInfo, unsafe.Pointer(&info)) != nil {
+		return ""
+	}
+	n := string(bytes.TrimRight(info.Name[:], "\x00"))
+	if id := string(bytes.TrimRight(info.ID[:], "\x00")); id != "" && !bytes.Contains([]byte(n), []byte(id)) {
+		n += " (" + id + ")"
+	}
+	return n
+}

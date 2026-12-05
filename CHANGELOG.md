@@ -2,6 +2,16 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.0 — MIDI IN: play FM-STEP from a keyboard or pad controller, and MIDI LEARN (4 Dec 2026)
+- **MIDI IN.** Anything that sends MIDI plays the track you're on, instead of the pads:
+  - through the MPC's **MIDI IN jack** (3.5 mm TRS type A: a TRS-to-DIN adapter takes any keyboard with a 5-pin MIDI out, or a USB-MIDI host box for USB-only controllers), or
+  - over the **USB-C cable from a computer or iPad** (the MPC shows up there as a MIDI device), so a controller plugged into the computer can be routed to FM-STEP.
+  - Ports are found while FM-STEP runs: plug in and play. Log lines MIDI_IN_PORT / MIDI_IN_GONE.
+- **Notes**, on any channel: an instrument track plays the notes themselves (a keyboard plays real pitches); a sample track plays its pads, **C1 (note 36) = pad 1** of the bank shown, upward across the banks, as on an MPC. Recording, the hits display and the note STEPS uses next all work as from the pads.
+- **MIDI LEARN** (GLOBAL › **MIDI IN**, PUSH): move a knob, fader or button on the controller, then turn **K1, K2 or K3**, or press **PLAY, STOP, REC or SAMPLE RECORD**, and they're linked; move the next one, or PUSH to finish. A learned knob is a second hand on that knob of whatever page is up (with the same pick-up). Links are kept (midi.json); SHIFT + PUSH forgets them all. The row shows what's plugged in and how many links.
+- The GLOBAL rows are a little slimmer to fit the new row.
+- The log now records whether the USB-C port could act as a USB host (IO_USB_ROLE), to see if a USB keyboard could one day plug straight in.
+
 ## 0.12.9 — chops each get their own steps; move the zoomed view; KEY moves the instruments (4 Dec 2026)
 - **STEPS on a sample track: every chop gets its own steps.** Before, tapping a lit step with another pad picked turned it off, and the next tap put the new pad there instead of the old one. Now a tap on a lit step adds the picked pad to it (up to 7 pads on a step, "STEP 5: + A03 · 2 PADS"); a tap on a step that has the picked pad takes only that pad off. Steps where other pads play but not the picked one show dim, so you see the picked chop's own pattern. Pick the chop by playing its pad (as before).
 - **Zoomed in on a pad's TRIM or RTS, K2 moves the view** along the sound (it reads MOVE). Zoomed all the way out, K2 is HEIGHT (TRIM) / SNAP (RTS) as before, and SHIFT + K2 is SNAP. Turning a marker brings the view back to it; DATA zooms around the middle of a moved view. In the RTS slice trim (SLICE), **SHIFT + K3** moves the view.

@@ -178,6 +178,12 @@ Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MON
 
 A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND knobs on VOICE and its MODEL on OSCILLATOR. The mixer has each track's LEVEL and PAN; SUB + FILTER has DRIVE on SHIFT + K3.
 
+## MIDI IN and MIDI LEARN
+
+Plug a keyboard or pad controller into the MPC's **MIDI IN** jack (a 3.5 mm TRS-to-MIDI adapter, type A), or send MIDI over the **USB-C cable** from a computer or iPad. It plays the track you're on: instruments get the notes themselves, sample tracks get their pads from **C1 = pad 1**.
+
+**MIDI LEARN**: RACK › GLOBAL › **MIDI IN**, PUSH. Move a knob, fader or button on the controller, then turn K1, K2 or K3, or press PLAY, STOP, REC or SAMPLE RECORD. PUSH again when done. SHIFT + PUSH forgets every link.
+
 ## FILES over the cable (USB LINK)
 
 With GLOBAL › USB LINK on, open **http://192.168.155.1:8080/files** on the computer: the card's folders. Drop files or whole folders onto the box to copy them into the folder you're in (sample packs keep their folders; put them in FMSTEP/samples to find them in SAMPLE SELECT). **download** gets a file, **zip** a whole folder. FM-STEP's program folders are read only.

@@ -345,7 +345,26 @@ func ioMixerWatch(logf func(string, ...any)) {
 
 // ---------------------------------------------------------------- extcon
 
+// ioUsbRoles (0.13.0): can the USB-C port be a host (a USB keyboard plugged
+// straight in)? Read only: the device tree's dr_mode, role switches, the
+// controller's mode. Logged once, for the next step.
+func ioUsbRoles(logf func(string, ...any)) {
+	var pats = []string{"/proc/device-tree/*usb*/dr_mode", "/proc/device-tree/*usb*/*usb*/dr_mode", "/proc/device-tree/*/*usb*/dr_mode",
+		"/sys/class/usb_role/*/role", "/sys/kernel/debug/usb/*/mode", "/sys/bus/platform/devices/*usb*/mode", "/sys/devices/platform/*usb*/*/mode"}
+	n := 0
+	for _, p := range pats {
+		fs, _ := filepath.Glob(p)
+		for _, f := range fs {
+			logf("IO_USB_ROLE %s = %q", f, strings.Trim(readTrim(f), "\x00"))
+			n++
+		}
+	}
+	hosts, _ := filepath.Glob("/sys/bus/usb/devices/usb*")
+	logf("IO_USB_ROLE found=%d host_buses=%d", n, len(hosts))
+}
+
 func ioExtconWatch(logf func(string, ...any)) {
+	ioUsbRoles(logf)
 	ents, _ := filepath.Glob("/sys/class/extcon/*")
 	if len(ents) == 0 {
 		logf("IO_EXTCON none")
