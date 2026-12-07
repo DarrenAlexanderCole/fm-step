@@ -981,15 +981,28 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 		row, cc := s/16, s%16
 		x, y := x0+float64(cc)*dx, y0+float64(row)*dy
 		st := &p.S[t][s]
-		if st.On {
+		sample := seq.IsSample(t)
+		if st.On && sample && st.HasNote(a.proj.Tracks[t].Note) < 0 { // 0.13.1: only other pads play here
+			x += st.Micro * dx
+			c.Ring(x, y, 4.2, 1.3, col, 0.7)
+			if n := len(st.Ext) + 1; n > 1 {
+				c.Text(x, y-9, fmt.Sprintf("%d", n), gfx.Small, uDim, gfx.Center|gfx.Mid)
+			}
+		} else if st.On {
 			x += st.Micro * dx
 			r := 2.6 + 3.2*st.Vel
 			if st.Gate < 0.4 {
 				r *= 0.8
 			}
 			c.Circle(x, y, r, col, 0.45+0.55*st.Vel)
-			for k := range st.Ext { // 0.9.49: more notes on the step (a chord, more pads)
-				c.Circle(x-2.5*float64(len(st.Ext)-1)+5*float64(k), y-7.5, 1.1, col, 0.9)
+			if sample { // 0.13.1: how many pads play on the step
+				if n := len(st.Ext) + 1; n > 1 {
+					c.Text(x, y-9, fmt.Sprintf("%d", n), gfx.Small, col, gfx.Center|gfx.Mid)
+				}
+			} else {
+				for k := range st.Ext { // 0.9.49: more notes on the step (a chord)
+					c.Circle(x-2.5*float64(len(st.Ext)-1)+5*float64(k), y-7.5, 1.1, col, 0.9)
+				}
 			}
 		} else if cc%4 == 0 {
 			c.Circle(x, y, 1.6, 0x5A5A52, 1)
@@ -1051,6 +1064,8 @@ func (a *app) drawStepsV2(c *gfx.Canvas) {
 			c.Text(250, ly+6.5, name, gfx.Label, uLime, gfx.Left|gfx.Mid)
 			c.Text(302, ly+6.5, lockShortShow(l), gfx.Label, uText, gfx.Right|gfx.Mid)
 		}
+	} else if seq.IsSample(t) { // 0.13.1: the pads' lanes: which pad plays on which step
+		cy = a.drawPadLanes(c, cy, col)
 	} else {
 		c.RoundRect(8, cy, 304, 44, 10, uPanel, 1)
 		lines := []string{"TAP PAD: STEP ON / OFF   ·   HOLD PAD + K1 K2 K3: NOTE VEL LENGTH",
@@ -1280,4 +1295,79 @@ func indexOfOK(xs []float64, v float64) int {
 		}
 	}
 	return -1
+}
+
+// drawPadLanes (0.13.1): on a sample track, under the steps: the pad being
+// placed, then one lane per pad that plays in this bar, its steps lit. Returns
+// where the card's lower part is, so the rows below keep their place.
+func (a *app) drawPadLanes(c *gfx.Canvas, cy float64, col uint32) float64 {
+	p := a.pat()
+	t := a.proj.Track
+	cur := a.proj.Tracks[t].Note
+	bar := a.sq.stepPage
+	s0, s1 := bar*16, min(p.Len, bar*16+16)
+	// the pads that play in this bar, the picked one first
+	seen := map[int]bool{cur: true}
+	pads := []int{cur}
+	for s := s0; s < s1; s++ {
+		st := &p.S[t][s]
+		if !st.On {
+			continue
+		}
+		ns := []int{st.Note}
+		for _, e := range st.Ext {
+			ns = append(ns, e.N)
+		}
+		for _, n := range ns {
+			if !seen[n] {
+				seen[n] = true
+				pads = append(pads, n)
+			}
+		}
+	}
+	more := 0
+	if len(pads) > 4 {
+		more, pads = len(pads)-4, pads[:4]
+	}
+	h := 16 + 11*float64(len(pads))
+	if h < 44 {
+		h = 44
+	}
+	c.RoundRect(8, cy, 304, h, 10, uPanel, 1)
+	c.Text(16, cy+9, "PLACING", gfx.Small, uDim, gfx.Left|gfx.Mid)
+	c.Text(60, cy+9, stepNoteName(t, cur), gfx.Label, col, gfx.Left|gfx.Mid)
+	hint := "PLAY A PAD: PICK  ·  TAP A STEP: ADD / TAKE"
+	if more > 0 {
+		hint = fmt.Sprintf("+%d MORE PADS  ·  TAP A STEP: ADD / TAKE", more)
+	}
+	c.Text(304, cy+9, hint, gfx.Small, uFaint, gfx.Right|gfx.Mid)
+	const lx, ldx = 60.0, 15.2
+	for i, n := range pads {
+		y := cy + 20 + 11*float64(i)
+		lc := uint32(uDim)
+		if n == cur {
+			lc = col
+			c.RoundRect(12, y-5, 296, 10, 5, col, 0.12)
+		}
+		c.Text(18, y, stepNoteName(t, n), gfx.Small, lc, gfx.Left|gfx.Mid)
+		for s := s0; s < s0+16; s++ {
+			x := lx + float64(s-s0)*ldx
+			if s >= s1 {
+				break
+			}
+			st := &p.S[t][s]
+			if st.On && st.HasNote(n) >= 0 {
+				c.RoundRect(x-4, y-3, 8, 6, 2, lc, 1)
+			} else if (s-s0)%4 == 0 {
+				c.Circle(x, y, 1.2, 0x5A5A52, 1)
+			} else {
+				c.Circle(x, y, 0.8, 0x3C3C37, 1)
+			}
+		}
+		if a.sq.playing && a.sq.posPat == a.sq.viewPat && a.sq.posStep >= s0 && a.sq.posStep < s1 {
+			px := lx + float64(a.sq.posStep-s0)*ldx
+			c.Line(px, cy+15, px, cy+h-4, 0.8, uText, 0.25)
+		}
+	}
+	return cy + h - 44 // the caller adds the usual card height below
 }

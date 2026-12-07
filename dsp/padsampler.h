@@ -59,6 +59,12 @@ struct PadVoice {
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
+// 0.13.1: where the watched pad's newest voice is (0..1 of its IN..OUT, as
+// drawn), for the screen's playhead: the app used to guess it from a clock,
+// which drifted on loops (they come round to just after the start) and keyed
+// notes. -1: not sounding. PWATCH <slot> picks the pad (-1: none).
+static std::atomic<int> g_pwatch{-1};
+static std::atomic<float> g_ppos{-1.0f};
 
 // SAMPLE IN: record the mix onto a slot
 static int16_t* g_prec = nullptr;                   // [kPadMaxFrames * 2]
@@ -288,6 +294,9 @@ static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float*
 
 static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, float** dr) {
   (void)tl; (void)tr;
+  const int watch = g_pwatch.load(std::memory_order_relaxed);
+  float wpos = -1.0f;
+  unsigned wage = 0;
   for (int k = 0; k < kPadVoices; ++k) {
     PadVoice& v = g_pv[k];
     if (!v.on) continue;
@@ -356,7 +365,13 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
       r[n] += sr * g * pr;
       v.pos += rate;
     }
+    if (v.on && v.slot == watch && v.age >= wage && span > 1) {  // 0.13.1
+      wage = v.age;
+      const float f = (float)std::max(0.0, std::min(1.0, v.pos / span));
+      wpos = p.rev ? 1.0f - f : f;
+    }
   }
+  if (watch >= 0) g_ppos.store(wpos, std::memory_order_relaxed);
 }
 
 // SAMPLE IN: the mix, frame by frame (audio thread)
@@ -440,6 +455,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
     for (auto& n : g_psolo_n) n.store(0);
     return 0;
   }
+  if (!strcmp(op, "PWATCH")) { int s2 = -1; sscanf(a, "%d", &s2); g_pwatch.store(s2 >= 0 && s2 < kSlots ? s2 : -1); g_ppos.store(-1.0f); return 0; }  // 0.13.1
   if (!strcmp(op, "PMUTE")) { int s2 = -1, m = 0; if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) g_pmute[s2].store(m != 0); return 0; }
   if (!strcmp(op, "PSET")) {
     int s, mode, rev, grp = 0;

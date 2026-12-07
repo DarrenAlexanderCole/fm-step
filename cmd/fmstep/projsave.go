@@ -8,7 +8,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -77,7 +76,7 @@ func (a *app) utilNewEmpty() {
 	a.utilSnapshot("NEW PROJECT")
 	before := filepath.Join(a.projectsDir(), "before_new.json")
 	a.proj.Save(before)
-	os.WriteFile(kitSide(before), a.kitJSON(), 0644)
+	cio.Write(kitSide(before), a.kitJSON(), false, nil) // 0.13.1: in the background
 	np := seq.New()
 	np.Tracks, np.G = a.proj.Tracks, a.proj.G
 	a.setProject(np)

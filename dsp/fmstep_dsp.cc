@@ -2531,6 +2531,15 @@ static void* OutThread(void*) {
     PrintReps();
     MixtapeReport(++mt_tick);
     PadReport(mt_tick);
+    {  // 0.13.1: the watched pad's playhead, ~60 a second while it sounds
+      static float last_pp = -2.0f;
+      const int w = g_pwatch.load();
+      const float pp = w >= 0 ? g_ppos.load() : -1.0f;
+      if (w >= 0 && mt_tick % 4 == 0 && (pp >= 0 || last_pp >= 0) && pp != last_pp) {
+        printf("PPOS %d %.4f\n", w, pp);
+        last_pp = pp;
+      }
+    }
     InReport(mt_tick);
     MasterReport(mt_tick);
     if (spec_tick % 10 == 5) SamplerTapeReport();
@@ -2608,6 +2617,7 @@ static int RenderOffline(const char* wav, const char* script) {
         while (g_mt_on.load() && g_mt_w.load() - g_mt_r.load() > kMtRing / 2) usleep(1000);
         while (g_mp_on.load() && !g_mp_eof.load() && g_mp_w.load() - g_mp_r.load() < 4096) usleep(500);
         if (b % 400 == 0) MixtapeReport(0);
+        if (b % 32 == 0 && g_pwatch.load() >= 0) printf("PPOS %d %.4f\n", g_pwatch.load(), g_ppos.load());  // 0.13.1 (offline: every 32 blocks)
         long t0 = NowUs();
         RenderBlock(f);
         long us = NowUs() - t0;

@@ -11,7 +11,9 @@ import (
 	"fmstep/internal/seq"
 )
 
-func feed(a *app, b ...byte) { a.onExtMidi(midiEv{port: "External MIDI", b: [3]byte{b[0], b[1], b[2]}}) }
+func feed(a *app, b ...byte) {
+	a.onExtMidi(midiEv{port: "External MIDI", b: [3]byte{b[0], b[1], b[2]}})
+}
 
 // 0.13.0: notes from a keyboard play the track you're on; a sample track's
 // pads from C1; MIDI LEARN links a controller knob to K1 and a button to PLAY

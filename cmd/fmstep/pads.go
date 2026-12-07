@@ -101,10 +101,23 @@ type padData struct {
 	recWait  bool       // 0.9.49: the take waits for its first hit
 	mgr      [2]float64 // RACK MASTER gain: comp, limiter (1 = none)
 	mgrAt    time.Time
+	// 0.13.1: the watched pad's real playhead from the engine (PPOS)
+	ppSlot int
+	ppPos  float64
+	ppAt   time.Time
 }
 
 func (d *padData) parse(line string) bool {
 	switch {
+	case strings.HasPrefix(line, "PPOS "): // 0.13.1
+		var sl int
+		var pos float64
+		if n, _ := fmt.Sscanf(line, "PPOS %d %f", &sl, &pos); n == 2 {
+			d.mu.Lock()
+			d.ppSlot, d.ppPos, d.ppAt = sl, pos, time.Now()
+			d.mu.Unlock()
+		}
+		return true
 	case strings.HasPrefix(line, "PLOADED "), strings.HasPrefix(line, "PLOADERR "), strings.HasPrefix(line, "PRECDONE "):
 		d.mu.Lock()
 		d.events = append(d.events, line)

@@ -510,6 +510,7 @@ type app struct {
 	lastCC      [128]int
 	ccKnown     [128]bool
 	mi          *midiIn   // 0.13.0: MIDI IN (jack, USB-C) and MIDI LEARN
+	ppWatch     int       // 0.13.1: the pad whose playhead the engine reports (-1: none)
 	miScan      time.Time // when the ports were last looked for
 	knobSrc     [3]string // which hand last moved knob k ("" = the MPC's own)
 	extKnob     bool      // onKnob is being called for a learned control
@@ -553,7 +554,7 @@ type app struct {
 }
 
 func (a *app) log(f string, x ...any) {
-	fmt.Printf("%s %s\n", time.Now().UTC().Format("15:04:05.000"), fmt.Sprintf(f, x...))
+	applog.line(time.Now().UTC().Format("15:04:05.000") + " " + fmt.Sprintf(f, x...) + "\n") // 0.13.1: never waits for the card
 }
 
 func (a *app) say(s string) { a.status, a.statusAt, a.dirty = s, time.Now(), true }
@@ -1823,6 +1824,7 @@ func main() {
 	d, err := startDSP(filepath.Join(filepath.Dir(exe), "fmstep-dsp"), pcmDevice(), a.log)
 	if err != nil {
 		a.log("DSP_FAILED %v", err)
+		applog.flush(time.Second)
 		os.Exit(2) // the supervisor counts a failed launch and restores stock
 	}
 	a.dsp = d
@@ -2076,6 +2078,7 @@ func main() {
 		a.cs.Close()
 	}
 	a.log("EXIT_TO_STOCK done")
+	applog.flush(time.Second)
 	send(link.ExitStock)
 	os.Exit(0)
 }
