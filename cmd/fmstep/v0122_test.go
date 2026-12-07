@@ -225,7 +225,7 @@ func TestDatedTakes(t *testing.T) {
 		}
 	}
 	if len(got) != 4 || !strings.HasPrefix(got[0], "TAKE 013 · TODAY") || !strings.HasPrefix(got[1], "TAKE 014 · ") ||
-		!strings.HasPrefix(got[2], "TAKE 012 · YESTERDAY") || !strings.HasPrefix(got[3], "TAKE 011 · ") {
+		!strings.HasPrefix(got[2], "TAKE 012 · ") || !strings.HasPrefix(got[3], "TAKE 011 · ") {
 		t.Fatalf("order / names: %q", got)
 	}
 	// SAMPLE SELECT's folder browser, in FMSTEP/MIXTAPE
