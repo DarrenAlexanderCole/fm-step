@@ -59,9 +59,9 @@ type padUI struct {
 	envV0     float64 // 0.13.1: ENV: the view shown (0..1), easing to what the knob shapes
 	envV1     float64
 	envDetKey string    // the detailed wave asked for
-	envT0     float64   // 0.13.3: where the view is heading; it only moves when the
-	envT1     float64   // shaped point nears an edge, so the wave holds still under the hand
-	envTK     int       // the knob that view is for (-1: the whole sound)
+	envZ      float64   // 0.13.4: ENV: how much of the sound DATA shows (1 = all; 0 = all too)
+	envP      float64   // where that view starts (0..1)
+	envNode   float64   // the point of the knob touched last, 0..1 (DATA zooms on it)
 	envDetMix float64   // how far the read-from-file detail has faded in (0..1)
 	pan       float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
 	panOn     bool      // ... (a marker moved: the view follows it again)
@@ -416,6 +416,9 @@ func (a *app) smpPush() {
 		} else if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
 			a.pui.zoom = 1
 			a.say("ZOOM: ALL")
+		} else if a.pui.page == pageEnv { // 0.13.4
+			a.pui.envZ = 1
+			a.say("ZOOM: ALL")
 		}
 	case smpRecIn:
 		if time.Since(a.in.menuAt) < 2500*time.Millisecond { // 0.9.32: PUSH picks the input, it doesn't record
@@ -452,10 +455,18 @@ func (a *app) smpData(d2 byte) {
 	case smpBanks:
 		a.setPadBank(a.pads.bank + d)
 		a.paintPads()
-	case smpMap: // 0.9.46: DATA picks the pad
-		a.smp.sel = (a.smp.sel + d + 16) % 16
-		a.paintPads()
+	case smpMap: // 0.13.4: pads pick the pad; DATA no longer scrolls through them
 	case smpShaper:
+		if a.pui.page == pageEnv && a.smp.ask < 0 { // 0.13.4: DATA zooms the wave; SHIFT + DATA moves it
+			if a.shift {
+				a.util.shiftUsed = true
+				t0, t1 := a.envTarget()
+				a.envSetView(t0+(t1-t0)*0.08*float64(d*a.padAccel()), t1-t0)
+			} else {
+				a.envZoom(d * a.padAccel())
+			}
+			break
+		}
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
 			if a.shift { // 0.9.32: SHIFT + DATA moves the last marker touched, finely
 				a.trimMarker(a.pui.trimOut, d*a.padAccel(), true)
@@ -466,14 +477,47 @@ func (a *app) smpData(d2 byte) {
 			}
 			break
 		}
-		a.smp.sel = (a.smp.sel + d + 16) % 16
-		a.smp.ask = -1
-		if a.pslot(a.padSel()).empty() {
-			a.smp.ask = a.smp.sel
-		}
-		a.paintPads()
+		// 0.13.4: the other pages: DATA no longer steps from pad to pad
+		// (press a pad to pick it)
 	}
 	a.dirty = true
+}
+
+// envTarget: the ENV view DATA has chosen (0.13.4)
+func (a *app) envTarget() (float64, float64) {
+	z := a.pui.envZ
+	if z <= 0 || z >= 1 {
+		return 0, 1
+	}
+	p := math.Max(0, math.Min(1-z, a.pui.envP))
+	return p, p + z
+}
+
+func (a *app) envSetView(p, z float64) {
+	z = math.Max(0.0015, math.Min(1, z))
+	a.pui.envZ, a.pui.envP = z, math.Max(0, math.Min(1-z, p))
+}
+
+// envZoom: in (d > 0) or out, on the point of the knob touched last, which
+// keeps its place on the screen
+func (a *app) envZoom(d int) {
+	t0, t1 := a.envTarget()
+	z := t1 - t0
+	nz := math.Max(0.0015, math.Min(1, z*math.Pow(1.18, -float64(d))))
+	at := math.Max(t0, math.Min(t1, a.pui.envNode))
+	f := (at - t0) / z
+	a.envSetView(at-f*nz, nz)
+	if nz >= 1 {
+		a.pui.envZ = 1
+	}
+	a.say("ENV ZOOM " + zoomTimes(1/nz) + "  ·  SHIFT + DATA: MOVE  ·  PUSH: ALL")
+}
+
+func zoomTimes(x float64) string {
+	if x < 9.95 {
+		return fmt.Sprintf("%.1fX", x)
+	}
+	return fmt.Sprintf("%.0fX", x)
 }
 
 func (a *app) padAccel() int {
@@ -1293,70 +1337,44 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 		off = math.Max(envAms(e.A)/1000+envDms(e.D)/1000, dur*0.7)
 	}
 	A, D := envAms(e.A)/1000, envDms(e.D)/1000
-	// 0.13.1: turning a knob zooms the wave onto what it shapes: ATTACK and
-	// DECAY the start, RELEASE the tail; it eases back to the whole sound 2 s
-	// after the hand leaves
-	hotKnob := -1
-	if time.Since(a.ui.touchAt) < 2*time.Second && a.ui.touchKey == fmt.Sprintf("smp%d", a.smp.envKnob) && !a.smp.envSus {
-		hotKnob = a.smp.envKnob
-	}
-	// 0.13.3: the view only moves when it has to. It is chosen when a knob is
-	// picked up, then held while the shaped point stays well inside it, so the
-	// sound stays still and the point travels across it; near an edge (or when
-	// it has become tiny in the view) the view re-frames, gliding in zoom
-	// (log width) and position together.
-	t0, t1 := 0.0, 1.0
-	node := -1.0 // the point the knob moves, 0..1
+	// 0.13.4: DATA zooms the ENV view, by hand. It zooms on the point of the
+	// knob touched last (ATTACK, DECAY or RELEASE), which stays where it is on
+	// the screen; SHIFT + DATA moves the view; PUSH shows the whole sound. The
+	// knobs never zoom by themselves; if the point leaves the view the view
+	// slides to keep it in sight.
+	node := 0.0
 	if dur > 0 {
-		switch hotKnob {
-		case 0, 1:
-			span := math.Max(0.03, (A+D)*1.6+0.01)
-			t1 = math.Min(1, span/dur)
+		switch a.smp.envKnob {
+		case 0:
+			node = math.Min(1, A/dur)
+		case 1:
 			node = math.Min(1, (A+D)/dur)
-			if hotKnob == 0 {
-				node = math.Min(1, A/dur)
-			}
 		case 2:
-			rs := math.Max(0.03, R*1.4)
-			t0, t1 = math.Max(0, (off-rs*0.35)/dur), math.Min(1, (off+rs)/dur)
 			node = math.Min(1, (off+R)/dur)
 		}
-		if t1-t0 < 0.002 {
-			t1 = math.Min(1, t0+0.002)
-		}
 	}
-	if hotKnob != a.pui.envTK || a.pui.envT1 <= a.pui.envT0 {
-		a.pui.envT0, a.pui.envT1, a.pui.envTK = t0, t1, hotKnob
-	} else if node >= 0 {
-		w := a.pui.envT1 - a.pui.envT0
-		rel := (node - a.pui.envT0) / w
-		if rel > 0.88 || rel < 0.04 || (t1-t0) < w*0.35 || (t1-t0) > w*1.6 {
-			a.pui.envT0, a.pui.envT1 = t0, t1
+	a.pui.envNode = node
+	t0, t1 := a.envTarget()
+	if wz := t1 - t0; wz < 0.999 && time.Since(a.ui.touchAt) < 2*time.Second && strings.HasPrefix(a.ui.touchKey, "smp") {
+		if node < t0+wz*0.04 {
+			a.envSetView(node-wz*0.04, wz)
+		} else if node > t1-wz*0.04 {
+			a.envSetView(node-wz*0.96, wz)
 		}
+		t0, t1 = a.envTarget()
 	}
-	t0, t1 = a.pui.envT0, a.pui.envT1
 	if a.pui.envV1 <= a.pui.envV0 {
-		a.pui.envV0, a.pui.envV1 = 0, 1
+		a.pui.envV0, a.pui.envV1 = t0, t1
 	}
-	{
+	{ // a quick glide (about 80 ms), in zoom (log width) and position together
 		cw, tw := a.pui.envV1-a.pui.envV0, t1-t0
-		cc, tc := (a.pui.envV0+a.pui.envV1)/2, (t0+t1)/2
-		if math.Abs(cw-tw) < tw*0.002 && math.Abs(cc-tc) < tw*0.002 {
+		if math.Abs(cw-tw) < tw*0.003 && math.Abs(a.pui.envV0-t0) < tw*0.003 {
 			a.pui.envV0, a.pui.envV1 = t0, t1
 		} else {
-			const k = 0.22
-			lw := math.Log(cw) + (math.Log(tw)-math.Log(cw))*k
-			nw := math.Exp(lw)
-			// the centre moves in step with the zoom, so the target point
-			// glides on a straight line instead of sliding past
-			nc := cc + (tc-cc)*k
-			a.pui.envV0, a.pui.envV1 = nc-nw/2, nc+nw/2
-			if a.pui.envV0 < 0 {
-				a.pui.envV0, a.pui.envV1 = 0, nw
-			}
-			if a.pui.envV1 > 1 {
-				a.pui.envV0, a.pui.envV1 = math.Max(0, 1-nw), 1
-			}
+			const k = 0.5
+			nw := math.Exp(math.Log(cw) + (math.Log(tw)-math.Log(cw))*k)
+			n0 := a.pui.envV0 + (t0-a.pui.envV0)*k
+			a.pui.envV0, a.pui.envV1 = n0, n0+nw
 			a.ui.animUntil = time.Now().Add(80 * time.Millisecond)
 		}
 	}
@@ -1454,11 +1472,7 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 		c.Text(x0+10, y0+h-7, secsShow(v0*dur), gfx.Small, uDim, gfx.Left|gfx.Mid)
 		c.Text(x0+w-10, y0+h-7, secsShow(v1*dur), gfx.Small, uDim, gfx.Right|gfx.Mid)
 		if zoomed {
-			lab := map[int]string{0: "ZOOM: ATTACK", 1: "ZOOM: ATTACK + DECAY", 2: "ZOOM: RELEASE"}[hotKnob]
-			if lab == "" {
-				lab = "ZOOM"
-			}
-			c.Text(x0+w/2, y0+h-7, lab, gfx.Small, uText, gfx.Center|gfx.Mid)
+			c.Text(x0+w/2, y0+h-7, fmt.Sprintf("ZOOM %s  ·  PUSH: ALL", zoomTimes(1/(v1-v0))), gfx.Small, uText, gfx.Center|gfx.Mid)
 		}
 	} else if s.loading {
 		c.Text(160, y0+h/2, "LOADING...", gfx.Label, uDim, gfx.Center|gfx.Mid)
