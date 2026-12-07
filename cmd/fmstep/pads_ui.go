@@ -45,27 +45,30 @@ var pageTabs = []string{"ENV", "TRIM", "TUNE", "KEY", "EQ", "FILT", "DLY", "VERB
 
 // sampler UI state (in smpState via these fields)
 type padUI struct {
-	keyDown  [16]bool // 0.9.49 KEY: pads held
-	keyHits  []keyHit
-	page     int
-	track    bool   // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
-	fxKey    string // 0.9.47: the effect knob turned last (the EQ lights its band)
-	trimOut  bool
-	trimSet  bool
-	inLock   bool
-	outLock  bool
-	fine     bool
-	zoom     float64   // TRIM: part of the pad shown (1 = all)
-	pan      float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
-	panOn    bool      // ... (a marker moved: the view follows it again)
-	follow   bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
-	followV  float64   // where the playhead was last (the view stays there between hits)
-	markAt   time.Time // a marker moved: the view holds on it a moment, even when following
-	height   float64
-	snap     bool
-	dataAt   time.Time
-	clearArm time.Time
-	clearPad int
+	keyDown   [16]bool // 0.9.49 KEY: pads held
+	keyHits   []keyHit
+	page      int
+	track     bool   // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
+	fxKey     string // 0.9.47: the effect knob turned last (the EQ lights its band)
+	trimOut   bool
+	trimSet   bool
+	inLock    bool
+	outLock   bool
+	fine      bool
+	zoom      float64 // TRIM: part of the pad shown (1 = all)
+	envV0     float64 // 0.13.1: ENV: the view shown (0..1), easing to what the knob shapes
+	envV1     float64
+	envDetKey string    // the detailed wave asked for
+	pan       float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
+	panOn     bool      // ... (a marker moved: the view follows it again)
+	follow    bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
+	followV   float64   // where the playhead was last (the view stays there between hits)
+	markAt    time.Time // a marker moved: the view holds on it a moment, even when following
+	height    float64
+	snap      bool
+	dataAt    time.Time
+	clearArm  time.Time
+	clearPad  int
 	// SAMPLE SELECT
 	bdir            string
 	bents           []browseEnt
@@ -975,6 +978,7 @@ func (a *app) browseScan() {
 // puiTick (0.9.30): finish what waited for the card — a folder being read,
 // or LISTEN / ONTO THE PAD waiting for the file's length.
 func (a *app) puiTick() {
+	a.ppWatchSync() // 0.13.1
 	if a.smp.view != smpTape {
 		a.pui.bpend = ""
 		return
@@ -1206,6 +1210,20 @@ func (a *app) padTitle(c *gfx.Canvas, i int) {
 }
 
 func (a *app) padPlaying(idx int) float64 {
+	// 0.13.1: the engine says where the sound is (loops, keyed notes, release
+	// tails, sequencer hits all exactly); the clock below is only the fallback
+	if a.dsp != nil && a.ppWatch >= 0 && a.ppWatch == a.slotIdx(idx) {
+		d := &a.dsp.pads
+		d.mu.Lock()
+		sl, pos, at := d.ppSlot, d.ppPos, d.ppAt
+		d.mu.Unlock()
+		if sl == a.ppWatch && !at.IsZero() && time.Since(at) < 400*time.Millisecond {
+			return pos // -1: not sounding
+		}
+		if !at.IsZero() && sl == a.ppWatch && pos < 0 {
+			return -1
+		}
+	}
 	if a.smp.hitAt[idx].IsZero() {
 		return -1
 	}
@@ -1263,19 +1281,70 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 		}
 	}
 	cols := int(w - 16)
-	wave := a.padWave(i, cols)
 	dur := s.secs()
 	mid, amp := y0+h/2+6, h/2-12
-	ex := func(t float64) float64 { return x0 + 8 + t*(w-16) }
 	R := envRms(e.R) / 1000
 	off := math.Max(0, dur-R)
 	if e.Mode != 0 {
 		off = math.Max(envAms(e.A)/1000+envDms(e.D)/1000, dur*0.7)
 	}
+	A, D := envAms(e.A)/1000, envDms(e.D)/1000
+	// 0.13.1: turning a knob zooms the wave onto what it shapes: ATTACK and
+	// DECAY the start, RELEASE the tail; it eases back to the whole sound 2 s
+	// after the hand leaves
+	hotKnob := -1
+	if time.Since(a.ui.touchAt) < 2*time.Second && a.ui.touchKey == fmt.Sprintf("smp%d", a.smp.envKnob) && !a.smp.envSus {
+		hotKnob = a.smp.envKnob
+	}
+	t0, t1 := 0.0, 1.0
+	if dur > 0 {
+		switch hotKnob {
+		case 0, 1:
+			span := math.Max(0.03, (A+D)*1.6+0.01)
+			t1 = math.Min(1, span/dur)
+		case 2:
+			rs := math.Max(0.03, R*1.4)
+			t0, t1 = math.Max(0, (off-rs*0.35)/dur), math.Min(1, (off+rs)/dur)
+		}
+		if t1-t0 < 0.002 {
+			t1 = math.Min(1, t0+0.002)
+		}
+	}
+	if a.pui.envV1 <= a.pui.envV0 {
+		a.pui.envV0, a.pui.envV1 = 0, 1
+	}
+	ease := func(v *float64, to float64) {
+		if math.Abs(*v-to) < 0.0008 {
+			*v = to
+			return
+		}
+		*v += (to - *v) * 0.3
+		a.ui.animUntil = time.Now().Add(80 * time.Millisecond)
+	}
+	ease(&a.pui.envV0, t0)
+	ease(&a.pui.envV1, t1)
+	v0, v1 := a.pui.envV0, a.pui.envV1
+	zoomed := v1-v0 < 0.98
+	ex := func(t float64) float64 { return x0 + 8 + (t-v0)/(v1-v0)*(w-16) }
+	in := func(t float64) bool { return t >= v0-1e-9 && t <= v1+1e-9 }
+	wave := a.padWave(i, cols)
+	if zoomed && wave != nil {
+		if dw := a.padWaveDetail(i, v0, v1, cols, v0 == t0 && v1 == t1); dw != nil {
+			wave = dw
+		} else { // the detail is on its way: the overview, stretched
+			full := wave
+			wave = make([]float64, cols)
+			for k := range wave {
+				f := (v0 + (v1-v0)*float64(k)/float64(cols-1)) * float64(len(full)-1)
+				j := min(int(f), len(full)-1)
+				wave[k] = full[j]
+			}
+		}
+	}
 	if wave != nil && dur > 0 {
 		top, bot, xs := make([]float64, cols), make([]float64, cols), make([]float64, cols)
 		for k := 0; k < cols; k++ {
-			t := float64(k) / float64(cols-1)
+			t := v0 + (v1-v0)*float64(k)/float64(cols-1)
 			g := envAt(e, t*dur, off)
 			xs[k] = ex(t)
 			c.Line(xs[k], mid-wave[k]*amp, xs[k], mid+wave[k]*amp*0.9, 1, uDim, 0.10)
@@ -1287,28 +1356,29 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 			}
 		}
 		for k := 1; k < cols; k++ {
-			col := envCol(e, float64(k)/float64(cols-1)*dur, off)
+			col := envCol(e, (v0+(v1-v0)*float64(k)/float64(cols-1))*dur, off)
 			c.Line(xs[k-1], top[k-1], xs[k], top[k], 1, gfx.Mix(col, 0xFFFFFF, 0.35), 0.9)
 			c.Line(xs[k-1], bot[k-1], xs[k], bot[k], 1, col, 0.7)
 		}
 		if bpm := a.proj.G["tempo"]; bpm > 0 {
 			beat := 60 / bpm
 			for b := 1; float64(b)*beat < dur && b < 64; b++ {
-				x := ex(float64(b) * beat / dur)
-				c.Line(x, y0+16, x, y0+h-12, 1, shLime, 0.14)
+				if t := float64(b) * beat / dur; in(t) {
+					x := ex(t)
+					c.Line(x, y0+16, x, y0+h-12, 1, shLime, 0.14)
+				}
 			}
 		}
 		if e.Mode >= 2 {
-			c.Line(ex(0), y0+10, ex(1), y0+10, 1.2, shPink, 0.8)
+			c.Line(ex(math.Max(v0, 0)), y0+10, ex(math.Min(v1, 1)), y0+10, 1.2, shPink, 0.8)
 		}
 		ey := func(v float64) float64 { return mid - amp - 4 + (1-v)*(amp*0.9) }
 		var exs, eys []float64
 		for k := 0; k <= 160; k++ {
-			t := float64(k) / 160
+			t := v0 + (v1-v0)*float64(k)/160
 			exs, eys = append(exs, ex(t)), append(eys, ey(envAt(e, t*dur, off)))
 		}
 		c.Polyline(exs, eys, 1, 0xFFFFFF, 0.35)
-		A, D := envAms(e.A)/1000, envDms(e.D)/1000
 		nodes := [4][2]float64{{A, 1}, {A + D, e.S}, {off, e.S}, {math.Min(dur, off+R), 0}}
 		hot := -1
 		if time.Since(a.ui.touchAt) < 2*time.Second && a.ui.touchKey == fmt.Sprintf("smp%d", a.smp.envKnob) {
@@ -1318,18 +1388,29 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 			}
 		}
 		for k, nd := range nodes {
+			t := math.Min(1, nd[0]/dur)
+			if !in(t) {
+				continue
+			}
 			col, r := uint32(0xFFFFFF), 2.2
 			if k == hot {
 				col, r = knobCols[min(2, a.smp.envKnob)], 3
 			}
-			c.Circle(ex(math.Min(1, nd[0]/dur)), ey(nd[1]), r, col, 0.95)
+			c.Circle(ex(t), ey(nd[1]), r, col, 0.95)
 		}
-		if p := a.padPlaying(a.smp.sel); p >= 0 {
+		if p := a.padPlaying(a.smp.sel); p >= 0 && in(p) {
 			px := ex(p)
 			c.Line(px, y0+14, px, y0+h-10, 1.2, shLime, 0.9)
 		}
-		c.Text(x0+10, y0+h-7, "0:00", gfx.Small, uDim, gfx.Left|gfx.Mid)
-		c.Text(x0+w-10, y0+h-7, fmt.Sprintf("%.2f S", dur), gfx.Small, uDim, gfx.Right|gfx.Mid)
+		c.Text(x0+10, y0+h-7, secsShow(v0*dur), gfx.Small, uDim, gfx.Left|gfx.Mid)
+		c.Text(x0+w-10, y0+h-7, secsShow(v1*dur), gfx.Small, uDim, gfx.Right|gfx.Mid)
+		if zoomed {
+			lab := map[int]string{0: "ZOOM: ATTACK", 1: "ZOOM: ATTACK + DECAY", 2: "ZOOM: RELEASE"}[hotKnob]
+			if lab == "" {
+				lab = "ZOOM"
+			}
+			c.Text(x0+w/2, y0+h-7, lab, gfx.Small, uText, gfx.Center|gfx.Mid)
+		}
 	} else if s.loading {
 		c.Text(160, y0+h/2, "LOADING...", gfx.Label, uDim, gfx.Center|gfx.Mid)
 	}
@@ -1346,6 +1427,59 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 	} else {
 		a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K2 SUSTAIN  ·  SHIFT + K3 MUTE GROUP")
 	}
+}
+
+// secsShow: 0:00 / 0.120 S / 1.50 S for the ENV view's ends (0.13.1)
+func secsShow(t float64) string {
+	switch {
+	case t <= 0.0005:
+		return "0:00"
+	case t < 1:
+		return fmt.Sprintf("%.0f MS", t*1000)
+	}
+	return fmt.Sprintf("%.2f S", t)
+}
+
+// padWaveDetail (0.13.1): the pad's wave between v0 and v1 (0..1 of IN..OUT)
+// read from the file itself, in the background; nil until it's there. ask:
+// the view has settled, so ask for it (no reads while it's still moving).
+func (a *app) padWaveDetail(i int, v0, v1 float64, cols int, ask bool) []float64 {
+	s := a.pslot(i)
+	if s.empty() {
+		return nil
+	}
+	taken := a.padTaken(i)
+	if taken <= 0 {
+		return nil
+	}
+	f0, f1 := v0, v1
+	if s.Rev {
+		f0, f1 = 1-v1, 1-v0
+	}
+	q := func(x float64) float64 { return math.Round(x*2048) / 2048 }
+	f0, f1 = q(f0), q(f1)
+	st := s.Start + taken*(s.In+(s.Out-s.In)*f0)
+	ln := taken * (s.Out - s.In) * (f1 - f0)
+	if ln <= 0 {
+		return nil
+	}
+	key := fmt.Sprintf("%s|%.5f|%.5f|%d", s.Path, st, ln, cols)
+	if !ask && a.pui.envDetKey != key {
+		return nil
+	}
+	a.pui.envDetKey = key
+	p := cio.Peaks(s.Path, st, ln, cols)
+	if len(p) != cols {
+		return nil
+	}
+	if s.Rev {
+		r := make([]float64, cols)
+		for k := range p {
+			r[cols-1-k] = p[k]
+		}
+		p = r
+	}
+	return p
 }
 
 func (a *app) smpHot() int {
@@ -1745,4 +1879,18 @@ func (a *app) drawBanks(c *gfx.Canvas) {
 		}
 	}
 	a.uiBottom(c, "PAD BANK: NEXT BANK  ·  PADS: PLAY / PICK  ·  PUSH: SHAPE  ·  ERASE + PAD: EMPTY")
+}
+
+// ppWatchSync (0.13.1): the engine reports the playhead of the pad the
+// sampler shows (PWATCH), none when no pad page is up
+func (a *app) ppWatchSync() {
+	want := -1
+	if a.smp.view != smpOff {
+		want = a.slotIdx(a.smp.sel)
+	}
+	if want == a.ppWatch || a.dsp == nil {
+		return
+	}
+	a.ppWatch = want
+	a.dsp.send("PWATCH %d", want)
 }

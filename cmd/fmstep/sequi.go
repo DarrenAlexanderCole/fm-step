@@ -374,8 +374,7 @@ func (a *app) paintSeqPads() {
 			case a.sq.playing && a.sq.posPat == a.sq.viewPat && a.sq.posStep == s:
 				a.padColour(i, 127, 127, 127)
 			case st.On && seq.IsSample(t) && st.HasNote(a.proj.Tracks[t].Note) < 0:
-				r, g, b := scale7(c, 0.16) // 0.12.9: other pads play here; the picked one doesn't
-				a.padColour(i, r, g, b)
+				a.padColour(i, 10, 10, 9) // 0.13.1: other pads play here, not the one you're placing: dim white, not the track's colour
 			case st.On:
 				r, g, b := scale7(c, 0.3+0.7*st.Vel)
 				a.padColour(i, r, g, b)
@@ -624,10 +623,12 @@ func (a *app) onProjectPad(i int) {
 			return
 		}
 		a.padsInit()
-		if err := os.WriteFile(kitSide(path), a.kitJSON(), 0644); err != nil { // 0.12.5: and its samples
-			a.say("SAVED, BUT NOT ITS SAMPLES")
-			a.log("PROJECT_KIT_SAVE_FAILED slot=%d err=%v", n, err)
-		}
+		kp, sn := kitSide(path), n
+		cio.Write(kp, a.kitJSON(), false, func(err error) { // 0.12.5: and its samples (0.13.1: in the background)
+			if err != nil {
+				a.log("PROJECT_KIT_SAVE_FAILED slot=%d err=%v", sn, err)
+			}
+		})
 		a.sq.projSlot, a.sq.projNames[i] = n, a.proj.Name
 		a.saveSession()
 		a.say(fmt.Sprintf("SAVED TO SLOT %d: %s  ·  %d SAMPLE PADS", n, a.proj.Name, a.padsUsed()))
@@ -648,9 +649,10 @@ func (a *app) onProjectPad(i int) {
 		}
 		bl := filepath.Join(a.projectsDir(), "before_load.json")
 		a.proj.Save(bl) // safety copy
-		os.WriteFile(kitSide(bl), a.kitJSON(), 0644)
+		cio.Write(kitSide(bl), a.kitJSON(), false, nil)
 		a.setProject(p)
 		a.sq.projSlot = n
+		cio.Flush(time.Second, nil)                                                // a save just made may still be on its way to the card
 		if kb, err := os.ReadFile(kitSide(path)); err == nil && a.kitReplace(kb) { // 0.12.5: its samples too
 			a.say(fmt.Sprintf("LOADED %d: %s  ·  %d SAMPLE PADS", n, p.Name, a.padsUsed()))
 		} else {

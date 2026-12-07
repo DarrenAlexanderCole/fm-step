@@ -66,6 +66,7 @@ func TestProjectWithSamples(t *testing.T) {
 		t.Fatalf("slot %d", a.sq.projSlot)
 	}
 	path := seq.SlotPath(a.projectsDir(), 1)
+	cardQuiet()
 	kb, err := os.ReadFile(kitSide(path))
 	if err != nil || !strings.Contains(string(kb), "take 004") || strings.Count(string(kb), `"path"`) != 3 {
 		t.Fatalf("project's samples: %v %s", err, kb)
@@ -83,6 +84,7 @@ func TestProjectWithSamples(t *testing.T) {
 	if !strings.Contains(out.String(), fmt.Sprintf("PCLR %d", bankSlot(8, 0, 2))) {
 		t.Fatal("engine pads not cleared")
 	}
+	cardQuiet()
 	if _, err := os.Stat(kitSide(filepath.Join(a.projectsDir(), "before_new.json"))); err != nil {
 		t.Fatal("no safety copy of the pads")
 	}

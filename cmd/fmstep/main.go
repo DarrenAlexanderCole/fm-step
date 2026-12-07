@@ -509,6 +509,11 @@ type app struct {
 	mode        mode
 	lastCC      [128]int
 	ccKnown     [128]bool
+	mi          *midiIn   // 0.13.0: MIDI IN (jack, USB-C) and MIDI LEARN
+	ppWatch     int       // 0.13.1: the pad whose playhead the engine reports (-1: none)
+	miScan      time.Time // when the ports were last looked for
+	knobSrc     [3]string // which hand last moved knob k ("" = the MPC's own)
+	extKnob     bool      // onKnob is being called for a learned control
 	accum       [3]float64
 	held        map[int]int
 	taps        []time.Time
@@ -549,7 +554,7 @@ type app struct {
 }
 
 func (a *app) log(f string, x ...any) {
-	fmt.Printf("%s %s\n", time.Now().UTC().Format("15:04:05.000"), fmt.Sprintf(f, x...))
+	applog.line(time.Now().UTC().Format("15:04:05.000") + " " + fmt.Sprintf(f, x...) + "\n") // 0.13.1: never waits for the card
 }
 
 func (a *app) say(s string) { a.status, a.statusAt, a.dirty = s, time.Now(), true }
@@ -988,6 +993,14 @@ func (a *app) onKnob(k, value int) {
 	if delta == 0 {
 		return
 	}
+	if !a.extKnob { // 0.13.0: the MPC's own knob: MIDI LEARN takes it, or it takes the knob back
+		if a.midiLearnBind(fmt.Sprintf("K%d", k+1)) {
+			return
+		}
+		if a.knobSrc[k] != "" {
+			a.knobSrc[k], a.kp[k].picked = "", false
+		}
+	}
 	if a.help.on { // 0.10.0: knobs change nothing behind HELP
 		return
 	}
@@ -1335,6 +1348,11 @@ func (a *app) tapTempo() {
 }
 
 func (a *app) onButton(note byte, down bool) (exit bool) {
+	if down && a.mi != nil && a.mi.learn && a.mi.learnSrc != "" { // 0.13.0: MIDI LEARN
+		if t, ok := map[byte]string{controls.BtnPlay: "PLAY", controls.BtnStop: "STOP", controls.BtnSeqRecord: "REC", controls.BtnSampleRecord: "SAMPLE REC"}[note]; ok && a.midiLearnBind(t) {
+			return false
+		}
+	}
 	if down { // which buttons get pressed, and which send anything at all
 		a.log("BTN %d mode=%d shift=%t", note, a.mode, a.shift)
 	}
@@ -1775,6 +1793,7 @@ func main() {
 	a := &app{held: map[int]int{}}
 	a.user = filepath.Join(os.Getenv("FMSTEP_SD"), "FMSTEP", "user")
 	wall.load(filepath.Join(a.user, "clock.json")) // 0.12.3: the real time for MIXTAPE takes
+	a.mi = newMidiIn(a.user)                       // 0.13.0
 	if sd := os.Getenv("FMSTEP_SD"); sd != "" {    // 0.12.7: FM-STEP DRUMS, made once, in the background
 		go drumKitEnsure(cardRootOf(sd), a.log)
 	}
@@ -1805,6 +1824,7 @@ func main() {
 	d, err := startDSP(filepath.Join(filepath.Dir(exe), "fmstep-dsp"), pcmDevice(), a.log)
 	if err != nil {
 		a.log("DSP_FAILED %v", err)
+		applog.flush(time.Second)
 		os.Exit(2) // the supervisor counts a failed launch and restores stock
 	}
 	a.dsp = d
@@ -1881,6 +1901,7 @@ func main() {
 		if cio.takeChanged() {
 			a.dirty = true
 		}
+		a.midiTick() // 0.13.0
 		if a.cs != nil {
 			for _, b := range a.cs.Read(buf) {
 				if b >= 0xF8 {
@@ -2057,6 +2078,7 @@ func main() {
 		a.cs.Close()
 	}
 	a.log("EXIT_TO_STOCK done")
+	applog.flush(time.Second)
 	send(link.ExitStock)
 	os.Exit(0)
 }

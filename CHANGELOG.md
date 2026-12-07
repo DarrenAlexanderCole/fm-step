@@ -2,6 +2,27 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.1 — the freeze fixed; STEPS shows each chop's own steps; CHOP:ENV zooms; the playhead follows the sound (7 Dec 2026)
+- **The crash in today's jam is fixed.** The log showed FM-STEP's screen loop stuck for 1.6 s writing one line to app.log: that file is on the SD card, and a MIXTAPE take had just started writing to the card. The supervisor took the silence for a crash and restarted FM-STEP. The log now never holds the app up: lines go to a queue with a writer of its own, and if the card falls far behind a few lines are dropped and counted (LOG_DROPPED) rather than the app waiting. A project's sample pads are saved the same way now (they were written on the screen's loop).
+- **STEPS on a sample track shows which chop is where.**
+  - The step strip: a **solid dot** is a step with the chop you're placing; an **empty ring** is a step where only other chops play; a number shows how many chops play on a step.
+  - Under it, instead of the help card, a **lane for each chop** in the bar: "PLACING A02", then A01, A03… each with its own steps lit, so you can see the whole pattern pad by pad.
+  - The pads: steps with the chop you're placing light in the track's colour; steps with only other chops glow **dim white**.
+- **CHOP:ENV zooms onto what you're shaping.** Turning ATTACK or DECAY zooms the wave onto the start of the sound (down to single cycles, read from the file itself); RELEASE zooms onto the tail. Two seconds after you let go it eases back to the whole sound. The ends of the view show the time (0:00 · 84 MS).
+- **The playhead follows the real sound.** It was worked out from a clock, which drifted in LOOP and 1SHOT LOOP (a loop comes round to just after the start, to cross-fade its seam) and with pads played as notes, so it ran past the end. The engine now reports where the shown pad is playing (PPOS), about 60 times a second, and the screen draws that: loops wrap where the sound wraps, release tails and sequencer hits show too.
+- The engine (fmstep-dsp) changed, so this update replaces it too.
+
+## 0.13.0 — MIDI IN: play FM-STEP from a keyboard or pad controller, and MIDI LEARN (4 Dec 2026)
+- **MIDI IN.** Anything that sends MIDI plays the track you're on, instead of the pads:
+  - through the MPC's **MIDI IN jack** (3.5 mm TRS type A: a TRS-to-DIN adapter takes any keyboard with a 5-pin MIDI out, or a USB-MIDI host box for USB-only controllers), or
+  - over the **USB-C cable from a computer or iPad** (the MPC shows up there as a MIDI device), so a controller plugged into the computer can be routed to FM-STEP.
+  - Ports are found while FM-STEP runs: plug in and play. Log lines MIDI_IN_PORT / MIDI_IN_GONE.
+- **Notes**, on any channel: an instrument track plays the notes themselves (a keyboard plays real pitches); a sample track plays its pads, **C1 (note 36) = pad 1** of the bank shown, upward across the banks, as on an MPC. Recording, the hits display and the note STEPS uses next all work as from the pads.
+- **MIDI LEARN** (GLOBAL › **MIDI IN**, PUSH): move a knob, fader or button on the controller, then turn **K1, K2 or K3**, or press **PLAY, STOP, REC or SAMPLE RECORD**, and they're linked; move the next one, or PUSH to finish. A learned knob is a second hand on that knob of whatever page is up (with the same pick-up). Links are kept (midi.json); SHIFT + PUSH forgets them all. The row shows what's plugged in and how many links.
+- **tools/fmstep-midi-bridge.html**: for USB controllers (a Midi Fighter, keyboards, pads). The MPC's USB-C port connects to a computer and can't power or host a controller, so plug the controller into the computer and open this page in Chrome or Edge. It sends the controller to FM-STEP over the same cable.
+- The GLOBAL rows are a little slimmer to fit the new row.
+- The log now records whether the USB-C port could act as a USB host (IO_USB_ROLE), to see if a USB keyboard could one day plug straight in.
+
 ## 0.12.9 — chops each get their own steps; move the zoomed view; KEY moves the instruments (4 Dec 2026)
 - **STEPS on a sample track: every chop gets its own steps.** Before, tapping a lit step with another pad picked turned it off, and the next tap put the new pad there instead of the old one. Now a tap on a lit step adds the picked pad to it (up to 7 pads on a step, "STEP 5: + A03 · 2 PADS"); a tap on a step that has the picked pad takes only that pad off. Steps where other pads play but not the picked one show dim, so you see the picked chop's own pattern. Pick the chop by playing its pad (as before).
 - **Zoomed in on a pad's TRIM or RTS, K2 moves the view** along the sound (it reads MOVE). Zoomed all the way out, K2 is HEIGHT (TRIM) / SNAP (RTS) as before, and SHIFT + K2 is SNAP. Turning a marker brings the view back to it; DATA zooms around the middle of a moved view. In the RTS slice trim (SLICE), **SHIFT + K3** moves the view.

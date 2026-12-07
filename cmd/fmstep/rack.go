@@ -133,6 +133,7 @@ var globalRows = []rackRow{
 	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pTapeAmt}, [3]*param{&pGlue, &pHiss, &pCrackle}},
 	{"M", "MUTE GROUPS", uOrange, [3]*param{&pGrpStart, &pGrpScope, &pNone}, [3]*param{}}, // 0.10.3
 	{"S", "USB LINK", pBlue, [3]*param{&pScreenUsb, &pNone, &pNone}, [3]*param{}},         // 0.12.0
+	{"I", "MIDI IN", pLilac, [3]*param{&pNone, &pNone, &pNone}, [3]*param{}},              // 0.13.0
 }
 
 // 0.10.3 MUTE GROUPS (GLOBAL): the group a new pad sound starts in (the pads
@@ -141,6 +142,7 @@ var globalRows = []rackRow{
 const rowMuteGroups = 7
 
 const rowScreenUsb = 8 // 0.12.0
+const rowMidiIn = 9    // 0.13.0
 
 var (
 	pGrpStart = param{key: "pad_group_start", label: "START IN", max: 8, steps: 9, show: func(v float64) string {
@@ -258,6 +260,19 @@ func (a *app) sendFx(s int) string {
 }
 
 func (a *app) rowInfo(r rackRow) string {
+	if r.tag == "I" && a.mi != nil { // 0.13.0
+		a.mi.mu.Lock()
+		np := len(a.mi.ports)
+		a.mi.mu.Unlock()
+		s := "NOTHING IN"
+		if np > 0 {
+			s = fmt.Sprintf("%d IN", np)
+		}
+		if a.mi.learn {
+			s = "LEARNING"
+		}
+		return fmt.Sprintf("%s  ·  %d LEARNED", s, len(a.mi.links))
+	}
 	if r.p[2] != nil && r.p[2].label == "AMOUNT" && a.val(r.p[2].key) < 0.005 {
 		return "OFF  ·  K3 TO TURN UP"
 	}
@@ -342,14 +357,14 @@ func (a *app) drawRack(c *gfx.Canvas) {
 		}
 	} else {
 		for i, r := range rows {
-			y := 42 + float64(i)*16.5 // 0.12.0: nine rows (0.10.3: 18.5 for eight)
+			y := 42 + float64(i)*15.0 // 0.13.0: ten rows (0.12.0: 16.5 for nine)
 			if i == sel {
-				glass(c, 8, y, 304, 15, 5, r.col)
-				c.RoundRectLine(7, y-0.5, 306, 16, 5.5, 1.1, uText, 0.85)
+				glass(c, 8, y, 304, 13.5, 5, r.col)
+				c.RoundRectLine(7, y-0.5, 306, 14.5, 5.5, 1.1, uText, 0.85)
 			} else {
-				c.RoundRect(8, y, 304, 15, 5, uPanel, 0.8)
+				c.RoundRect(8, y, 304, 13.5, 5, uPanel, 0.8)
 			}
-			y -= 1.5 // the labels sit on the slimmer row's middle
+			y -= 2.25 // the labels sit on the slimmer row's middle
 			c.RoundRect(13, y+3, 14, 12, 4, r.col, 0.9)
 			c.Text(20, y+9, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
 			c.Text(33, y+9, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
@@ -410,6 +425,16 @@ func (a *app) drawRack(c *gfx.Canvas) {
 			hint = "K3 AMOUNT  ·  SHIFT: GLUE · HISS · CRACKLE"
 		case rowMuteGroups:
 			hint = "K1 NEW PAD SOUNDS START IN  ·  PUSH: MOVE THE PADS THERE"
+		case rowMidiIn: // 0.13.0
+			if a.mi != nil && a.mi.learn {
+				hint = "MIDI LEARN: MOVE A CONTROL, THEN TURN K1-K3 OR PRESS PLAY / STOP / REC  ·  PUSH: DONE"
+			} else {
+				n := 0
+				if a.mi != nil {
+					n = len(a.mi.links)
+				}
+				hint = fmt.Sprintf("%s  ·  PUSH: MIDI LEARN (%d)  ·  SHIFT + PUSH: FORGET", a.midiPortsLine(), n)
+			}
 		case rowScreenUsb:
 			hint = "PUSH: ON / OFF  ·  SCREEN, LOGS AND UPDATES ON A COMPUTER ON USB-C"
 			if a.cast != nil {
@@ -444,6 +469,10 @@ func (a *app) rackPush() {
 	}
 	if a.ui.rackFace == 1 && a.ui.globSlot == rowScreenUsb { // 0.12.0
 		a.castToggle()
+		return
+	}
+	if a.ui.rackFace == 1 && a.ui.globSlot == rowMidiIn { // 0.13.0
+		a.midiLearnToggle()
 		return
 	}
 	if a.ui.rackFace != 0 {
