@@ -49,8 +49,9 @@ type midiIn struct {
 	mu      sync.Mutex
 	open    map[string]string // dev path -> port name
 	ev      chan midiEv
-	held    map[byte]int // external note -> the note it played
-	last    time.Time    // last note in (the screen's MIDI dot)
+	held    map[byte]int    // external note -> the note it played
+	seen    map[string]bool // 0.13.2: ports whose first note is logged
+	last    time.Time       // last note in (the screen's MIDI dot)
 	lastSrc string
 	ports   []string
 	// MIDI LEARN
@@ -62,7 +63,7 @@ type midiIn struct {
 }
 
 func newMidiIn(user string) *midiIn {
-	m := &midiIn{open: map[string]string{}, ev: make(chan midiEv, 512), held: map[byte]int{}, extCC: map[string]int{}, path: filepath.Join(user, "midi.json")}
+	m := &midiIn{open: map[string]string{}, ev: make(chan midiEv, 512), held: map[byte]int{}, seen: map[string]bool{}, extCC: map[string]int{}, path: filepath.Join(user, "midi.json")}
 	if b, err := os.ReadFile(m.path); err == nil {
 		json.Unmarshal(b, &m.links)
 	}
@@ -90,7 +91,10 @@ func (m *midiIn) scan(logf func(string, ...any)) {
 		}
 		syscall.SetNonblock(int(f.Fd()), false) // then the reader waits for bytes
 		name := panel.RawmidiName(f)
-		if strings.Contains(name, "Control Surface") {
+		if name == "" { // 0.13.2: the ioctl gave nothing: the card's own name
+			name = alsaCardName(d)
+		}
+		if strings.Contains(name, "Control Surface") || strings.Contains(name, "Surface") {
 			f.Close()
 			m.mu.Lock()
 			m.open[d] = name // never ours
@@ -195,6 +199,7 @@ func (a *app) midiTick() {
 
 func (a *app) onExtMidi(e midiEv) {
 	m := a.mi
+	m.lastSrc = e.port
 	st, d1, d2 := e.b[0], e.b[1], e.b[2]
 	ch := int(st&0x0F) + 1
 	kind := st & 0xF0
@@ -366,6 +371,10 @@ func (a *app) extNote(n, vel byte, on bool) {
 		a.addHit(t, note, v, int(time.Since(appStart).Seconds()*8)%16, 16)
 	}
 	m.held[n] = note
+	if m.lastSrc != "" && !m.seen[m.lastSrc] { // 0.13.2: the first note from each port, in the log
+		m.seen[m.lastSrc] = true
+		a.log("MIDI_IN_FIRST port=%q note=%d vel=%d track=%d", m.lastSrc, n, vel, t+1)
+	}
 	m.last = time.Now()
 	a.played++
 	a.proj.Tracks[t].Note = note
@@ -383,4 +392,23 @@ func (a *app) midiPortsLine() string {
 		return "NOTHING PLUGGED IN"
 	}
 	return strings.ToUpper(strings.Join(a.mi.ports, " · "))
+}
+
+// alsaCardName (0.13.2): "/dev/snd/midiC4D0" -> the card's name from
+// /proc/asound/cards, e.g. "MIDI Gadget - f_midi"
+func alsaCardName(dev string) string {
+	var c, d int
+	if _, err := fmt.Sscanf(filepath.Base(dev), "midiC%dD%d", &c, &d); err != nil {
+		return filepath.Base(dev)
+	}
+	b, _ := os.ReadFile("/proc/asound/cards")
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) > 1 && f[0] == fmt.Sprint(c) {
+			if i := strings.Index(l, "]: "); i >= 0 {
+				return strings.TrimSpace(l[i+3:])
+			}
+		}
+	}
+	return filepath.Base(dev)
 }

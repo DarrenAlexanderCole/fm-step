@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.2 — 2026-12-07
+
+- MIDI IN: on the MPC the port-name query comes back empty, so FM-STEP now names
+  each port from /proc/asound/cards and reliably skips the MPC's own control surface.
+- MIDI IN: the first note from each port is written to the log (MIDI_IN_FIRST), so a
+  log check shows whether a controller (or the Midi Fighter via the bridge page) is arriving.
+
 ## 0.13.1 — the freeze fixed; STEPS shows each chop's own steps; CHOP:ENV zooms; the playhead follows the sound (7 Dec 2026)
 - **The crash in today's jam is fixed.** The log showed FM-STEP's screen loop stuck for 1.6 s writing one line to app.log: that file is on the SD card, and a MIXTAPE take had just started writing to the card. The supervisor took the silence for a crash and restarted FM-STEP. The log now never holds the app up: lines go to a queue with a writer of its own, and if the card falls far behind a few lines are dropped and counted (LOG_DROPPED) rather than the app waiting. A project's sample pads are saved the same way now (they were written on the screen's loop).
 - **STEPS on a sample track shows which chop is where.**
