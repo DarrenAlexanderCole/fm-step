@@ -182,7 +182,7 @@ A sound made before 0.9.40 (CLASSIC, in the Sounds banks) shows its old SOUND kn
 
 Plug a keyboard or pad controller into the MPC's **MIDI IN** jack (a 3.5 mm TRS-to-MIDI adapter, type A), or send MIDI over the **USB-C cable** from a computer or iPad. It plays the track you're on: instruments get the notes themselves, sample tracks get their pads from **C1 = pad 1**.
 
-**A USB controller** (Midi Fighter, keyboard, pads) can't plug straight into the MPC: its USB-C port connects to a computer and doesn't power or host devices. Plug the controller into the computer instead, connect the MPC to the same computer, and open `tools/fmstep-midi-bridge.html` in Chrome or Edge. It sends the controller's notes and knobs to the MPC over the USB-C cable.
+**A USB controller** (Midi Fighter, keyboard, pads) can't plug straight into the MPC: its USB-C port connects to a computer and doesn't power or host devices. Plug the controller into the computer instead, connect the MPC to the same computer, and open **https://darrenalexandercole.github.io/fm-step/midi-bridge/** in Chrome or Edge (the same page is `tools/fmstep-midi-bridge.html`). It sends the controller's notes and knobs to the MPC over the USB-C cable.
 
 **MIDI LEARN**: RACK › GLOBAL › **MIDI IN**, PUSH. Move a knob, fader or button on the controller, then turn K1, K2 or K3, or press PLAY, STOP, REC or SAMPLE RECORD. PUSH again when done. SHIFT + PUSH forgets every link.
 
