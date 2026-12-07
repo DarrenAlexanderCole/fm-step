@@ -193,9 +193,10 @@ func TestPadMap(t *testing.T) {
 		t.Fatal("right: next bank")
 	}
 	a.onButton(controls.BtnScreenLeft, true)
+	sel := a.smp.sel
 	a.smpData(1)
-	if a.smp.sel != 1 {
-		t.Fatal("DATA picks the pad")
+	if a.smp.sel != sel {
+		t.Fatal("0.13.4: DATA no longer steps through the pads")
 	}
 	a.onButton(controls.BtnDataPush, true)
 	if a.smp.view != smpShaper {

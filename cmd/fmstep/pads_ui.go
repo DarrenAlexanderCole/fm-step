@@ -59,6 +59,10 @@ type padUI struct {
 	envV0     float64 // 0.13.1: ENV: the view shown (0..1), easing to what the knob shapes
 	envV1     float64
 	envDetKey string    // the detailed wave asked for
+	envZ      float64   // 0.13.4: ENV: how much of the sound DATA shows (1 = all; 0 = all too)
+	envP      float64   // where that view starts (0..1)
+	envNode   float64   // the point of the knob touched last, 0..1 (DATA zooms on it)
+	envDetMix float64   // how far the read-from-file detail has faded in (0..1)
 	pan       float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
 	panOn     bool      // ... (a marker moved: the view follows it again)
 	follow    bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
@@ -412,6 +416,9 @@ func (a *app) smpPush() {
 		} else if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
 			a.pui.zoom = 1
 			a.say("ZOOM: ALL")
+		} else if a.pui.page == pageEnv { // 0.13.4
+			a.pui.envZ = 1
+			a.say("ZOOM: ALL")
 		}
 	case smpRecIn:
 		if time.Since(a.in.menuAt) < 2500*time.Millisecond { // 0.9.32: PUSH picks the input, it doesn't record
@@ -448,10 +455,18 @@ func (a *app) smpData(d2 byte) {
 	case smpBanks:
 		a.setPadBank(a.pads.bank + d)
 		a.paintPads()
-	case smpMap: // 0.9.46: DATA picks the pad
-		a.smp.sel = (a.smp.sel + d + 16) % 16
-		a.paintPads()
+	case smpMap: // 0.13.4: pads pick the pad; DATA no longer scrolls through them
 	case smpShaper:
+		if a.pui.page == pageEnv && a.smp.ask < 0 { // 0.13.4: DATA zooms the wave; SHIFT + DATA moves it
+			if a.shift {
+				a.util.shiftUsed = true
+				t0, t1 := a.envTarget()
+				a.envSetView(t0+(t1-t0)*0.08*float64(d*a.padAccel()), t1-t0)
+			} else {
+				a.envZoom(d * a.padAccel())
+			}
+			break
+		}
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
 			if a.shift { // 0.9.32: SHIFT + DATA moves the last marker touched, finely
 				a.trimMarker(a.pui.trimOut, d*a.padAccel(), true)
@@ -462,14 +477,47 @@ func (a *app) smpData(d2 byte) {
 			}
 			break
 		}
-		a.smp.sel = (a.smp.sel + d + 16) % 16
-		a.smp.ask = -1
-		if a.pslot(a.padSel()).empty() {
-			a.smp.ask = a.smp.sel
-		}
-		a.paintPads()
+		// 0.13.4: the other pages: DATA no longer steps from pad to pad
+		// (press a pad to pick it)
 	}
 	a.dirty = true
+}
+
+// envTarget: the ENV view DATA has chosen (0.13.4)
+func (a *app) envTarget() (float64, float64) {
+	z := a.pui.envZ
+	if z <= 0 || z >= 1 {
+		return 0, 1
+	}
+	p := math.Max(0, math.Min(1-z, a.pui.envP))
+	return p, p + z
+}
+
+func (a *app) envSetView(p, z float64) {
+	z = math.Max(0.0015, math.Min(1, z))
+	a.pui.envZ, a.pui.envP = z, math.Max(0, math.Min(1-z, p))
+}
+
+// envZoom: in (d > 0) or out, on the point of the knob touched last, which
+// keeps its place on the screen
+func (a *app) envZoom(d int) {
+	t0, t1 := a.envTarget()
+	z := t1 - t0
+	nz := math.Max(0.0015, math.Min(1, z*math.Pow(1.18, -float64(d))))
+	at := math.Max(t0, math.Min(t1, a.pui.envNode))
+	f := (at - t0) / z
+	a.envSetView(at-f*nz, nz)
+	if nz >= 1 {
+		a.pui.envZ = 1
+	}
+	a.say("ENV ZOOM " + zoomTimes(1/nz) + "  ·  SHIFT + DATA: MOVE  ·  PUSH: ALL")
+}
+
+func zoomTimes(x float64) string {
+	if x < 9.95 {
+		return fmt.Sprintf("%.1fX", x)
+	}
+	return fmt.Sprintf("%.0fX", x)
 }
 
 func (a *app) padAccel() int {
@@ -1289,76 +1337,95 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 		off = math.Max(envAms(e.A)/1000+envDms(e.D)/1000, dur*0.7)
 	}
 	A, D := envAms(e.A)/1000, envDms(e.D)/1000
-	// 0.13.1: turning a knob zooms the wave onto what it shapes: ATTACK and
-	// DECAY the start, RELEASE the tail; it eases back to the whole sound 2 s
-	// after the hand leaves
-	hotKnob := -1
-	if time.Since(a.ui.touchAt) < 2*time.Second && a.ui.touchKey == fmt.Sprintf("smp%d", a.smp.envKnob) && !a.smp.envSus {
-		hotKnob = a.smp.envKnob
-	}
-	t0, t1 := 0.0, 1.0
+	// 0.13.4: DATA zooms the ENV view, by hand. It zooms on the point of the
+	// knob touched last (ATTACK, DECAY or RELEASE), which stays where it is on
+	// the screen; SHIFT + DATA moves the view; PUSH shows the whole sound. The
+	// knobs never zoom by themselves; if the point leaves the view the view
+	// slides to keep it in sight.
+	node := 0.0
 	if dur > 0 {
-		switch hotKnob {
-		case 0, 1:
-			span := math.Max(0.03, (A+D)*1.6+0.01)
-			t1 = math.Min(1, span/dur)
+		switch a.smp.envKnob {
+		case 0:
+			node = math.Min(1, A/dur)
+		case 1:
+			node = math.Min(1, (A+D)/dur)
 		case 2:
-			rs := math.Max(0.03, R*1.4)
-			t0, t1 = math.Max(0, (off-rs*0.35)/dur), math.Min(1, (off+rs)/dur)
+			node = math.Min(1, (off+R)/dur)
 		}
-		if t1-t0 < 0.002 {
-			t1 = math.Min(1, t0+0.002)
+	}
+	a.pui.envNode = node
+	t0, t1 := a.envTarget()
+	if wz := t1 - t0; wz < 0.999 && time.Since(a.ui.touchAt) < 2*time.Second && strings.HasPrefix(a.ui.touchKey, "smp") {
+		if node < t0+wz*0.04 {
+			a.envSetView(node-wz*0.04, wz)
+		} else if node > t1-wz*0.04 {
+			a.envSetView(node-wz*0.96, wz)
 		}
+		t0, t1 = a.envTarget()
 	}
 	if a.pui.envV1 <= a.pui.envV0 {
-		a.pui.envV0, a.pui.envV1 = 0, 1
+		a.pui.envV0, a.pui.envV1 = t0, t1
 	}
-	ease := func(v *float64, to float64) {
-		if math.Abs(*v-to) < 0.0008 {
-			*v = to
-			return
+	{ // a quick glide (about 80 ms), in zoom (log width) and position together
+		cw, tw := a.pui.envV1-a.pui.envV0, t1-t0
+		if math.Abs(cw-tw) < tw*0.003 && math.Abs(a.pui.envV0-t0) < tw*0.003 {
+			a.pui.envV0, a.pui.envV1 = t0, t1
+		} else {
+			const k = 0.5
+			nw := math.Exp(math.Log(cw) + (math.Log(tw)-math.Log(cw))*k)
+			n0 := a.pui.envV0 + (t0-a.pui.envV0)*k
+			a.pui.envV0, a.pui.envV1 = n0, n0+nw
+			a.ui.animUntil = time.Now().Add(80 * time.Millisecond)
 		}
-		*v += (to - *v) * 0.3
-		a.ui.animUntil = time.Now().Add(80 * time.Millisecond)
 	}
-	ease(&a.pui.envV0, t0)
-	ease(&a.pui.envV1, t1)
 	v0, v1 := a.pui.envV0, a.pui.envV1
+	settled := v0 == t0 && v1 == t1
 	zoomed := v1-v0 < 0.98
 	ex := func(t float64) float64 { return x0 + 8 + (t-v0)/(v1-v0)*(w-16) }
 	in := func(t float64) bool { return t >= v0-1e-9 && t <= v1+1e-9 }
 	wave := a.padWave(i, cols)
 	if zoomed && wave != nil {
-		if dw := a.padWaveDetail(i, v0, v1, cols, v0 == t0 && v1 == t1); dw != nil {
-			wave = dw
-		} else { // the detail is on its way: the overview, stretched
-			full := wave
-			wave = make([]float64, cols)
-			for k := range wave {
-				f := (v0 + (v1-v0)*float64(k)/float64(cols-1)) * float64(len(full)-1)
-				j := min(int(f), len(full)-1)
-				wave[k] = full[j]
-			}
-		}
+		wave = a.envWave(i, v0, v1, cols, settled, wave)
 	}
 	if wave != nil && dur > 0 {
+		// 0.13.3: drawn as smooth filled shapes (anti-aliased edges), not
+		// one line per pixel: calm to look at, exact where it matters
 		top, bot, xs := make([]float64, cols), make([]float64, cols), make([]float64, cols)
+		gt, gb := make([]float64, cols), make([]float64, cols)
+		cs := make([]uint32, cols)
 		for k := 0; k < cols; k++ {
 			t := v0 + (v1-v0)*float64(k)/float64(cols-1)
 			g := envAt(e, t*dur, off)
 			xs[k] = ex(t)
-			c.Line(xs[k], mid-wave[k]*amp, xs[k], mid+wave[k]*amp*0.9, 1, uDim, 0.10)
+			gt[k], gb[k] = mid-wave[k]*amp, mid+wave[k]*amp*0.9
 			top[k], bot[k] = mid-wave[k]*amp*g, mid+wave[k]*amp*0.9*g
-			if bot[k]-top[k] >= 0.5 {
-				col := envCol(e, t*dur, off)
-				c.Line(xs[k], top[k], xs[k], mid, 1, col, 0.30+0.35*g)
-				c.Line(xs[k], mid, xs[k], bot[k], 1, col, 0.20+0.25*g)
-			}
+			cs[k] = envCol(e, t*dur, off)
 		}
-		for k := 1; k < cols; k++ {
-			col := envCol(e, (v0+(v1-v0)*float64(k)/float64(cols-1))*dur, off)
-			c.Line(xs[k-1], top[k-1], xs[k], top[k], 1, gfx.Mix(col, 0xFFFFFF, 0.35), 0.9)
-			c.Line(xs[k-1], bot[k-1], xs[k], bot[k], 1, col, 0.7)
+		c.FillBetween(xs, gt, mid, uDim, 0.10)
+		c.FillBetween(xs, gb, mid, uDim, 0.08)
+		// one fill per run of the same colour (the stages), overlapping by a
+		// column so no seam shows
+		for k0 := 0; k0 < cols; {
+			k1 := k0 + 1
+			for k1 < cols && cs[k1] == cs[k0] {
+				k1++
+			}
+			e1 := min(cols, k1+1)
+			if e1-k0 >= 2 {
+				c.FillBetween(xs[k0:e1], top[k0:e1], mid, cs[k0], 0.55)
+				c.FillBetween(xs[k0:e1], bot[k0:e1], mid, cs[k0], 0.38)
+			}
+			k0 = k1
+		}
+		for k0 := 0; k0 < cols-1; {
+			k1 := k0 + 1
+			for k1 < cols-1 && cs[k1] == cs[k0] {
+				k1++
+			}
+			e1 := min(cols, k1+1)
+			c.Polyline(xs[k0:e1], top[k0:e1], 1, gfx.Mix(cs[k0], 0xFFFFFF, 0.35), 0.9)
+			c.Polyline(xs[k0:e1], bot[k0:e1], 1, cs[k0], 0.7)
+			k0 = k1
 		}
 		if bpm := a.proj.G["tempo"]; bpm > 0 {
 			beat := 60 / bpm
@@ -1405,11 +1472,7 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 		c.Text(x0+10, y0+h-7, secsShow(v0*dur), gfx.Small, uDim, gfx.Left|gfx.Mid)
 		c.Text(x0+w-10, y0+h-7, secsShow(v1*dur), gfx.Small, uDim, gfx.Right|gfx.Mid)
 		if zoomed {
-			lab := map[int]string{0: "ZOOM: ATTACK", 1: "ZOOM: ATTACK + DECAY", 2: "ZOOM: RELEASE"}[hotKnob]
-			if lab == "" {
-				lab = "ZOOM"
-			}
-			c.Text(x0+w/2, y0+h-7, lab, gfx.Small, uText, gfx.Center|gfx.Mid)
+			c.Text(x0+w/2, y0+h-7, fmt.Sprintf("ZOOM %s  ·  PUSH: ALL", zoomTimes(1/(v1-v0))), gfx.Small, uText, gfx.Center|gfx.Mid)
 		}
 	} else if s.loading {
 		c.Text(160, y0+h/2, "LOADING...", gfx.Label, uDim, gfx.Center|gfx.Mid)
@@ -1438,6 +1501,50 @@ func secsShow(t float64) string {
 		return fmt.Sprintf("%.0f MS", t*1000)
 	}
 	return fmt.Sprintf("%.2f S", t)
+}
+
+// envWave (0.13.3): the ENV view's wave between v0 and v1. From the pad's
+// fine peaks straight away (smooth at any zoom, nothing stretched into
+// blocks); when the view is closer than those can show and it has settled,
+// the samples themselves are read and faded in, at the same level.
+func (a *app) envWave(i int, v0, v1 float64, cols int, settled bool, overview []float64) []float64 {
+	s := a.pslot(i)
+	f0, f1 := s.In+(s.Out-s.In)*v0, s.In+(s.Out-s.In)*v1
+	if s.Rev {
+		f0, f1 = s.In+(s.Out-s.In)*(1-v1), s.In+(s.Out-s.In)*(1-v0)
+	}
+	hi := a.padPeaksHi(i)
+	base, top := peakWindow(hi, f0, f1, cols)
+	if base == nil { // fine peaks still on their way: the overview, eased
+		base, top = peakWindow(a.padPeaks(i), f0, f1, cols)
+		if base == nil {
+			return overview
+		}
+	}
+	if s.Rev {
+		for l, r := 0, cols-1; l < r; l, r = l+1, r-1 {
+			base[l], base[r] = base[r], base[l]
+		}
+	}
+	// fewer than ~1 fine peak per 2 columns: worth reading the file itself
+	fine := len(hi) > 0 && (f1-f0)*float64(len(hi)) < float64(cols)/2
+	var det []float64
+	if fine {
+		det = a.padWaveDetail(i, v0, v1, cols, settled)
+	}
+	if det != nil && top > 0 {
+		a.pui.envDetMix = math.Min(1, a.pui.envDetMix+0.2)
+		if a.pui.envDetMix < 1 {
+			a.ui.animUntil = time.Now().Add(80 * time.Millisecond)
+		}
+		m := a.pui.envDetMix
+		for k := range base {
+			base[k] += (det[k]*top - base[k]) * m // the read is scaled to 0..1: put it back at its level
+		}
+	} else {
+		a.pui.envDetMix = 0
+	}
+	return base
 }
 
 // padWaveDetail (0.13.1): the pad's wave between v0 and v1 (0..1 of IN..OUT)

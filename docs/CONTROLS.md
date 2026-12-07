@@ -144,12 +144,13 @@ PLAY, STOP, SEQ REC, SAMPLE RECORD (MIXTAPE), TAP TEMPO, − / +, NOTE REPEAT, L
 
 ## CHOP: pad design (0.9.46)
 
-CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copies a pattern). CHOP (or the right button) turns the pages: **ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB**, then CHOP leaves. Hit a pad to hear it and pick it.
+CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copies a pattern). CHOP (or the right button) turns the pages: **ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB**, then CHOP leaves. Hit a pad to hear it and pick it (0.13.4: pads pick the pad; DATA no longer steps through them).
 
 | Control | Does |
 |---|---|
 | Middle button | **PAD ↔ TRACK** (shown under it): the effect pages for this pad, or for the whole sample track (all its pads, banks A–H) |
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
+| DATA (ENV) | 0.13.4: **zooms the wave** on the point of the knob turned last (ATTACK, DECAY or RELEASE), which stays put on screen · SHIFT + DATA moves the view · PUSH: the whole sound. The knobs never zoom by themselves |
 | Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
 | TRIM | **left: RTS on this pad** (0.11.1; SHIFT + left: ENV) · K1 IN · K2 HEIGHT (SHIFT: SNAP to zero crossings) · K3 OUT · DATA zooms on the marker moved last (close up you see the samples themselves, 0.9.56) · PUSH: the whole sound · **SHIFT + PUSH: FOLLOW** (0.9.53): the view rides the playhead and DATA zooms on it; a marker you move holds the view for a moment |
 | KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the track** (its pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |

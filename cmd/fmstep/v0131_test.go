@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmstep/internal/controls"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -69,8 +70,20 @@ func TestEnvZoomAndPlayhead(t *testing.T) {
 	a.pui.page = pageEnv
 	a.draw()
 	shotPNG(t, a, "v0131-env-whole")
-	a.smpKnob(0, 1) // ATTACK
-	for k := 0; k < 40; k++ {
+	a.smpKnob(0, 1) // ATTACK: the knob alone doesn't zoom (0.13.4) ...
+	a.draw()
+	if a.pui.envV1-a.pui.envV0 < 0.99 {
+		t.Fatalf("the knob zoomed by itself: %.3f..%.3f", a.pui.envV0, a.pui.envV1)
+	}
+	sel := a.smp.sel
+	for k := 0; k < 12; k++ { // ... DATA does, on the ATTACK point, quickly
+		a.pui.dataAt = time.Time{}
+		a.smpData(1)
+	}
+	if a.smp.sel != sel {
+		t.Fatal("DATA changed the pad")
+	}
+	for k := 0; k < 8; k++ {
 		a.draw()
 	}
 	if a.pui.envV1 > 0.6 {
@@ -79,8 +92,19 @@ func TestEnvZoomAndPlayhead(t *testing.T) {
 	cardQuiet()
 	a.draw()
 	shotPNG(t, a, "v0131-env-attack")
-	a.smpKnob(2, 1) // RELEASE
-	for k := 0; k < 40; k++ {
+	a.onButton(controls.BtnDataPush, true) // PUSH: all
+	for k := 0; k < 8; k++ {
+		a.draw()
+	}
+	if a.pui.envV1-a.pui.envV0 < 0.99 {
+		t.Fatalf("PUSH didn't show it all: %.3f..%.3f", a.pui.envV0, a.pui.envV1)
+	}
+	a.smpKnob(2, 1) // RELEASE, then DATA zooms on the tail
+	for k := 0; k < 12; k++ {
+		a.pui.dataAt = time.Time{}
+		a.smpData(1)
+	}
+	for k := 0; k < 8; k++ {
 		a.draw()
 	}
 	if a.pui.envV0 < 0.3 {

@@ -58,6 +58,7 @@ type padSlot struct {
 	loading bool
 	err     string
 	peaks   []float64 // 1024 peaks over what was taken (0..1)
+	peaksHi []float64 // 0.13.3: padHiCols peaks over the same, for the zoomed ENV view
 }
 
 func newSlot() padSlot { return padSlot{Out: 1, Env: defaultEnv, Level: 0.8, Pan: 0.5} }
@@ -326,7 +327,7 @@ func (a *app) padsChanged() {
 // padLoad: send slot i to the engine (its file, then its settings)
 func (a *app) padLoad(i int) {
 	s := a.pslot(i)
-	s.frames, s.err, s.peaks = 0, "", nil
+	s.frames, s.err, s.peaks, s.peaksHi = 0, "", nil, nil
 	if s.empty() || a.dsp == nil {
 		s.loading = false
 		if a.dsp != nil {
@@ -623,6 +624,56 @@ func (a *app) padPeaks(i int) []float64 {
 		s.peaks = cio.Peaks(s.Path, s.Start, s.Len, 1024)
 	}
 	return s.peaks
+}
+
+// padHiCols (0.13.3): peaks kept per pad for zooming: about one per 1.2 ms
+// of a 20 s pad, so the ENV view stays smooth while it zooms, with no wait
+const padHiCols = 16384
+
+func (a *app) padPeaksHi(i int) []float64 {
+	s := a.pslot(i)
+	if s.empty() {
+		return nil
+	}
+	if s.peaksHi == nil {
+		s.peaksHi = cio.Peaks(s.Path, s.Start, s.Len, padHiCols)
+	}
+	return s.peaksHi
+}
+
+// peakWindow (0.13.3): cols values from peaks p between f0 and f1 (0..1 of p).
+// A column wider than a peak takes the loudest peak it covers (nothing is lost
+// between pixels); narrower ones are eased between neighbours, never stepped.
+// Also gives the loudest value in the window.
+func peakWindow(p []float64, f0, f1 float64, cols int) ([]float64, float64) {
+	n := len(p)
+	if n < 2 || cols < 2 || f1 <= f0 {
+		return nil, 0
+	}
+	at := func(x float64) float64 { // smooth (cosine) between neighbours
+		x = math.Max(0, math.Min(float64(n-1), x))
+		j := min(int(x), n-2)
+		f := x - float64(j)
+		f = (1 - math.Cos(f*math.Pi)) / 2
+		return p[j] + (p[j+1]-p[j])*f
+	}
+	out, top := make([]float64, cols), 0.0
+	span := (f1 - f0) * float64(n-1)
+	per := span / float64(cols)
+	for k := range out {
+		x0 := f0*float64(n-1) + span*float64(k)/float64(cols)
+		v := 0.0
+		if per >= 1 {
+			for j := int(x0); j < int(x0+per+0.5) && j < n; j++ {
+				v = math.Max(v, p[max(j, 0)])
+			}
+		} else {
+			v = at(x0 + per/2)
+		}
+		out[k] = v
+		top = math.Max(top, v)
+	}
+	return out, top
 }
 
 // padTaken: seconds taken from the file (what the pad holds)

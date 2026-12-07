@@ -2,6 +2,25 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.4 — 2026-12-07
+
+- DATA no longer scrolls from pad to pad in the sampler (CHOP pages and the PAD MAP):
+  pads pick the pad, so DATA is free for menus and control.
+- ENV zoom is by hand: DATA zooms in / out on the point of the knob turned last
+  (ATTACK, DECAY or RELEASE), which stays where it is on the screen; SHIFT + DATA moves
+  the view; PUSH shows the whole sound. The knobs no longer zoom by themselves, and the
+  glide is quick (about 80 ms). If a knob moves its point out of a zoomed view, the view
+  slides to keep it in sight.
+
+## 0.13.3 — 2026-12-07
+
+- ENV zoom is smooth: each pad keeps fine peaks, so the zoomed wave never shows as
+  stretched blocks while it moves; when the view is closer than those, the samples
+  are read and faded in at the same level (before, a quiet tail was scaled up).
+- The view holds still while you turn a knob: it frames the shaped point once and
+  only re-frames when the point nears an edge, gliding in zoom and position together.
+- The wave is drawn as smooth filled shapes with soft edges instead of a line per pixel.
+
 ## 0.13.2 — 2026-12-07
 
 - MIDI IN: on the MPC the port-name query comes back empty, so FM-STEP now names
