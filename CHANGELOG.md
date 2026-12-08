@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.5 — 2026-12-07
+
+- ENV draws the sound itself: from the pad's audio in memory (the same copy TRIM
+  uses), signed, with the body of the sound (RMS) brighter inside the peaks. Zoomed
+  in you see the real cycles of the wave instead of a mirrored block; closer still,
+  the samples as a line. Each envelope stage keeps its colour; the unshaped wave
+  stays faint behind.
+
 ## 0.13.4 — 2026-12-07
 
 - DATA no longer scrolls from pad to pad in the sampler (CHOP pages and the PAD MAP):
