@@ -345,6 +345,38 @@ func (c *Canvas) FillBetween(xs, ys []float64, base float64, col uint32, alpha f
 	}
 }
 
+// FillBand fills, column by column, between two curves sharing xs (xs
+// increasing), with anti-aliased top and bottom edges (0.13.5).
+func (c *Canvas) FillBand(xs, ya, yb []float64, col uint32, alpha float64) {
+	if len(xs) < 2 || alpha <= 0 {
+		return
+	}
+	j := 0
+	for px := max(0, int(xs[0])); px <= min(c.W-1, int(xs[len(xs)-1])); px++ {
+		fx := float64(px) + 0.5
+		for j+1 < len(xs)-1 && xs[j+1] < fx {
+			j++
+		}
+		t := 0.0
+		if xs[j+1] != xs[j] {
+			t = clamp01((fx - xs[j]) / (xs[j+1] - xs[j]))
+		}
+		a := ya[j] + (ya[j+1]-ya[j])*t
+		b := yb[j] + (yb[j+1]-yb[j])*t
+		lo, hi := math.Min(a, b), math.Max(a, b)
+		if hi-lo < 0.6 { // never thinner than a hairline
+			m := (lo + hi) / 2
+			lo, hi = m-0.3, m+0.3
+		}
+		for py := max(0, int(lo)); py <= min(c.H-1, int(hi)); py++ {
+			fy := float64(py)
+			if cov := math.Min(fy+1, hi) - math.Max(fy, lo); cov > 0 {
+				c.Blend(px, py, col, alpha*math.Min(1, cov))
+			}
+		}
+	}
+}
+
 // Poly fills a polygon (4x4 supersampled coverage at the edges).
 func (c *Canvas) Poly(xs, ys []float64, col uint32, alpha float64) {
 	minx, maxx, miny, maxy := xs[0], xs[0], ys[0], ys[0]

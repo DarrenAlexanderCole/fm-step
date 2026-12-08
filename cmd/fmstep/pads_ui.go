@@ -1387,7 +1387,19 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 	if zoomed && wave != nil {
 		wave = a.envWave(i, v0, v1, cols, settled, wave)
 	}
-	if wave != nil && dur > 0 {
+	// 0.13.5: the sound itself when it is in memory (the TRIM page's copy):
+	// signed, with its body (RMS) drawn brighter inside the peaks, and close
+	// up the samples as a line, so a zoomed view shows the real wave, not a
+	// mirrored block
+	var pa *padAudio
+	if taken := a.padTaken(i); dur > 0 && taken > 0 {
+		if p := cio.Audio(s.Path, s.Start, taken); p != nil && len(p.sig) > 0 {
+			pa = p
+		}
+	}
+	if pa != nil {
+		a.envDrawReal(c, pa, e, s, v0, v1, dur, off, cols, mid, amp, ex)
+	} else if wave != nil && dur > 0 {
 		// 0.13.3: drawn as smooth filled shapes (anti-aliased edges), not
 		// one line per pixel: calm to look at, exact where it matters
 		top, bot, xs := make([]float64, cols), make([]float64, cols), make([]float64, cols)
@@ -1427,6 +1439,8 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 			c.Polyline(xs[k0:e1], bot[k0:e1], 1, cs[k0], 0.7)
 			k0 = k1
 		}
+	}
+	if (pa != nil || wave != nil) && dur > 0 {
 		if bpm := a.proj.G["tempo"]; bpm > 0 {
 			beat := 60 / bpm
 			for b := 1; float64(b)*beat < dur && b < 64; b++ {
@@ -1501,6 +1515,97 @@ func secsShow(t float64) string {
 		return fmt.Sprintf("%.0f MS", t*1000)
 	}
 	return fmt.Sprintf("%.2f S", t)
+}
+
+// envDrawReal (0.13.5): the ENV wave from the pad's audio in memory. Each
+// stage in its colour, shaped by the envelope; the unshaped wave faint behind.
+func (a *app) envDrawReal(c *gfx.Canvas, pa *padAudio, e padEnv, s *padSlot, v0, v1, dur, off float64, cols int, mid, amp float64, ex func(float64) float64) {
+	span := math.Max(1e-9, s.Out-s.In)
+	toF := func(t float64) float64 { // view (0..1 of IN..OUT) -> stretch
+		if s.Rev {
+			t = 1 - t
+		}
+		return s.In + span*t
+	}
+	toT := func(f float64) float64 {
+		t := (f - s.In) / span
+		if s.Rev {
+			t = 1 - t
+		}
+		return t
+	}
+	f0, f1 := toF(v0), toF(v1)
+	if f1 < f0 {
+		f0, f1 = f1, f0
+	}
+	lo, hi, rms, line, pos, vals := pa.envSpan(f0, f1, cols)
+	y := func(v float64) float64 { return mid - v*amp }
+	if line {
+		n := len(pos)
+		xs, ys, gs := make([]float64, n), make([]float64, n), make([]float64, n)
+		cs := make([]uint32, n)
+		for k := range pos {
+			t := toT(pos[k])
+			g := envAt(e, t*dur, off)
+			xs[k], ys[k], gs[k] = ex(t), y(vals[k]*g), y(vals[k])
+			cs[k] = envCol(e, t*dur, off)
+		}
+		if s.Rev { // left to right
+			for l, r := 0, n-1; l < r; l, r = l+1, r-1 {
+				xs[l], xs[r], ys[l], ys[r], gs[l], gs[r], cs[l], cs[r] = xs[r], xs[l], ys[r], ys[l], gs[r], gs[l], cs[r], cs[l]
+			}
+		}
+		c.Polyline(xs, gs, 1, uDim, 0.35)
+		for k := 1; k < n; k++ {
+			c.Line(xs[k-1], ys[k-1], xs[k], ys[k], 1.4, gfx.Mix(cs[k], 0xFFFFFF, 0.2), 0.95)
+		}
+		if n > 1 && xs[1]-xs[0] >= 4 {
+			for k := range xs {
+				c.Circle(xs[k], ys[k], 1.7, cs[k], 1)
+			}
+		}
+		return
+	}
+	if s.Rev {
+		for l, r := 0, cols-1; l < r; l, r = l+1, r-1 {
+			lo[l], lo[r], hi[l], hi[r], rms[l], rms[r] = lo[r], lo[l], hi[r], hi[l], rms[r], rms[l]
+		}
+	}
+	xs := make([]float64, cols)
+	gHi, gLo := make([]float64, cols), make([]float64, cols)
+	pHi, pLo, rHi, rLo := make([]float64, cols), make([]float64, cols), make([]float64, cols), make([]float64, cols)
+	cs := make([]uint32, cols)
+	for k := 0; k < cols; k++ {
+		t := v0 + (v1-v0)*(float64(k)+0.5)/float64(cols)
+		g := envAt(e, t*dur, off)
+		xs[k] = ex(t)
+		gHi[k], gLo[k] = y(hi[k]), y(lo[k])
+		pHi[k], pLo[k] = y(hi[k]*g), y(lo[k]*g)
+		// the body stays inside the column's own values: zoomed out it is
+		// the loud middle of the sound; zoomed in (a column inside one
+		// cycle) it shrinks onto the wave instead of mirroring it
+		r := rms[k]
+		rHi[k], rLo[k] = y(math.Min(r, hi[k])*g), y(math.Max(-r, lo[k])*g)
+		cs[k] = envCol(e, t*dur, off)
+	}
+	c.FillBand(xs, gHi, gLo, uDim, 0.12)
+	for k0 := 0; k0 < cols; {
+		k1 := k0 + 1
+		for k1 < cols && cs[k1] == cs[k0] {
+			k1++
+		}
+		e1 := min(cols, k1+1)
+		if e1-k0 >= 2 {
+			col := cs[k0]
+			c.FillBand(xs[k0:e1], pHi[k0:e1], pLo[k0:e1], col, 0.42)
+			c.FillBand(xs[k0:e1], rHi[k0:e1], rLo[k0:e1], gfx.Mix(col, 0xFFFFFF, 0.25), 0.75)
+			// a crisp edge on both sides: where the columns are narrower than
+			// a cycle the two edges meet and read as the wave's own line
+			c.Polyline(xs[k0:e1], pHi[k0:e1], 1, gfx.Mix(col, 0xFFFFFF, 0.3), 0.85)
+			c.Polyline(xs[k0:e1], pLo[k0:e1], 1, col, 0.7)
+		}
+		k0 = k1
+	}
 }
 
 // envWave (0.13.3): the ENV view's wave between v0 and v1. From the pad's

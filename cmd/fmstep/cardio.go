@@ -416,3 +416,45 @@ func (p *padAudio) span(v0, z float64, cols int) (lo, hi []float64, line bool, p
 	}
 	return lo, hi, false, nil, nil
 }
+
+// envSpan (0.13.5): the ENV view's picture of [f0, f1) of the stretch (0..1)
+// in cols columns, scaled by the whole stretch's peak: per column the lowest
+// and highest value and the RMS (the body of the sound); or, zoomed in past
+// about a sample per column, the samples themselves (line: vals at pos 0..1).
+func (p *padAudio) envSpan(f0, f1 float64, cols int) (lo, hi, rms []float64, line bool, pos, vals []float64) {
+	n := len(p.sig)
+	if n == 0 || cols <= 0 || f1 <= f0 {
+		return
+	}
+	pk := math.Max(1, float64(p.peak))
+	if (f1-f0)*float64(n) < float64(cols)*1.2 {
+		a := max(0, int(f0*float64(n))-1)
+		b := min(n-1, int(f1*float64(n))+1)
+		for i := a; i <= b; i++ {
+			pos = append(pos, (float64(i)+0.5)/float64(n))
+			vals = append(vals, float64(p.sig[i])/pk)
+		}
+		return nil, nil, nil, true, pos, vals
+	}
+	lo, hi, rms = make([]float64, cols), make([]float64, cols), make([]float64, cols)
+	for c := 0; c < cols; c++ {
+		a := int((f0 + (f1-f0)*float64(c)/float64(cols)) * float64(n))
+		b := int((f0 + (f1-f0)*float64(c+1)/float64(cols)) * float64(n))
+		a, b = max(0, min(n-1, a)), max(0, min(n, b))
+		if b <= a {
+			b = a + 1
+		}
+		mn, mx := int16(32767), int16(-32768)
+		step := max(1, (b-a)/2048)
+		sq, k := 0.0, 0
+		for i := a; i < b; i += step {
+			v := p.sig[i]
+			mn, mx = min(mn, v), max(mx, v)
+			sq += float64(v) * float64(v)
+			k++
+		}
+		lo[c], hi[c] = float64(mn)/pk, float64(mx)/pk
+		rms[c] = math.Sqrt(sq/float64(max(1, k))) / pk
+	}
+	return lo, hi, rms, false, nil, nil
+}
