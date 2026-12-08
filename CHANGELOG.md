@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.7 — 2026-12-07
+
+- SEQ RECORD double hits fixed (engine). A hit just before a step is played live and
+  the step is told not to play it again; that only covered the last note per track, so
+  with two pads (or a fast re-hit) the others played twice ~30 ms apart, re-triggering
+  the pad under itself. Every note played live onto a step is now covered.
+- Overdubbing a pad that is already on the step: a hit that lands just after the step
+  played it (within 90 ms) no longer re-triggers it; the step keeps the hit's velocity.
+
 ## 0.13.6 — 2026-12-07
 
 - ENV's left edge: zooming on ATTACK holds the very start of the sound on the left edge
