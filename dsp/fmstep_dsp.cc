@@ -489,8 +489,9 @@ struct Track {
   float lock[T_COUNT];
   bool lock_on[T_COUNT];
   float buf[kBlock];
-  long skip_k = -1;  // absolute step whose note was already played live while recording
-  int skip_note = -1;  // 0.9.49: that note only (the step's other notes still play)
+  long skip_k = -1;  // absolute step whose notes were already played live while recording
+  int skip_note[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  // 0.13.7: every note played live onto it (was one)
+  int skip_n = 0;
   float comp_env = 0, comp_g = 1;  // 0.9.41 GAIN + COMP
 };
 static Track g_trk[kTracks];
@@ -746,16 +747,21 @@ static void FireStep(const Ev& e) {
   ClearLocks(e.track);
   for (int i = 0; i < kLocks; ++i)
     if (st.lp[i] >= 0 && st.lp[i] < T_COUNT) { tr.lock[st.lp[i]] = st.lv[i]; tr.lock_on[st.lp[i]] = true; }
-  int skip = -1;
-  if (tr.skip_k == e.k) { tr.skip_k = -1; skip = tr.skip_note; }
+  int skip[8], ns = 0;
+  if (tr.skip_k == e.k) {
+    for (int i = 0; i < tr.skip_n; ++i) skip[ns++] = tr.skip_note[i];
+    tr.skip_k = -1;
+    tr.skip_n = 0;
+  }
+  auto skipped = [&](int n) { for (int i = 0; i < ns; ++i) if (skip[i] == n) return true; return false; };
   if (!st.on || tr.muted) return;
   bool first = true;
   if (e.track >= kSynthTracks && PadSilenced(e.track, NotePad(st.note))) first = false;
-  if (first && st.note != skip) FireNote(e, st.note, st.vel);
+  if (first && !skipped(st.note)) FireNote(e, st.note, st.vel);
   for (int x = 0; x < st.xc && x < kExt; ++x) {  // 0.9.49: the step's other notes
     const int n = st.xn[x];
     if (e.track >= kSynthTracks && PadSilenced(e.track, NotePad(n))) continue;
-    if (n != skip) FireNote(e, n, st.xv[x] / 255.0f);
+    if (!skipped(n)) FireNote(e, n, st.xv[x] / 255.0f);
   }
 }
 
@@ -766,7 +772,7 @@ static void SeqStop() {
     if (e.used && e.kind == EV_OFF) VoiceOff(e.voice, e.stamp);
     e.used = false;
   }
-  for (int t = 0; t < kTracks; ++t) { ClearLocks(t); g_trk[t].skip_k = -1; }
+  for (int t = 0; t < kTracks; ++t) { ClearLocks(t); g_trk[t].skip_k = -1; g_trk[t].skip_n = 0; }
   for (auto& h : g_seq.rec) h.on = false;
   g_pos.store(-1);
   g_song_pos.store(-1);
@@ -827,9 +833,12 @@ static void SetLock(Step& st, int p, float v, int* slot_out) {
 }
 
 // Live recording: put the note on the nearest step (or keep its timing when
-// quantise is off). The note itself is played live by the caller.
-static void RecNoteOn(int t, int note, float vel) {
-  if (!g_seq.playing || note < 0 || note > 255) return;
+// quantise is off). The note itself is played live by the caller, unless
+// this returns false (0.13.7): the hit landed just after a step that already
+// plays this very note and has just played it, so it is already sounding.
+// Playing it again too would be a flam (and a pad re-triggered under itself).
+static bool RecNoteOn(int t, int note, float vel) {
+  if (!g_seq.playing || note < 0 || note > 255) return true;
   int p = g_seq.cur_pat, s = g_seq.cur_step;
   int len = g_pat[p].len;
   double t0 = g_seq.cur_k + SwingOffset(s);
@@ -841,7 +850,20 @@ static void RecNoteOn(int t, int note, float vel) {
   if (G(G_REC_QUANT) > 0.5f) micro = 0;
   micro = std::max(-0.45, std::min(0.45, micro));
   Step& st = g_pat[p].s[t][step];
-  if (next) { g_trk[t].skip_k = g_seq.cur_k + 1; g_trk[t].skip_note = note; }  // already scheduled: don't play it twice
+  bool had = st.on && st.note == note;
+  for (int x = 0; st.on && x < st.xc && x < kExt; ++x) if (st.xn[x] == note) had = true;
+  bool play = true;
+  if (next) {  // already scheduled: don't play it twice (0.13.7: every note hit onto it, not just the last)
+    Track& tr = g_trk[t];
+    if (tr.skip_k != g_seq.cur_k + 1) { tr.skip_k = g_seq.cur_k + 1; tr.skip_n = 0; }
+    bool in = false;
+    for (int i = 0; i < tr.skip_n; ++i) if (tr.skip_note[i] == note) in = true;
+    if (!in && tr.skip_n < 8) tr.skip_note[tr.skip_n++] = note;
+  } else if (had && !g_trk[t].muted) {
+    const double secs = (g_seq.pos - t0) * 60.0 / (Bpm() * 4.0);
+    if (secs >= 0 && secs < 0.09) play = false;  // the step just played it: it is sounding now
+  }
+  if (g_trace) printf("RECHIT track=%d note=%d step=%d next=%d had=%d play=%d\n", t, note, step, (int)next, (int)had, (int)play);
   g_seq.rec[note] = {true, p, step, g_seq.pos};
   // 0.9.49: a step that already plays another note gets this one too (a
   // chord, or another pad on a sample track) instead of losing what was there
@@ -854,7 +876,7 @@ static void RecNoteOn(int t, int note, float vel) {
       st.xv[have] = (uint8_t)lrintf(std::max(0.0f, std::min(1.0f, vel)) * 255.0f);
       g_reps.Push({'X', p, t, step, note, vel, 0});
     }
-    return;
+    return play;
   }
   const bool was = st.on;
   st.on = true;
@@ -862,6 +884,7 @@ static void RecNoteOn(int t, int note, float vel) {
   st.vel = vel;
   if (!was) { st.gate = 0.5f; st.micro = (float)micro; st.xc = 0; }
   g_reps.Push({'R', p, t, step, note, vel, was ? st.micro : (float)micro});
+  return play;
 }
 
 static void RecNoteOff(int t, int note) {
@@ -2103,8 +2126,7 @@ static void Handle(const Cmd& c) {
     case OP_KILL: if (g_kill == 0) g_kill = 1; break;
     case OP_MUTE: if (c.i[0] >= 0 && c.i[0] < kTracks) g_trk[c.i[0]].muted = c.i[1] != 0; break;
     case OP_REC_ON:
-      NoteOn(c.i[1], c.i[0], c.f[0]);
-      RecNoteOn(c.i[1], c.i[0], c.f[0]);
+      if (RecNoteOn(c.i[1], c.i[0], c.f[0])) NoteOn(c.i[1], c.i[0], c.f[0]);
       break;
     case OP_REC_OFF:
       NoteOff(c.i[1], c.i[0]);
