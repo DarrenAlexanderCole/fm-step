@@ -2,7 +2,7 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
-## 0.13.7 — 2026-12-07
+## 0.13.7 — SEQ RECORD no longer double-triggers pads (8 Dec 2026)
 
 - SEQ RECORD double hits fixed (engine). A hit just before a step is played live and
   the step is told not to play it again; that only covered the last note per track, so
@@ -11,7 +11,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
 - Overdubbing a pad that is already on the step: a hit that lands just after the step
   played it (within 90 ms) no longer re-triggers it; the step keeps the hit's velocity.
 
-## 0.13.6 — 2026-12-07
+## 0.13.6 — ENV keeps the start of the sound in view and shows where there's more (8 Dec 2026)
 
 - ENV's left edge: zooming on ATTACK holds the very start of the sound on the left edge
   (it used to creep a few ms in and cut the onset off). The start of the sound is marked
@@ -19,7 +19,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   arrow (more sound that way). Close up, the samples are cut exactly at the frame instead
   of being drawn past it.
 
-## 0.13.5 — 2026-12-07
+## 0.13.5 — ENV shows the real wave when zoomed (8 Dec 2026)
 
 - ENV draws the sound itself: from the pad's audio in memory (the same copy TRIM
   uses), signed, with the body of the sound (RMS) brighter inside the peaks. Zoomed
@@ -27,7 +27,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   the samples as a line. Each envelope stage keeps its colour; the unshaped wave
   stays faint behind.
 
-## 0.13.4 — 2026-12-07
+## 0.13.4 — DATA zooms ENV by hand and no longer changes pads (7 Dec 2026)
 
 - DATA no longer scrolls from pad to pad in the sampler (CHOP pages and the PAD MAP):
   pads pick the pad, so DATA is free for menus and control.
@@ -37,7 +37,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   glide is quick (about 80 ms). If a knob moves its point out of a zoomed view, the view
   slides to keep it in sight.
 
-## 0.13.3 — 2026-12-07
+## 0.13.3 — smooth ENV zoom (7 Dec 2026)
 
 - ENV zoom is smooth: each pad keeps fine peaks, so the zoomed wave never shows as
   stretched blocks while it moves; when the view is closer than those, the samples
@@ -46,7 +46,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   only re-frames when the point nears an edge, gliding in zoom and position together.
 - The wave is drawn as smooth filled shapes with soft edges instead of a line per pixel.
 
-## 0.13.2 — 2026-12-07
+## 0.13.2 — MIDI IN names its ports reliably and logs the first note (7 Dec 2026)
 
 - MIDI IN: on the MPC the port-name query comes back empty, so FM-STEP now names
   each port from /proc/asound/cards and reliably skips the MPC's own control surface.
