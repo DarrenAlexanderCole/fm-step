@@ -506,7 +506,16 @@ func (a *app) envZoom(d int) {
 	nz := math.Max(0.0015, math.Min(1, z*math.Pow(1.18, -float64(d))))
 	at := math.Max(t0, math.Min(t1, a.pui.envNode))
 	f := (at - t0) / z
-	a.envSetView(at-f*nz, nz)
+	np := at - f*nz
+	// 0.13.6: close to an end of the sound, hold on that end: zooming on
+	// ATTACK keeps the very start of the sound on the left edge instead of
+	// creeping a few ms in and cutting the onset off
+	if np < nz*0.25 {
+		np = 0
+	} else if np+nz > 1-nz*0.25 {
+		np = 1 - nz
+	}
+	a.envSetView(np, nz)
 	if nz >= 1 {
 		a.pui.envZ = 1
 	}
@@ -1483,6 +1492,24 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 			px := ex(p)
 			c.Line(px, y0+14, px, y0+h-10, 1.2, shLime, 0.9)
 		}
+		// 0.13.6: when the view doesn't reach an end of the sound, that edge
+		// fades out with an arrow: more sound that way, not a cut-off screen.
+		// At the true start a solid line marks where the sound begins.
+		edge := func(xe float64, dir float64) {
+			for k := 0; k < 12; k++ {
+				c.Rect(xe+dir*float64(k)+math.Min(0, dir), y0+8, 1, h-16, uBG, 0.55*(1-float64(k)/12))
+			}
+			cy := y0 + 16
+			c.Poly([]float64{xe + dir*2, xe + dir*7, xe + dir*7}, []float64{cy, cy - 4, cy + 4}, uText, 0.8)
+		}
+		if v0 > 1e-6 {
+			edge(x0+8, 1)
+		} else {
+			c.Line(x0+8, y0+12, x0+8, y0+h-12, 1, uDim, 0.6)
+		}
+		if v1 < 1-1e-6 {
+			edge(x0+w-8, -1)
+		}
 		c.Text(x0+10, y0+h-7, secsShow(v0*dur), gfx.Small, uDim, gfx.Left|gfx.Mid)
 		c.Text(x0+w-10, y0+h-7, secsShow(v1*dur), gfx.Small, uDim, gfx.Right|gfx.Mid)
 		if zoomed {
@@ -1541,26 +1568,49 @@ func (a *app) envDrawReal(c *gfx.Canvas, pa *padAudio, e padEnv, s *padSlot, v0,
 	lo, hi, rms, line, pos, vals := pa.envSpan(f0, f1, cols)
 	y := func(v float64) float64 { return mid - v*amp }
 	if line {
-		n := len(pos)
+		// 0.13.6: only what is inside the view, cut exactly at its edges
+		// (the samples just outside used to be drawn past the frame)
+		ts := make([]float64, len(pos))
+		for k := range pos {
+			ts[k] = toT(pos[k])
+		}
+		if s.Rev {
+			for l, r := 0, len(ts)-1; l < r; l, r = l+1, r-1 {
+				ts[l], ts[r], vals[l], vals[r] = ts[r], ts[l], vals[r], vals[l]
+			}
+		}
+		var tt, vv []float64
+		for k := range ts {
+			if ts[k] < v0 || ts[k] > v1 {
+				continue
+			}
+			if len(tt) == 0 && k > 0 && ts[k-1] < v0 { // the left edge
+				f := (v0 - ts[k-1]) / (ts[k] - ts[k-1])
+				tt, vv = append(tt, v0), append(vv, vals[k-1]+(vals[k]-vals[k-1])*f)
+			}
+			tt, vv = append(tt, ts[k]), append(vv, vals[k])
+			if k+1 < len(ts) && ts[k+1] > v1 { // the right edge
+				f := (v1 - ts[k]) / (ts[k+1] - ts[k])
+				tt, vv = append(tt, v1), append(vv, vals[k]+(vals[k+1]-vals[k])*f)
+			}
+		}
+		n := len(tt)
+		if n < 2 {
+			return
+		}
 		xs, ys, gs := make([]float64, n), make([]float64, n), make([]float64, n)
 		cs := make([]uint32, n)
-		for k := range pos {
-			t := toT(pos[k])
-			g := envAt(e, t*dur, off)
-			xs[k], ys[k], gs[k] = ex(t), y(vals[k]*g), y(vals[k])
-			cs[k] = envCol(e, t*dur, off)
-		}
-		if s.Rev { // left to right
-			for l, r := 0, n-1; l < r; l, r = l+1, r-1 {
-				xs[l], xs[r], ys[l], ys[r], gs[l], gs[r], cs[l], cs[r] = xs[r], xs[l], ys[r], ys[l], gs[r], gs[l], cs[r], cs[l]
-			}
+		for k := range tt {
+			g := envAt(e, tt[k]*dur, off)
+			xs[k], ys[k], gs[k] = ex(tt[k]), y(vv[k]*g), y(vv[k])
+			cs[k] = envCol(e, tt[k]*dur, off)
 		}
 		c.Polyline(xs, gs, 1, uDim, 0.35)
 		for k := 1; k < n; k++ {
 			c.Line(xs[k-1], ys[k-1], xs[k], ys[k], 1.4, gfx.Mix(cs[k], 0xFFFFFF, 0.2), 0.95)
 		}
-		if n > 1 && xs[1]-xs[0] >= 4 {
-			for k := range xs {
+		if n > 2 && xs[2]-xs[1] >= 4 {
+			for k := 1; k < n-1; k++ { // no dots on the cut edges
 				c.Circle(xs[k], ys[k], 1.7, cs[k], 1)
 			}
 		}

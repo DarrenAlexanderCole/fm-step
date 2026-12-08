@@ -55,3 +55,44 @@ func TestEnvRealWave(t *testing.T) {
 		t.Fatal("2 ms over 288 columns should draw the samples")
 	}
 }
+
+// 0.13.6: zooming on ATTACK keeps the start of the sound on the left edge;
+// a view inside the sound shows that there is more on each side
+func TestEnvEdges(t *testing.T) {
+	sd := t.TempDir()
+	t.Setenv("FMSTEP_SD", sd)
+	a := newTestApp(t)
+	a.padsInit()
+	p := filepath.Join(sd, "drums.wav")
+	drumTake(t, p, 2)
+	s := a.pslot(a.padSel())
+	s.Path, s.Start, s.Len, s.In, s.Out = p, 0, 2, 0, 1
+	s.Env.A, s.Env.D, s.Env.S, s.Env.R = 0.25, 0.3, 0.5, 0.3
+	a.samplerOpen(smpShaper)
+	a.pui.page = pageEnv
+	a.smp.envKnob = 0
+	settle := func() {
+		for k := 0; k < 14; k++ {
+			a.draw()
+			cardQuiet()
+		}
+	}
+	settle()
+	for k := 0; k < 30; k++ {
+		a.pui.dataAt = time.Time{}
+		a.smpData(1)
+		if t0, _ := a.envTarget(); t0 != 0 {
+			t.Fatalf("zoom %d: the view left the start (%.5f)", k, t0)
+		}
+	}
+	settle()
+	shotPNG(t, a, "v0136-env-start")
+	a.shift = true
+	for k := 0; k < 6; k++ {
+		a.pui.dataAt = time.Time{}
+		a.smpData(1)
+	}
+	a.shift = false
+	settle()
+	shotPNG(t, a, "v0136-env-inside")
+}
