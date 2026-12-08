@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.13.6 — 2026-12-07
+
+- ENV's left edge: zooming on ATTACK holds the very start of the sound on the left edge
+  (it used to creep a few ms in and cut the onset off). The start of the sound is marked
+  with a line; when the view doesn't reach an end of the sound, that edge fades with an
+  arrow (more sound that way). Close up, the samples are cut exactly at the frame instead
+  of being drawn past it.
+
 ## 0.13.5 — 2026-12-07
 
 - ENV draws the sound itself: from the pad's audio in memory (the same copy TRIM
