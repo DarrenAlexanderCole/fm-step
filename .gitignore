@@ -10,3 +10,9 @@ __pycache__/
 ._*
 test-logs/
 /fmstep
+
+# local only: instrument manuals (third-party PDFs), card backups, logs
+Instruments/
+backups/
+stop-journal-*.txt
+dsp/*.s

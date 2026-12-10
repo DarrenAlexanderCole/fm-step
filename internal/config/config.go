@@ -19,8 +19,9 @@ type Config struct {
 	StockExe     string
 	Systemctl    string
 	RebootCmd    []string
-	BootGoodUnit string // 0.9.38: the stock oneshot that tells the bootloader this boot is good
-	ExitMode     string // 0.9.37: "restart" (Exit to Stock restarts the MPC into stock) or "restore" (hands back in place)
+	PoweroffCmd  []string // 0.14.3: SHIFT + STOP, then PLAY
+	BootGoodUnit string   // 0.9.38: the stock oneshot that tells the bootloader this boot is good
+	ExitMode     string   // 0.9.37: "restart" (Exit to Stock restarts the MPC into stock) or "restore" (hands back in place)
 
 	ReadyTimeout           time.Duration // app must send 'R' within this time
 	HeartbeatTimeout       time.Duration // max gap between heartbeats once ready
@@ -46,6 +47,7 @@ func Defaults() Config {
 		StockExe:     "/usr/bin/MPC Sample",
 		Systemctl:    "/usr/bin/systemctl",
 		RebootCmd:    []string{"/usr/bin/systemctl", "reboot"},
+		PoweroffCmd:  []string{"/usr/bin/systemctl", "poweroff"},
 		ExitMode:     "restore",
 		BootGoodUnit: "az07-reset-bootcount.service",
 
@@ -135,6 +137,8 @@ func (c *Config) set(k, v string) error {
 		c.Systemctl = v
 	case "reboot_cmd":
 		c.RebootCmd = strings.Fields(v)
+	case "poweroff_cmd":
+		c.PoweroffCmd = strings.Fields(v)
 	case "boot_good_unit":
 		c.BootGoodUnit = v
 	case "exit_mode":

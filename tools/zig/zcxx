@@ -1,0 +1,10 @@
+#!/bin/sh
+# FM-STEP: the engine on a Mac with zig (no Docker): PATH="$PWD/tools/zig:$PATH" CXX=zcxx STRIP=true sh dsp/build.sh
+# zig c++ for the MPC (arm64 Linux, static musl); translates build.sh's -mcpu spelling
+args=""
+for a in "$@"; do
+  case "$a" in -mcpu=cortex-a55) a=-mcpu=cortex_a55 ;; esac
+  set -- "$@" "$a"; shift
+done
+case " $* " in *" -c "*) ;; *) set -- "$@" -s ;; esac
+exec zig c++ -target aarch64-linux-musl "$@"

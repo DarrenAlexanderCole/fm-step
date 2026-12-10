@@ -204,6 +204,15 @@ func (a *app) drawTracksV2(c *gfx.Canvas) {
 	}
 	// what the knobs do here, with values for the selected track
 	hint := "K1 LEVEL · K2 SEND A · K3 SEND B  ·  SHIFT + K1: PAN"
+	if a.shift { // 0.15.1
+		hint = "SHIFT + K1 PAN · K2 IN THE ROOM · K3 SPEAKER  ·  ROOM ON GLOBAL"
+		if seq.IsSample(a.proj.Track) {
+			hint = "SHIFT + K1 PAN · K2 IN THE ROOM  ·  ROOM ON GLOBAL"
+		}
+	}
+	if a.sq.eraseHeld {
+		hint = "ERASE + PAD: RESET THAT TRACK'S EFFECTS"
+	}
 	if kk, _ := a.turning(); kk >= 0 {
 		pr := a.knobParam(kk)
 		hint = fmt.Sprintf("T%d  %s  %s", a.proj.Track+1, pr.label, pr.show(a.val(pr.key)))
@@ -589,13 +598,16 @@ func (a *app) drawSoundsV2(c *gfx.Canvas) {
 func (a *app) drawExitV2(c *gfx.Canvas) {
 	c.RoundRect(8, 30, 304, 192, 16, 0x2A0F0B, 1)
 	c.RoundRectLine(8, 30, 304, 192, 16, 1.4, uRed, 0.8)
-	c.Text(160, 66, "EXIT TO STOCK?", gfx.Big, uText, gfx.Center|gfx.Mid)
-	c.RoundRect(86, 92, 148, 26, 13, uRed, 1)
-	c.Text(160, 105, "PRESS STOP TO EXIT", gfx.Label, uBG, gfx.Center|gfx.Mid)
-	c.Text(160, 134, "ANY OTHER BUTTON CANCELS", gfx.Body, uDim, gfx.Center|gfx.Mid)
-	c.Line(40, 154, 280, 154, 1, 0x4A2520, 1)
-	c.Text(160, 172, "YOUR PROJECT AND SOUNDS ARE SAVED.", gfx.Small, uDim, gfx.Center|gfx.Mid)
-	c.Text(160, 186, "THE NORMAL MPC SOFTWARE RETURNS IN ABOUT 10 S.", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	c.Text(160, 60, "LEAVE FM-STEP?", gfx.Big, uText, gfx.Center|gfx.Mid)
+	c.RoundRect(22, 82, 134, 26, 13, uRed, 1)
+	c.Text(89, 95, "STOP: EXIT TO MPC", gfx.Label, uBG, gfx.Center|gfx.Mid)
+	c.RoundRectLine(164, 82, 134, 26, 13, 1.4, uRed, 1) // 0.14.3
+	c.Text(231, 95, "PLAY: POWER OFF", gfx.Label, uText, gfx.Center|gfx.Mid)
+	c.Text(160, 130, "ANY OTHER BUTTON CANCELS", gfx.Body, uDim, gfx.Center|gfx.Mid)
+	c.Line(40, 150, 280, 150, 1, 0x4A2520, 1)
+	c.Text(160, 168, "YOUR PROJECT AND SOUNDS ARE SAVED FIRST.", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	c.Text(160, 182, "EXIT: THE NORMAL MPC SOFTWARE IN ABOUT 10 S.", gfx.Small, uDim, gfx.Center|gfx.Mid)
+	c.Text(160, 196, "POWER OFF: THE MPC SWITCHES OFF.", gfx.Small, uDim, gfx.Center|gfx.Mid)
 }
 
 // mixLevel: track t's level (0..1 over -48..0 dB, falling smoothly) and its

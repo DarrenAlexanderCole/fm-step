@@ -30,12 +30,13 @@ const (
 
 // GlobalKeys are engine parameters shared by all tracks (stored in the
 // project, not in sounds).
-var GlobalKeys = []string{"tempo", "swing", "rec_quant", "delay_div", "delay_feedback", "delay_tone", "reverb_size", "reverb_tone", "key_root", "key_scale"}
+var GlobalKeys = []string{"tempo", "swing", "rec_quant", "delay_div", "delay_feedback", "delay_tone", "reverb_size", "reverb_tone", "key_root", "key_scale", "room_amt", "room_size"}
 
 var GlobalDefaults = map[string]float64{
 	"tempo": 94, "swing": 0, "rec_quant": 0, // 0.9.43: swing and rec quant start off "delay_div": 5, "delay_feedback": 0.55,
 	"delay_tone": 0.4, "reverb_size": 0.55, "reverb_tone": 0.45,
 	"key_root": 0, "key_scale": 0, // 0.9.41: the key the pads play in (0 = C, CHROMATIC: as before)
+	"room_amt": 0, "room_size": 0.4, // 0.15.1 one room (GLOBAL, ROOM): off until turned up
 }
 
 func IsGlobal(k string) bool { _, ok := GlobalDefaults[k]; return ok }
@@ -329,7 +330,11 @@ func (p *Project) UnmarshalJSON(b []byte) error {
 	p.Name = j.Name
 	for i := 0; i < Tracks && i < len(j.Tracks); i++ {
 		tr := j.Tracks[i]
+		_, placed := tr.Sound.P["room_pos"]
 		tr.Sound = sound.Complete(tr.Sound)
+		if IsSample(i) && !placed { // 0.15.1: sample tracks start out of the room (a resampled mix has its room already)
+			tr.Sound.P["room_pos"] = 0
+		}
 		if tr.Note < 0 || tr.Note > 127 {
 			tr.Note = 60
 		}
@@ -408,6 +413,7 @@ func New() *Project {
 		p.Tracks[i] = Track{Sound: sound.Complete(sound.Preset{Name: "INIT"}), Note: 60}
 		if IsSample(i) {
 			p.Tracks[i] = Track{Sound: sound.Complete(sound.Preset{Name: "BANK " + string(rune('A'+i-Synths))}), Note: 36}
+			p.Tracks[i].Sound.P["room_pos"] = 0 // 0.15.1: out of the room until placed
 		}
 	}
 	for i := range p.Pat {

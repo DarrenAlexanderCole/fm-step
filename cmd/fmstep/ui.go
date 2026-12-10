@@ -15,6 +15,7 @@ import (
 	"fmstep/internal/gfx"
 	"fmstep/internal/panel"
 	"fmstep/internal/seq"
+	"fmstep/internal/sound"
 )
 
 const (
@@ -88,6 +89,9 @@ func (a *app) uiHeader(c *gfx.Canvas) {
 	c.RoundRect(6, 6, 18, 14, 7, tcol(t), 1)
 	c.Text(15, 13, fmt.Sprintf("%d", t+1), gfx.Label, uBG, gfx.Center|gfx.Mid)
 	name := a.preset.Name
+	if k := a.instKind(); k >= 0 && sound.InstOwnName[k] { // 0.14.0: a redone instrument first (THUD · TAURUS)
+		name = instDefs[k].name + " · " + name
+	}
 	if seq.IsSample(t) { // 0.11.0: a sample track: the bank on the pads (it holds A-H)
 		name = "SAMPLES · BANK " + bankName(a.trackBank(t))
 	}
@@ -749,15 +753,19 @@ func (a *app) graphGlobal(c *gfx.Canvas, col uint32) {
 	c.Dots(gx0+8, gy0+8+(5-pitch)*7, bpm, dotGlyph, pitch, uText, 0x26271F)
 	c.Text(gx0+8+float64(len(bpm))*6*pitch+4, gy0+38, "BPM", gfx.Label, uDim, gfx.Left|gfx.Mid)
 	n := int(a.val("voices"))
-	for i := 0; i < 6; i++ {
-		x := gx1 - 90 + float64(i)*14
+	for i := 0; i < 12; i++ { // 0.14.9: up to 12, two rows of 6
+		x, y := gx1-90+float64(i%6)*14, gy0+12+float64(i/6)*11
 		if i < n {
-			c.Circle(x, gy0+18, 4.5, col, 1)
+			c.Circle(x, y, 4, col, 1)
 		} else {
-			c.Ring(x, gy0+18, 4, 1, uFaint, 1)
+			c.Ring(x, y, 3.5, 1, uFaint, 1)
 		}
 	}
-	c.Text(gx1-90-6, gy0+34, "VOICES", gfx.Label, uDim, gfx.Left|gfx.Mid)
+	vl := "VOICES"
+	if u := int(a.val("unison")); u > 1 {
+		vl = fmt.Sprintf("VOICES  x%d UNISON", u)
+	}
+	c.Text(gx1-90-6, gy0+34, vl, gfx.Label, uDim, gfx.Left|gfx.Mid)
 	lv := a.val("level")
 	c.RoundRect(gx1-96, gy0+50, 86, 5, 2.5, uPanel2, 1)
 	c.RoundRect(gx1-96, gy0+50, 86*lv, 5, 2.5, col, 1)

@@ -23,13 +23,13 @@ func TestOscLayersMiddleButton(t *testing.T) {
 	a.setMode(modePlay)
 	a.ui.scope = 0
 	a.selectTrack(5)
-	a.instLoad(5, 0) // MONO SYNTH
+	a.instLoad(5, 0) // MOD26 (0.14.0; was MONO SYNTH)
 	a.pageIdx = pageIndex("OSCILLATOR")
-	if a.cur(0).key != "o1" || pages[a.pageIdx].title != "OSC 1" {
+	if a.cur(0).key != "o1" || pages[a.pageIdx].title != "VCO 1" {
 		t.Fatalf("osc 1: %q %q", a.cur(0).key, pages[a.pageIdx].title)
 	}
 	a.onButton(controls.BtnScreenMiddle, true)
-	if a.cur(0).key != "x10" || a.cur(2).label != "LEVEL" || pages[a.pageIdx].title != "OSC 2" {
+	if a.cur(0).key != "x10" || a.cur(2).label != "LEVEL" || pages[a.pageIdx].title != "VCO 2" {
 		t.Fatalf("osc 2: %q", a.cur(0).key)
 	}
 	before := a.preset.P["x10"]
@@ -40,15 +40,16 @@ func TestOscLayersMiddleButton(t *testing.T) {
 	}
 	a.onButton(controls.BtnScreenMiddle, true)
 	a.onButton(controls.BtnScreenMiddle, true)
+	a.onButton(controls.BtnScreenMiddle, true) // MOD26 has 4 layers: VCO 1-3, MOD
 	if a.cur(0).key != "o1" {
-		t.Fatal("did not wrap to OSC 1")
+		t.Fatal("did not wrap to VCO 1")
 	}
 	if a.ui.scope != 0 {
 		t.Fatal("the middle button turned the scope on")
 	}
-	// 0.9.43: SHIFT knobs start at K3 (two-hand reach): FINE on SHIFT + K3
+	// 0.9.43: SHIFT knobs start at K3 (two-hand reach): MOD26's GLIDE on SHIFT + K3
 	a.shift = true
-	if a.cur(2).label != "FINE" {
+	if a.cur(2).label != "GLIDE" {
 		t.Fatalf("SHIFT+K3 %q", a.cur(2).label)
 	}
 	a.shift = false
@@ -56,28 +57,30 @@ func TestOscLayersMiddleButton(t *testing.T) {
 	if a.cur(0).steps != 0 || shapeName(0.5) != "SAW" || shapeName(0.6) != "SAW>SQUARE" || shapeName(1) != "PULSE 8%" {
 		t.Fatal(shapeName(0.6), shapeName(1))
 	}
-	// FM: four operators
+	// FM: six operators (0.14.5, the DX7's)
 	a.instLoad(6, 0)
 	a.oscLayerSel[a.proj.Track] = 0
-	for i := 1; i < 4; i++ {
+	for i := 1; i < 6; i++ {
 		a.onButton(controls.BtnScreenMiddle, true)
 	}
-	if pages[a.pageIdx].title != "OP 4" || a.cur(0).label != "RATIO" {
+	if pages[a.pageIdx].title != "OP 6" || a.cur(0).label != "RATIO" {
 		t.Fatalf("FM %q", pages[a.pageIdx].title)
 	}
-	// WAVETABLE: one layer; the middle button does its old job
+	// WAVY: six layers too, the last its filter envelope
 	a.instLoad(7, 0)
-	a.onButton(controls.BtnScreenMiddle, true)
-	if a.ui.scope == 0 {
-		t.Fatal("WAVETABLE: middle should still flip the scope")
+	a.oscLayerSel[a.proj.Track] = 0
+	for i := 1; i < 6; i++ {
+		a.onButton(controls.BtnScreenMiddle, true)
 	}
-	a.ui.scope = 0
+	if pages[a.pageIdx].title != "FILT EG" || a.ui.scope != 0 {
+		t.Fatalf("WAVY %q", pages[a.pageIdx].title)
+	}
 	// INSTRUMENT K2 steps through as many sounds as the synth has
-	a.instLoad(3, 0)
+	a.instLoad(0, 0)
 	a.pageIdx = pageIndex("INSTRUMENT")
 	a.syncPages()
-	if n := a.cur(1).count(); n != len(sound.InstSounds[3]) || n < 9 {
-		t.Fatalf("NOISE sounds %d", n)
+	if n := a.cur(1).count(); n != len(sound.InstSounds[0]) || n < 6 {
+		t.Fatalf("NERD sounds %d", n)
 	}
 }
 
@@ -142,6 +145,10 @@ func TestRackMasterGlobal(t *testing.T) {
 		t.Fatalf("TAPE row %q", a.knobParam(0).key)
 	}
 	shotPNG(t, a, "v0941-rack-tape")
+	a.rackData(1) // 0.15.1: ROOM
+	if a.knobParam(0).key != "room_size" {
+		t.Fatalf("ROOM row %q", a.knobParam(0).key)
+	}
 	a.rackData(1) // 0.10.3: MUTE GROUPS
 	if a.knobParam(0).key != "pad_group_start" {
 		t.Fatalf("mute groups row %q", a.knobParam(0).key)
