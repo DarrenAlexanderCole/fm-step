@@ -17,3 +17,7 @@ Ready-made here (v0.10.1): stories `fm-step-story-pickup.mp4`, `-visualizer.mp4`
 Videos for sites that take a link: GitHub's raw links download instead of playing, so use the GitHub Pages copies, e.g. `https://darrenalexandercole.github.io/fm-step/press/media/video/fm-step-square-pickup.mp4`.
 
 Credit line to use with posts: *Boots with HS Boot by Henry Skillz* (github.com/Holla-Back-Entertainment/hs-boot-loader).
+
+## Release story (9:16)
+
+`promo/story/release-1.png` is the release card on its own (FM-STEP × HS Boot by Henry Skillz, live and ready to test); `release-2.png` (power on, pick the record) and `release-3.png` (try it, tell us what breaks) follow it. Rebuild with `python3 tools/release_story.py promo/story`.
