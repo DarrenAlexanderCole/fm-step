@@ -2,7 +2,7 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
-## 0.15.3 — not released yet (the `next` line)
+## 0.15.3 — MIXTAPE takes play back at the level they were recorded; GLOBAL ROOM has each track's SPEAKER (10 Dec 2026)
 
 - **A MIXTAPE take on a pad sounds as it was recorded.** A take is the mix after MASTER LEVEL and
   the take's LEVEL; a pad plays at half and goes through MASTER LEVEL again. On 0.15.2 a take came
@@ -17,7 +17,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
 - **GLOBAL › ROOM: K2 is the selected track's SPEAKER, SHIFT + K2 where it stands.** They were
   only on the MIXER (SHIFT + K3, SHIFT + K2), so the ROOM row's K2 looked dead.
 
-## 0.15.2 — on the test card 2026-12-10 (the `next` line)
+## 0.15.2 — IN THE ROOM and SPEAKER turn straight away; sample tracks start out of the room (10 Dec 2026)
 
 - **SHIFT + K2 and SHIFT + K3 on the MIXER turn straight away.** IN THE ROOM and SPEAKER move from
   where they are, as far as the knob turns (0.15.1 used the pick-up, so the knob did nothing until
@@ -27,7 +27,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   already has its room in it; on 0.15.1 a sample track played it back 35% into the room, darker
   and through the room a second time, so it sounded different from what was recorded.
 
-## 0.15.1 — on the test card 2026-12-10 (the `next` line)
+## 0.15.1 — One room: a SPEAKER per instrument track and one shared room for every track (10 Dec 2026)
 
 - **One room.** Every track now stands in one shared room (RACK › GLOBAL › **ROOM**: SIZE and
   AMOUNT, saved with the project, OFF in a new one): early reflections off the walls into a short,
@@ -41,7 +41,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
 - With ROOM off and every speaker on DIRECT the engine renders sample for sample as 0.15.0.
   Offline, the room and six speakers cost a few percent of a block.
 
-## 0.15.0 — on the test card 2026-12-10 (the `next` line)
+## 0.15.0 — The instruments' analog stages 4x oversampled, with a governor that keeps it safe (10 Dec 2026)
 
 - **The analog stages at 4x.** The filters and the drives and output stages around them in
   99OB, THUD, FBOX, MOD26 and WAVY, and NERD's tube drive, now run at 4x the rate (192 kHz)
@@ -57,7 +57,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   `OS 0` is the old 1x path, sample for sample 0.14.9; USB LINK `/sys?os=0` and `?os=1`
   switch it until the next start, to compare on the MPC.
 
-## 0.14.9 — on the test card 2026-12-09 (the `next` line)
+## 0.14.9 — More voices: up to 12 per track, UNISON and SPREAD (9 Dec 2026)
 
 - **More voices.** The engine has 32 voices (was 12), and VOICES on INSTRUMENT goes to 12
   notes per track (was 6). Measured on the MPC with 0.14.8, the cores take about three quarters
@@ -69,7 +69,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   (so 4 notes at UNISON 4 take 16 voices). Every sound starts at UNISON 1, which renders sample
   for sample as 0.14.8.
 
-## 0.14.8 — on the test card 2026-12-09 (the `next` line)
+## 0.14.8 — The voices really use the MPC's other cores (9 Dec 2026)
 
 - **The helpers really use cpu2 and cpu3.** On 0.14.7 both helpers stayed on cpu1 next to the
   audio thread and never took a job (`helped=0/…` all session): the engine's C library counts
@@ -77,7 +77,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   saw one core and skipped pinning itself. The cores are now counted once, before anything is
   pinned.
 
-## 0.14.7 — on the test card 2026-12-09 (the `next` line)
+## 0.14.7 — The voices spread over the MPC's cores (9 Dec 2026)
 
 - **The voices over the cores.** The MPC Sample has four Cortex-A55s, and until now one thread
   rendered every voice on one of them (12 voices: 4–5 ms of the 5 ms period). Each 12-frame
@@ -90,7 +90,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   USB LINK /sys shows the last ones, and `/sys?par=0` / `?par=1` switches the cores off and on
   until the next start, to compare.
 
-## 0.14.6 — on the test card 2026-12-09 (the `next` line)
+## 0.14.6 — USB LINK shows the processor; MIXER: ERASE + pad resets a track's effects (9 Dec 2026)
 
 - USB LINK **/sys**: what the MPC's processor is doing, read only, as plain text. The cores and
   their clocks (governor, range), each core's load and each thread's share over a second (as
@@ -102,7 +102,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   Level, pan, sends and the pads' own effects stay; SHIFT + − undoes it. While ERASE is held
   the mixer's bottom line says so. (Pads' effects: SHIFT + KNOB FX, as before.)
 
-## 0.14.5 — on the test card 2026-12-08 (the `next` line)
+## 0.14.5 — FM (after the DX7) and WAVY (after the 3rd Wave) (8 Dec 2026)
 
 - **FM**, the seventh (FM SYNTH redone), after the Yamaha DX7: six operators and the DX7's 32
   algorithms (VOICE draws the one picked, carriers filled), FEEDBACK 0–7 (on the operator each
@@ -120,7 +120,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   PPG SWEEP, VOX STEPS, DIGI BELLS, SYNC BASS, PWM STRINGS.
 - Every track 1–8 now shows its instrument's own name.
 
-## 0.14.4 — on the test card 2026-12-08 (the `next` line)
+## 0.14.4 — NERD (Nord Electro organs) and 99OB (after the OB-X8) (8 Dec 2026)
 
 - **NERD**, the fifth (it replaces ADDITIVE, track 1), after the Nord Electro 7's organs. Nine
   drawbars resting on 0–8 (3 dB a step), four models: B3 (tonewheels, tempered as the wheels
@@ -143,7 +143,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   calibration (pitch, cutoff, envelope times) and a slow wander, as the OB-X8's knob. Sounds:
   JUMP BRASS, OB PAD, SYNC SWEEP, OB BASS, XMOD KEYS.
 
-## 0.14.3 — on the test card 2026-12-08 (the `next` line)
+## 0.14.3 — Power off from the MPC: SHIFT + STOP, then PLAY (8 Dec 2026)
 
 - **Power off.** SHIFT + STOP's screen (now LEAVE FM-STEP?) has a second choice: PLAY
   saves everything as Exit does, then switches the MPC off (`systemctl poweroff`; the
@@ -152,7 +152,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   row can't end in UPDATE MODE. If that can't be done, FM-STEP goes back to the MPC instead
   of switching off.
 
-## 0.14.2 — on the test card 2026-12-08 (the `next` line)
+## 0.14.2 — FBOX, after the Fusebox (8 Dec 2026)
 
 - **FBOX**, the fourth (it replaces NOISE, track 4), after the Analogue Solutions Fusebox.
   Three VCOs: VCO 1 and 2 go saw → square → narrow pulse. XMOD lets VCO 2's square bend
@@ -165,7 +165,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   AMOUNT. Each VCO drifts a few cents, as the analogue ones do.
 - Sounds: FUSE BASS, SYNC LEAD, XMOD ZAP, NOTCH WAH, TRILL (VCO 2 at LFO speed through XMOD).
 
-## 0.14.1 — on the test card 2026-12-08 (the `next` line)
+## 0.14.1 — DRUM, after the Pulsar-23 (8 Dec 2026)
 
 - **DRUM**, the third (it replaces GRANULAR, track 5), after the Pulsar-23's synthesis
   modules. The sound (INSTRUMENT K2) is the piece: 1 KICK, 2 SNARE, 3 HAT, 4 TOM, 5 SHAKER,
@@ -177,7 +177,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   attack / decay to the end, whatever the note length, and frees its voice when done. Put
   DRUM on more tracks (INSTRUMENT K1) for more pieces at once.
 
-## 0.14.0 — on the test card 2026-12-08 (the `next` line)
+## 0.14.0 — A new line of instruments: THUD (after the Minitaur) and MOD26 (after the ARP 2600) (8 Dec 2026)
 
 - **THUD**, the first instrument redone (it replaces BASS, track 3): a fat Moog bass after
   the Minitaur. Two VCOs (each saw to square), VCO 2 up to an octave either way with BEAT,
@@ -199,7 +199,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   for glibc's 8 MB stack, since musl's default is 128 KB.
 - Old BASS, MONO SYNTH and GRANULAR sounds aren't converted (the `next` line starts clean).
 
-## 0.13.7 — 2026-12-07
+## 0.13.7 — SEQ RECORD no longer double-triggers pads (8 Dec 2026)
 
 - SEQ RECORD double hits fixed (engine). A hit just before a step is played live and
   the step is told not to play it again; that only covered the last note per track, so
@@ -208,7 +208,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
 - Overdubbing a pad that is already on the step: a hit that lands just after the step
   played it (within 90 ms) no longer re-triggers it; the step keeps the hit's velocity.
 
-## 0.13.6 — 2026-12-07
+## 0.13.6 — ENV keeps the start of the sound in view and shows where there's more (8 Dec 2026)
 
 - ENV's left edge: zooming on ATTACK holds the very start of the sound on the left edge
   (it used to creep a few ms in and cut the onset off). The start of the sound is marked
@@ -216,7 +216,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   arrow (more sound that way). Close up, the samples are cut exactly at the frame instead
   of being drawn past it.
 
-## 0.13.5 — 2026-12-07
+## 0.13.5 — ENV shows the real wave when zoomed (8 Dec 2026)
 
 - ENV draws the sound itself: from the pad's audio in memory (the same copy TRIM
   uses), signed, with the body of the sound (RMS) brighter inside the peaks. Zoomed
@@ -224,7 +224,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   the samples as a line. Each envelope stage keeps its colour; the unshaped wave
   stays faint behind.
 
-## 0.13.4 — 2026-12-07
+## 0.13.4 — DATA zooms ENV by hand and no longer changes pads (7 Dec 2026)
 
 - DATA no longer scrolls from pad to pad in the sampler (CHOP pages and the PAD MAP):
   pads pick the pad, so DATA is free for menus and control.
@@ -234,7 +234,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   glide is quick (about 80 ms). If a knob moves its point out of a zoomed view, the view
   slides to keep it in sight.
 
-## 0.13.3 — 2026-12-07
+## 0.13.3 — smooth ENV zoom (7 Dec 2026)
 
 - ENV zoom is smooth: each pad keeps fine peaks, so the zoomed wave never shows as
   stretched blocks while it moves; when the view is closer than those, the samples
@@ -243,7 +243,7 @@ Dates and times are UTC. The detailed log with measurements and pictures is on t
   only re-frames when the point nears an edge, gliding in zoom and position together.
 - The wave is drawn as smooth filled shapes with soft edges instead of a line per pixel.
 
-## 0.13.2 — 2026-12-07
+## 0.13.2 — MIDI IN names its ports reliably and logs the first note (7 Dec 2026)
 
 - MIDI IN: on the MPC the port-name query comes back empty, so FM-STEP now names
   each port from /proc/asound/cards and reliably skips the MPC's own control surface.

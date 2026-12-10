@@ -127,7 +127,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <li>
 <p>Press <strong>SEQ</strong> for the <strong>tracks view</strong>: all 16 tracks' notes. <strong>Pads 1–8 pick a track</strong>, pads 9–16 mute. Pick track 3 (THUD, the bass), then press <strong>SAMPLE</strong> to open the selected track's <strong>sound</strong>: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.</p>
 </li>
-<li>The eight sound pages: <strong>INSTRUMENT</strong> (K1 the synth, K2 its factory sounds, K3 voices), <strong>VOICE</strong> (the instrument's own front panel), <strong>OSCILLATOR</strong> (its layers: oscillators, drawbars, operators, envelopes; the middle button steps through them), <strong>GAIN + COMP</strong>, <strong>LFO</strong>, <strong>AMP</strong>, <strong>SUB + FILTER</strong>, <strong>EQ</strong>. Play the pads to hear the selected track; <strong>− / +</strong> change the octave.</li>
+<li>The eight sound pages: <strong>INSTRUMENT</strong> (K1 the synth, K2 its factory sounds, K3 voices: up to 12 notes at once; <strong>SHIFT + K3 UNISON</strong> plays each note on 1 to 4 voices, detuned around it, and <strong>SHIFT + K2 SPREAD</strong> sets how far, up to 30 cents), <strong>VOICE</strong> (the instrument's own front panel), <strong>OSCILLATOR</strong> (its layers: oscillators, drawbars, operators, envelopes; the middle button steps through them), <strong>GAIN + COMP</strong>, <strong>LFO</strong>, <strong>AMP</strong>, <strong>SUB + FILTER</strong>, <strong>EQ</strong>. Play the pads to hear the selected track; <strong>− / +</strong> change the octave.</li>
 <li><strong>EQ</strong>: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.</li>
 <li><strong>SHIFT + − / +</strong> is <strong>undo / redo</strong> for steps, sounds, the mixer, effects and pads, while the music keeps playing.</li>
 </ul>
@@ -249,10 +249,10 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <h3 id="10-mix-and-perform">10. Mix and perform</h3>
 <p><img alt="The mixer" src="press/now/mixer.png" /></p>
 <ul>
-<li><strong>KNOB FX</strong> opens the <strong>MIXER</strong> (also the <strong>middle</strong> button or DATA in the tracks view): a fader per track, sends A and B, pan, mute. Pads pick the track; K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN. DATA push switches which send K3 sets.</li>
+<li><strong>KNOB FX</strong> opens the <strong>MIXER</strong> (also the <strong>middle</strong> button or DATA in the tracks view): a fader per track, sends A and B, pan, mute. Pads pick the track; K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN. DATA push switches which send K3 sets. <strong>SHIFT + K2 IN THE ROOM</strong> puts the track out of the room (0, where sample tracks start, so a take of the mix isn't roomed twice), close to the mics, or far back (darker, quieter, more of the room), and <strong>SHIFT + K3 SPEAKER</strong> plays an instrument track out of DIRECT (as before), a COMBO 1X12, a CAB 4X10, a RADIO, or a ROTARY on SLOW or FAST (it speeds up and slows down like a real one).</li>
 <li><strong>PAD FX</strong> opens the <strong>EFFECTS</strong>. <strong>Hold PAD FX + pads 1–8</strong> to pick what the <strong>fader</strong> rides: LOW PASS, HIGH PASS, SLICER, STUTTER, DELAY, REVERB, PAN, VOLUME. <strong>DATA</strong> sets the picked effect's second setting (resonance, rate, repeats, size…). <strong>Hold PAD FX + pads 9–16</strong> switches effects on and off; <strong>SHIFT + KNOB FX</strong> turns them all off.</li>
 <li><strong>MUTE</strong> cycles track mutes → track solos → pad mutes → pad solos. <strong>SHIFT + MUTE</strong> clears them all.</li>
-<li><strong>SHIFT + PAD FX</strong> (or KNOB FX a second time) opens the <strong>RACK</strong>: the master bus (level, compressor, limiter) and, on the middle button, GLOBAL (tempo, swing, key, dub delay, reverb, warmth, tape).</li>
+<li><strong>SHIFT + PAD FX</strong> (or KNOB FX a second time) opens the <strong>RACK</strong>: the master bus (level, compressor, limiter) and, on the middle button, GLOBAL (tempo, swing, key, dub delay, reverb, warmth, tape, room). <strong>ROOM</strong> puts every track in one shared room, so they bleed into the same air like a band recorded together: K1 SIZE (booth, studio, hall), K3 AMOUNT (OFF in a new project); <strong>K2</strong> is the selected track's SPEAKER and <strong>SHIFT + K2</strong> where it stands, the same as on the MIXER. It is saved with the project.</li>
 </ul>
 <h3 id="11-the-visualizer">11. The visualizer</h3>
 <p><img alt="The visualizer" src="press/now/visualizer.png" /></p>
@@ -260,7 +260,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <h3 id="12-record-the-jam-mixtape">12. Record the jam: MIXTAPE</h3>
 <p><img alt="MIXTAPE: the take's real wave, ready to LISTEN or KEEP" src="press/now/mixtape.png" /></p>
 <ul>
-<li>Tap <strong>SAMPLE RECORD</strong>: everything you hear records to the card as <code>FMSTEP/MIXTAPE/take 013 2026-12-04 0139.wav</code> (up to 20 minutes). Keep playing and switching views; a red counter stays in the top bar. <strong>MONITOR</strong> lets you hear exactly what goes on the card.</li>
+<li>Tap <strong>SAMPLE RECORD</strong>: everything you hear records to the card as <code>FMSTEP/MIXTAPE/take 013 2026-12-04 0139.wav</code> (up to 20 minutes). Keep playing and switching views; a red counter stays in the top bar. <strong>MONITOR</strong> lets you hear exactly what goes on the card. Load a take onto a pad and it plays back at the level it was recorded (with the pad's and the track's LEVEL where they start; a softer hit plays it softer).</li>
 <li>Tap again to stop, then choose <strong>DELETE · LISTEN · KEEP</strong> on the screen buttons; DATA trims it first. Kept takes show up in the sampler's LIBRARY, newest first, with their date.</li>
 <li><strong>MIXTAPE FX</strong> (the cassette's right button): COMP, EQ, DRIVE, WIDTH, SEND A and SUPAGLU, a bus glue compressor, before a clean limiter at -1 dBFS.</li>
 </ul>
@@ -422,7 +422,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <tr>
 <td>Middle button / DATA (in Tracks)</td>
 <td><strong>Mixer</strong> face of the tracks view (also KNOB FX)</td>
-<td>K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track)</td>
+<td>K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track) · <strong>ERASE + pad: reset that track's effects</strong> (0.14.6: EQ flat; a sample track's TRACK FILTER open and MOD, DELAY, REVERB off; level, pan, sends and pad effects stay; SHIFT + − undoes)</td>
 </tr>
 <tr>
 <td>SAMPLE</td>
