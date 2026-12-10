@@ -1,4 +1,4 @@
-# FM-STEP controls (v0.10.0)
+# FM-STEP controls (v0.14.5)
 
 The bottom pill on every screen says what the controls do there. This is the full list.
 
@@ -12,6 +12,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 | K1 · K2 · K3 | the three settings shown (colours: K1 cyan, K2 orange, K3 magenta); SHIFT for the alternates shown in orange |
 | PLAY / STOP | start from the top / stop the sequencer (echoes ring out); STOP again = hard stop, silence in 30 ms |
 | SHIFT + STOP, then STOP | **Exit to stock** (saves first) |
+| SHIFT + STOP, then PLAY | **Power off** (saves first, then the MPC switches off; 0.14.3) |
 | SHIFT + 16 LEVELS | **HELP** (0.10.0): quick reference in six pages · screen left / right, − / + or DATA: pages · any other button or a pad: close |
 | TAP TEMPO | tap the tempo · hold + DATA: 1 BPM per click (+ SHIFT: 0.01 BPM, e.g. 120.84) · hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL |
 | RACK (SHIFT + PAD FX, or KNOB FX twice: MIXER, then RACK) | **MASTER** (LEVEL of the whole bus, MASTER COMP, LIMITER: DATA push switches them, off until you do) · middle button: **GLOBAL** (GROOVE: tempo, swing, rec quant · KEY: root, scale · USB LEVEL · DUB DELAY · REVERB · WARMTH · TAPE: each of these four has AMOUNT on K3, OFF until turned up · **MUTE GROUPS**: K1 START IN, the group a new pad sound starts in (GROUP 1 to start, OFF to 8; the pads of a group on a track cut each other, across all 8 of its banks), K2 PUSH MOVES THIS TRACK / ALL TRACKS, DATA push moves the pads there · **USB LINK**: PUSH or K1 on / off; on a computer on the USB-C cable open http://192.168.155.1:8080 for the live screen (/?bare for OBS), /logs and /update) · DATA picks the row |
@@ -39,7 +40,7 @@ The bottom pill on every screen says what the controls do there. This is the ful
 |---|---|---|
 | (start) | **Play**: 8 sound pages (INSTRUMENT, VOICE, OSCILLATOR, GAIN + COMP, LFO, AMP, SUB + FILTER, EQ) | play notes on the selected track |
 | SEQ | **Tracks**: all tracks' notes · SEQ again (or SHIFT + SEQ): **Step edit** of the selected track | tracks: 1–8 select a track, 9–16 mute · steps: tap = step on/off · hold a step + K1/K2/K3 = note / velocity / length · hold + DATA = timing · hold + SHIFT + K = lock a setting · ERASE + pad = clear step · PAD BANK = next bar |
-| Middle button / DATA (in Tracks) | **Mixer** face of the tracks view (also KNOB FX) | K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track) |
+| Middle button / DATA (in Tracks) | **Mixer** face of the tracks view (also KNOB FX) | K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN (the selected track) · **ERASE + pad: reset that track's effects** (0.14.6: EQ flat; a sample track's TRACK FILTER open and MOD, DELAY, REVERB off; level, pan, sends and pad effects stay; SHIFT + − undoes) |
 | SAMPLE | the selected track's **sound**: the 8 synth pages (tracks 1–8) or the pad shaper (tracks 9–16) | play notes / pads · on a sample track, **PAD BANK: its next bank (A–H)**, SHIFT + PAD BANK: back |
 | SHIFT + LOOP | **Patterns** (banks A–H: left / right, DATA or PAD BANK change the bank) | tap = play that pattern · SHIFT + pads = chain · ERASE + pad = clear · CHOP + pad = copy here |
 | PAD FX | **Effects** | 1–8 pick, 9–16 on/off |
@@ -167,7 +168,84 @@ AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The 
 
 ## Instruments (0.9.40)
 
-Tracks 1–8 are eight synths: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE.
+Tracks 1–8 are eight synths: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY.
+
+**FM** (0.14.5, the Yamaha DX7: six operators, its 32 algorithms; its track shows FM). The VOICE picture draws the algorithm as the DX's panel does: the filled boxes are heard (carriers), the others modulate what's under them.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | ALGORITHM (1–32) · FEEDBACK (0–7) · VEL > BRIGHT (harder notes, more modulation) · RATE SCALING (higher notes, quicker envelopes) |
+| OP 1 … OP 6 | RATIO (rests on the DX's coarse ratios 0.50, 1 … 31) · LEVEL (0–99) · DECAY (all the way up: held) · DETUNE (−7 … +7) |
+
+**WAVY** (0.14.5, after the Groove Synthesis 3rd Wave: three wavetable oscillators layered; its track shows WAVY). Eight tables: ANALOG, RESO, VOCAL, ORGAN, GLASS, SYNC, PWM, DIGITAL.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | CUTOFF · RESONANCE (LP 24 rings at the top) · EG AMOUNT (left closes, right opens) · TYPE (LP 24, LP 12, BP, HP) |
+| OSC 1 / 2 / 3 | TABLE · WAVE (0–63, where the wave envelope starts) · LEVEL · PITCH (±24 semitones) |
+| WAVE ENV | DEPTH (±63 waves) · TIME · MODE (SWEEP, LOOP, PING-PONG, STEPS) · SPREAD (each oscillator's envelope a little slower and later: the layers drift apart) |
+| MOD | FM (OSC 2 into OSC 1, OSC 3 into OSC 2) · DETUNE (OSC 2 up, OSC 3 down) · SATURATION · SYNC (OSC 1 to OSC 2) |
+| FILT EG | ATTACK · DECAY · SUSTAIN · RELEASE |
+
+**NERD** (0.14.4, the Nord Electro 7's organs; its track shows NERD). The drawbars rest on 0–8; the picture shows the registration (888 000 000). Vibrato / chorus, drive and the rotary work on the whole track, as on the organ.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | MODEL (B3, VOX, FARF, PIPE) · DRIVE · ROTARY (OFF, SLOW, FAST; the rotors speed up and slow down in their own time) · VIB/CHORUS (OFF, V1, C1, V2, C2, V3, C3) |
+| BARS 1-3 | 16' · 5 1/3' · 8' · CLICK (key click; PIPE: the chiff) |
+| BARS 4-6 | 4' · 2 2/3' · 2' · TONE |
+| BARS 7-9 | 1 3/5' · 1 1/3' · 1' · SWELL (the expression pedal: never silent, darker as it closes) |
+| PERC | LEVEL (OFF → loud) · DECAY (FAST → SLOW) · HARMONIC (2ND, 3RD) · POLY (off: only when no other key is down, as on the B3) |
+
+PERC is B3 only, and while it's on the 1' drawbar is silent, as on the organ.
+
+**99OB** (0.14.4, a voice of the Oberheim OB-X8; its track shows 99OB). The AMP page is the volume envelope. None of the filters self-oscillates, as on the OBs.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | FREQ · RES · MOD (the filter envelope's amount, upward) · TYPE (X 2-POLE, XA 2-POLE, XA 4-POLE, HP, BP, NOTCH) |
+| OSC 1 | WAVE (TRI, SAW, PULSE, SAW+PULSE) · PULSE WIDTH (both oscillators: square → gone) · LEVEL · X-MOD (OSC 2's saw bends OSC 1) |
+| OSC 2 | PITCH (±24 semitones) · WAVE · LEVEL · SYNC (OSC 2 hard-synced to OSC 1) |
+| CONTROL | DETUNE (OSC 2, ±25 cents) · VINTAGE (each voice a little out of calibration, and wandering) · NOISE · F-ENV > OSC 2 (the filter envelope sweeps OSC 2 by MOD: with SYNC, the classic sweep) |
+| FILTER EG | ATTACK · DECAY · SUSTAIN · RELEASE |
+
+**THUD** (0.14.0, a fat Moog bass after the Minitaur; its track shows THUD):
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | CUTOFF · EG AMOUNT (left closes, right opens) · RESONANCE · KEY TRACK |
+| VCO 1 + 2 | WAVE 1 · WAVE 2 (saw → square) · VCO 2 FREQ (±1 octave) · BEAT (±50 cents) |
+| MIX | VCO 1 · VCO 2 (past ~2/3 they overload the filter) · GLIDE (held notes, time per octave) · NOTE SYNC |
+| FILTER EG | ATTACK · DECAY (also its release) · SUSTAIN · VELOCITY |
+
+**FBOX** (0.14.2, after the Analogue Solutions Fusebox; its track shows FBOX). VCO 3 isn't in the mixer, as on the panel: you hear it through its SUB and VCO 3 > FREQ.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | FREQ · RES (past ~0.91 the filter rings by itself) · MODE (12 dB: LP → NOTCH → HP → BP) · VEL > FREQ |
+| VCO 1 | WAVE (saw → square → narrow pulse) · XMOD (VCO 2's square bends its pitch) · LEVEL · OCT (up one) |
+| VCO 2 | TUNE (±5 octaves, rests on semitones) · WAVE · LEVEL · SYNC (hard-synced to VCO 1: sweep TUNE) |
+| VCO 3 | TUNE (±5 octaves) · SUB (a square an octave under VCO 3) · NOISE · VCO 3 > FREQ |
+| EG 1 | ATTACK · DECAY (also its release) · AMOUNT (left closes, right opens) · SUSTAIN |
+
+**MOD26** (0.14.0, the ARP 2600's prewired voice; mono; its track shows MOD26; the AMP page's ADSR also opens the filter):
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | CUTOFF · RESONANCE · **S&H** (the clock's random steps into pitch and cutoff) · ENV > FILTER |
+| VCO 1 | TUNE · CROSS-MOD (VCO 2's sine bends it) · LEVEL · GLIDE |
+| VCO 2 | TUNE · PULSE WIDTH · LEVEL · NOISE > PWM |
+| VCO 3 | TUNE · SHAPE (saw → narrow pulse) · LEVEL · FINE |
+| MOD | RING MOD (VCO 1 × VCO 2) · NOISE · COLOUR · CLOCK RATE (the S&H's speed) |
+
+**DRUM** (0.14.0, after the Pulsar-23; its track shows DRUM). INSTRUMENT K2 picks the piece: 1 KICK, 2 SNARE, 3 HAT, 4 TOM, 5 SHAKER, 6 CYMBAL. Every hit runs its own envelope to the end; DRUM on several tracks plays several pieces at once.
+
+| Piece | VOICE: K1 · K2 · K3 · SHIFT + K3 | OSCILLATOR: K1 · K2 · K3 · SHIFT + K3 |
+|---|---|---|
+| KICK | TUNE · PITCH (the jump) · DECAY · ATTACK | DRIVE (tri → sine → square) · NOISE > PITCH · CLICK · DROP |
+| TOM | TUNE · PITCH · DECAY · ATTACK | DRIVE · SKIN · CLICK · DROP |
+| SNARE | TUNE (its noise) · BODY · DECAY · ATTACK | MIX (pink → spectral) · CLAP · BAND · WIRES |
+| HAT, SHAKER, CYMBAL | TUNE · WARP · DECAY · ATTACK | HIGH-PASS · RESONANCE · METAL |
 
 | Page | K1 · K2 · K3 (SHIFT: the orange one) |
 |---|---|

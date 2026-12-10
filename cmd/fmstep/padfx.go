@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"fmstep/internal/gfx"
+	"fmstep/internal/sound"
 )
 
 // padFx: a pad's effects (the same keys as the track's, without "tfx_")
@@ -584,4 +585,33 @@ func (a *app) graphFxReverb(c *gfx.Canvas, col uint32) {
 	c.FillUnder(xs, ys, gy1, gfx.Mix(0x4060FF, col, tone), 0.12+0.5*amt)
 	c.Polyline(xs, ys, 1.4, col, 0.35+0.65*amt)
 	c.Text(gx1-4, gy0+6, fmt.Sprintf("~%.1f S TAIL", decay), gfx.Small, uDim, gfx.Right|gfx.Mid)
+}
+
+// resetTrackFx (0.14.6): ERASE + pad on the MIXER. Track t's own effects back to
+// where a new track starts: its EQ flat and, on a sample track, the TRACK effects
+// (FILTER open, MOD, DELAY and REVERB off). Level, pan, sends, the sound and the
+// pads' own effects stay. SHIFT + MINUS undoes it.
+func (a *app) resetTrackFx(t int) {
+	p := a.proj.Tracks[t].Sound.P
+	if p == nil {
+		return
+	}
+	n := 0
+	for k, v := range sound.Defaults {
+		if !strings.HasPrefix(k, "eq_") && !(t >= 8 && strings.HasPrefix(k, "tfx_")) {
+			continue
+		}
+		if p[k] != v {
+			n++
+		}
+		p[k] = v
+		a.dsp.send("T %d %s %g", t, k, v)
+	}
+	a.sq.projDirty = true
+	what := "EQ FLAT"
+	if t >= 8 {
+		what = "EQ, FILTER, MOD, DELAY, REVERB"
+	}
+	a.say(fmt.Sprintf("T%d EFFECTS RESET: %s", t+1, what))
+	a.log("TRACK_FX_RESET track=%d changed=%d", t+1, n)
 }

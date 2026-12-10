@@ -42,10 +42,11 @@ const (
 	kRuntimeCrash // died/froze after reaching "healthy"
 	kSDRemoved
 	kSignal
+	kPowerOff // 0.14.3
 )
 
 func (k kind) String() string {
-	return [...]string{"exit_to_stock", "reboot_requested", "failed_launch", "runtime_crash", "sd_removed", "supervisor_signal"}[k]
+	return [...]string{"exit_to_stock", "reboot_requested", "failed_launch", "runtime_crash", "sd_removed", "supervisor_signal", "power_off"}[k]
 }
 
 type result struct {
@@ -150,6 +151,13 @@ func main() {
 				s.exitByRestart()
 			}
 			s.restoreAndExit("exit_to_stock")
+		case kPowerOff:
+			if s.sdPresent() {
+				s.st.ClearPending()
+				s.st.SetConsecutiveFailures(0)
+			}
+			s.powerOff()
+			s.restoreAndExit("power_off_failed") // it could not be asked for: back to the MPC instead
 		case kReboot:
 			s.st.SetLastResult("reboot_requested")
 			s.reboot("user_requested")
@@ -271,6 +279,7 @@ func (s *sup) runApp(attempt int) result {
 
 	var (
 		ready, healthy, exitReq, rebootReq bool
+		powerReq                           bool
 		readyAt, lastBeat, exitAt          time.Time
 		killedFor                          string
 		exited                             bool
@@ -312,6 +321,11 @@ func (s *sup) runApp(attempt int) result {
 					exitReq, exitAt = true, time.Now()
 					s.log.Event("EXIT_TO_STOCK_REQUESTED", "mode", s.cfg.ExitMode)
 					s.log.Event("POWER", "at", "exit", "state", powerState())
+				}
+			case link.PowerOff:
+				if !exitReq {
+					exitReq, powerReq, exitAt = true, true, time.Now()
+					s.log.Event("POWER_OFF_REQUESTED")
 				}
 			case link.Reboot:
 				if !rebootReq {
@@ -370,6 +384,8 @@ func (s *sup) runApp(attempt int) result {
 		return result{kSDRemoved, reason}
 	case rebootReq:
 		return result{kReboot, reason}
+	case powerReq:
+		return result{kPowerOff, reason}
 	case exitReq:
 		return result{kExitStock, reason}
 	case code == 0 && healthy:
@@ -454,11 +470,35 @@ func (s *sup) exitByRestart() {
 		return
 	}
 	s.st.SetLastResult("exit_to_stock")
-	s.log.Event("EXIT_BY_RESTART", "power", powerState())
+	s.leaveBy("EXIT_BY_RESTART", s.cfg.RebootCmd, "BACK TO THE MPC", "RESTARTING - ABOUT 20 SECONDS")
+}
+
+// powerOff (0.14.3): SHIFT + STOP, then PLAY in FM-STEP. Like exitByRestart it
+// first runs the boot-count oneshot (quick boots in a row end in UPDATE MODE),
+// and if that cannot be done it does not switch off.
+// Returns only if the power off could not be asked for.
+func (s *sup) powerOff() {
+	if !s.sdPresent() || len(s.cfg.PoweroffCmd) == 0 {
+		s.log.Event("POWER_OFF_SKIPPED", "sd", s.sdPresent())
+		return
+	}
+	if ok, why := s.markBootGood(); !ok {
+		s.log.Event("POWER_OFF_SKIPPED", "why", why)
+		return
+	}
+	s.st.SetLastResult("power_off")
+	s.leaveBy("POWER_OFF", s.cfg.PoweroffCmd, "POWERING OFF", "SWITCH ON AGAIN WITH THE POWER BUTTON")
+}
+
+// leaveBy shows a last screen and asks systemd to restart or power off (cmd),
+// then waits for it to stop this process. tag prefixes the log events.
+// Returns only if that could not be asked for or never came.
+func (s *sup) leaveBy(tag string, cmd []string, title, sub string) {
+	s.log.Event(tag, "power", powerState())
 	if scr, err := panel.OpenScreen("/dev/dri/card0"); err == nil {
 		scr.Fill(0x00000000)
-		scr.Text(8, 90, 2, 0x00FFFFFF, "BACK TO THE MPC")
-		scr.Text(8, 130, 1, 0x00C0C0C0, "RESTARTING - ABOUT 20 SECONDS")
+		scr.Text(8, 90, 2, 0x00FFFFFF, title)
+		scr.Text(8, 130, 1, 0x00C0C0C0, sub)
 		scr.Flush()
 		scr.Close()
 	}
@@ -470,33 +510,33 @@ func (s *sup) exitByRestart() {
 	go func() {
 		for sig := range s.sigs {
 			if s.shuttingDown() || sig == syscall.SIGTERM {
-				s.log.Event("EXIT_BY_RESTART_SIGNAL", "sig", sig.String())
+				s.log.Event(tag+"_SIGNAL", "sig", sig.String())
 				syscall.Sync()
 				os.Exit(0)
 			}
 		}
 	}()
-	out, err := exec.Command(s.cfg.RebootCmd[0], s.cfg.RebootCmd[1:]...).CombinedOutput()
+	out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput()
 	if err != nil {
-		// "systemctl reboot" is killed as the restart stops this unit
+		// "systemctl reboot" (or poweroff) is killed as the system stops this unit
 		// ("signal: terminated"). If the system is stopping, it worked.
 		if s.shuttingDown() {
-			s.log.Event("EXIT_BY_RESTART_UNDERWAY", "err", err)
+			s.log.Event(tag+"_UNDERWAY", "err", err)
 			syscall.Sync()
 			time.Sleep(60 * time.Second)
 			return
 		}
-		s.log.Event("EXIT_BY_RESTART_FAILED", "err", err, "out", string(out))
+		s.log.Event(tag+"_FAILED", "err", err, "out", string(out))
 		return
 	}
 	// systemd is stopping everything (this process included); wait for it.
-	// If the restart never comes, hand back in place instead.
+	// If it never comes, hand back in place instead.
 	wait := 60 * time.Second
 	if s.cfg.Systemctl != "/usr/bin/systemctl" {
 		wait = time.Second // tests: the reboot is a stand-in
 	}
 	time.Sleep(wait)
-	s.log.Event("EXIT_BY_RESTART_TIMEOUT")
+	s.log.Event(tag + "_TIMEOUT")
 }
 
 // markBootGood (0.9.38) runs the stock "boot is good" oneshot so the

@@ -61,7 +61,7 @@ def run(cmd, cwd, env=None):
     subprocess.run(cmd, cwd=cwd, env=env, check=True)
 
 
-def build_loader(src, commit, cc):
+def build_loader(src, commit, cc, prebuilt=None):
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, capture_output=True, text=True, check=True).stdout.strip()
     if head != commit:
         sys.exit(f"hs-boot-loader at {src} is {head}, expected the pinned {commit}")
@@ -72,8 +72,17 @@ def build_loader(src, commit, cc):
     arch = subprocess.run(["git", "archive", commit], cwd=src, capture_output=True, check=True).stdout
     subprocess.run(["tar", "-x", "-C", work], input=arch, check=True)
     apply_patches(work)
-    env = dict(os.environ, CC=cc)
-    run(["sh", "build.sh"], work, env)
+    if prebuilt:  # the same pinned loader, its binaries taken from an earlier release card (no aarch64 glibc compiler here)
+        os.makedirs(os.path.join(work, "out"), exist_ok=True)
+        with zipfile.ZipFile(prebuilt) as z:
+            for name in ("hsboot", "hs-menukey.so", "hsrecords"):
+                dst = os.path.join(work, "out", name)
+                open(dst, "wb").write(z.read("autorun/boot/" + name))
+                os.chmod(dst, 0o755)
+        print("+ loader binaries from", prebuilt, flush=True)
+    else:
+        env = dict(os.environ, CC=cc)
+        run(["sh", "build.sh"], work, env)
     run([sys.executable, "tools/make_card.py", "--layout", "1.3", "--theme", "records"], work)
     return os.path.join(work, "out", "card-1.3-records")
 
@@ -120,13 +129,14 @@ def main():
     ap.add_argument("--loader", required=True, help="hs-boot-loader checkout")
     ap.add_argument("--loader-commit", required=True)
     ap.add_argument("--cc", default="gcc" if platform.machine() in ("aarch64", "arm64") else "aarch64-linux-gnu-gcc")
+    ap.add_argument("--loader-bin-from", help="an earlier release zip built from the same --loader-commit: reuse its loader binaries")
     ap.add_argument("--out", required=True)
     ap.add_argument("--zip", required=True)
     a = ap.parse_args()
 
     if os.path.exists(os.path.join(a.fmstep_card, "autorun", "sampleboot.txt")):
         sys.exit("the FM-STEP card was built with --sampleboot; releases never carry boot-menu test files")
-    loader = build_loader(a.loader, a.loader_commit, a.cc)
+    loader = build_loader(a.loader, a.loader_commit, a.cc, a.loader_bin_from)
 
     if os.path.exists(a.out):
         shutil.rmtree(a.out)

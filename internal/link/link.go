@@ -9,6 +9,7 @@
 //	'X'  exit to stock: sequencing stopped, voices released, project saved,
 //	     audio/hardware released. The app exits right after sending it.
 //	'B'  reboot requested by the user (controlled reboot)
+//	'P'  power off requested by the user (0.14.3): as 'X', then the MPC switches off
 //
 // EOF on the pipe means the application exited or crashed.
 // The protocol is one byte per message so a C/C++ application can implement
@@ -22,4 +23,5 @@ const (
 	Heartbeat byte = 'H'
 	ExitStock byte = 'X'
 	Reboot    byte = 'B'
+	PowerOff  byte = 'P'
 )

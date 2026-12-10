@@ -82,6 +82,7 @@ var helpPages = []helpPage{
 	}},
 	{"LEAVING AND SAFETY", [][2]string{
 		{"SHIFT + STOP, STOP", "SAVE, RESTART TO THE MENU"},
+		{"SHIFT + STOP, PLAY", "SAVE AND POWER OFF"},
 		{"STOP, STOP", "SILENCE AT ONCE"},
 		{"", "IF IT FREEZES: HOLD POWER UNTIL OFF,"},
 		{"", "TAKE THE CARD OUT, POWER ON."},

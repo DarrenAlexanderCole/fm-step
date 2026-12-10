@@ -32,7 +32,22 @@ func newTestApp(t *testing.T) *app {
 		a.char[k] = v
 	}
 	a.tourDone = true
+	pressInstruments(a)
 	return a
+}
+
+// FMSTEP_PRESS=1: tracks 1-8 get the eight instruments' first sounds, as on the MPC, for the
+// press page and manual screens (the test project still holds the sounds from before 0.9.40)
+func pressInstruments(a *app) {
+	if os.Getenv("FMSTEP_PRESS") == "" {
+		return
+	}
+	for i := 0; i < 8; i++ {
+		a.selectTrack(i)
+		a.instLoad(i, 0)
+	}
+	a.selectTrack(4)
+	a.status = ""
 }
 
 // a level byte stream like the engine's: kicks on the beat, hats between

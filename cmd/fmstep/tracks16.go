@@ -17,6 +17,7 @@ import (
 
 	"fmstep/internal/gfx"
 	"fmstep/internal/seq"
+	"fmstep/internal/sound"
 )
 
 // the pad grid: pad i's box (pads 1-4 the bottom row)
@@ -36,6 +37,11 @@ func (a *app) trackName(t int) string {
 		return fmt.Sprintf("SAMPLES · %d", n)
 	}
 	n := strings.ToUpper(a.proj.Tracks[t].Sound.Name)
+	if e := a.proj.Tracks[t].Sound.P["engine"]; sound.IsInst(e) { // 0.14.0: a redone instrument's own name (THUD)
+		if k := int(math.Round(e)) - sound.InstBase; sound.InstOwnName[k] {
+			n = sound.InstNames[k]
+		}
+	}
 	if len(n) > 11 {
 		n = n[:11]
 	}

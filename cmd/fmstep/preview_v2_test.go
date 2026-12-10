@@ -29,6 +29,7 @@ func TestPreviewV2(t *testing.T) {
 		a.char[k] = v
 	}
 	a.tourDone = true
+	pressInstruments(a)
 	// a plausible mix spectrum: kick and bass low, mids, falling highs
 	for b := 0; b < 48; b++ {
 		f := specFreq(float64(b))

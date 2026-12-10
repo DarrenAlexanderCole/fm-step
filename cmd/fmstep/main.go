@@ -38,7 +38,7 @@ var engineNames = []string{
 	"ADDITIVE", "WAVETABLE", "CHORDS", "SPEECH", "SWARM", "NOISE",
 	"PARTICLE", "STRING", "MODAL", "BASS DRUM", "SNARE", "HI-HAT",
 	// 0.9.40: the instruments (engines 24-31, dsp/instruments.h)
-	"ADDITIVE", "SUBTRACTIVE", "BASS", "NOISE", "GRANULAR", "MONO SYNTH", "FM SYNTH", "WAVETABLE",
+	"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY",
 }
 
 // Models offered on the MODEL page (chiptune left out on request).
@@ -110,6 +110,7 @@ type param struct {
 	steps   int       // >1: discrete values min..max
 	choices []float64 // discrete values in this order (overrides steps)
 	show    func(v float64) string
+	rel     bool // 0.15.1: the knob moves it from where it is (no pick-up); a full turn covers the range
 }
 
 // eqDb mirrors EqDb() in fmstep-dsp: centre flat, the left half cuts down
@@ -182,7 +183,7 @@ var (
 	pUsbLevel   = param{key: "usb_level", label: "USB LEVEL", max: 1, show: func(v float64) string {
 		return fmt.Sprintf("%.1f DB", usbDb(v)) // USB recording level, before MAIN VOLUME (0.9.30: -40..0 dB)
 	}}
-	pVoices   = param{key: "voices", label: "VOICES", min: 1, max: 6, steps: 6, show: func(v float64) string { return fmt.Sprintf("%d", int(v)) }}
+	pVoices   = param{key: "voices", label: "VOICES", min: 1, max: 12, steps: 12, show: func(v float64) string { return fmt.Sprintf("%d", int(v)) }}
 	pSubOct   = param{key: "sub_oct", label: "SUB OCT", min: 1, max: 2, steps: 2, show: func(v float64) string { return fmt.Sprintf("-%d", int(v)) }}
 	pAttack   = param{key: "attack", label: "ATTACK", max: 1, show: timeShow(0.001, 4)}
 	pDecay2   = param{key: "decay2", label: "DECAY", max: 1, show: timeShow(0.01, 6)}
@@ -213,7 +214,7 @@ var pages = []page{
 	// GLOBAL and GROOVE are gone from the track's pages (they set the whole
 	// project): TEMPO, SWING, REC QUANT and USB LEVEL live under TAP TEMPO
 	// (hold it), LEVEL and PAN on the mixer, VOICES on INSTRUMENT.
-	{name: "INSTRUMENT", p: [3]param{pInstr, pISound, pVoices}},
+	{name: "INSTRUMENT", p: [3]param{pInstr, pISound, pVoices}, alt: [3]*param{nil, &pUniSpread, &pUnison}},
 	{name: "VOICE", p: [3]param{cont("v1", "V1"), cont("v2", "V2"), cont("v3", "V3")}},
 	{name: "OSCILLATOR", p: [3]param{cont("o1", "O1"), cont("o2", "O2"), cont("o3", "O3")}},
 	// 0.9.41: gain and a compressor at the start of the chain (a bass can get loud)
@@ -466,6 +467,7 @@ type tourStep struct {
 type app struct {
 	cast        *caster     // 0.12.0 SCREEN TO USB (nil when off)
 	linkRestart atomic.Bool // 0.12.1: /restart from the USB link
+	powerOff    bool        // 0.14.3: the exit screen's PLAY: save, then switch the MPC off
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	help        helpState   // 0.10.0 HELP, replaces the tour (help.go)
@@ -515,6 +517,7 @@ type app struct {
 	knobSrc     [3]string // which hand last moved knob k ("" = the MPC's own)
 	extKnob     bool      // onKnob is being called for a learned control
 	accum       [3]float64
+	relAcc      [3]float64 // 0.15.1: a relative knob's turn towards its next step
 	held        map[int]int
 	taps        []time.Time
 	status      string
@@ -902,12 +905,51 @@ func (a *app) saveCharacterNow() {
 	os.WriteFile(filepath.Join(a.user, "character.json"), b, 0644)
 }
 
+// relKnob: a turn moves the value by as much as it turns; a discrete one
+// steps once the turn adds up to a step
+func (a *app) relKnob(k int, pr *param, delta int) {
+	n := pr.norm(a.val(pr.key))
+	if c := pr.count(); c > 1 {
+		a.relAcc[k] += float64(delta) / 127 * float64(c-1) * 1.5 // a full turn and a half step over
+		st := math.Trunc(a.relAcc[k])
+		if st == 0 {
+			return
+		}
+		a.relAcc[k] -= st
+		n += st / float64(c-1)
+	} else {
+		n += float64(delta) / 127
+	}
+	a.setVal(pr.key, pr.denorm(n))
+	a.lastKey = pr.key
+	a.ui.touchKey, a.ui.touchAt = pr.key, time.Now()
+	a.dirty = true
+}
+
+var speakerNames = []string{"DIRECT", "COMBO 1X12", "CAB 4X10", "RADIO", "ROTARY SLOW", "ROTARY FAST"}
+
 // mixParams: K1-K3 on the TRACKS (mixer) view act on the selected track.
 var mixParams = [3]param{cont("level", "LEVEL"), pPan, cont("delay_send", "DUB SEND")}
 var mixAlt = [3]*param{nil, nil, ptr(cont("reverb_send", "REVERB SEND"))}
 
 // the mixer's K3 (0.9.25): send A or B, whichever the tabs show
 var (
+	// 0.15.1 one room (dsp/room.h): the track's speaker, and where it stands
+	pSpeaker = param{key: "speaker", label: "SPEAKER", max: 5, steps: 6, rel: true, show: func(v float64) string {
+		return speakerNames[max(0, min(len(speakerNames)-1, int(math.Round(v))))]
+	}}
+	pRoomPos = param{key: "room_pos", label: "IN THE ROOM", max: 1, rel: true, show: func(v float64) string {
+		switch {
+		case v < 0.005:
+			return "OUT OF THE ROOM"
+		case v < 0.2:
+			return fmt.Sprintf("CLOSE %d", int(v*100+0.5))
+		case v < 0.6:
+			return fmt.Sprintf("MIDDLE %d", int(v*100+0.5))
+		}
+		return fmt.Sprintf("FAR %d", int(v*100+0.5))
+	}}
+
 	pSendALvl = cont("delay_send", "SEND A")
 	pSendBLvl = cont("reverb_send", "SEND B")
 )
@@ -919,9 +961,14 @@ func (a *app) knobParam(k int) *param {
 	}
 	if a.mode == modeTracks || (a.mode == modePlay && seq.IsSample(a.proj.Track)) {
 		// 0.9.27: K1 LEVEL, K2 SEND A, K3 SEND B; SHIFT + K1: PAN
+		// 0.15.1: SHIFT + K2 where the track stands in the room, SHIFT + K3 its SPEAKER (instrument tracks)
 		switch {
 		case k == 0 && a.shift:
 			return &pPan
+		case k == 1 && a.shift:
+			return &pRoomPos
+		case k == 2 && a.shift && !seq.IsSample(a.proj.Track):
+			return &pSpeaker
 		case k == 1:
 			return &pSendALvl
 		case k == 2:
@@ -1044,6 +1091,10 @@ func (a *app) onKnob(k, value int) {
 	a.sawKnob[k] = true
 	pr := a.knobParam(k)
 	if pr.key == "" {
+		return
+	}
+	if pr.rel { // 0.15.1: SPEAKER and IN THE ROOM: no knob position to find first
+		a.relKnob(k, pr, delta)
 		return
 	}
 	// 0.9.28: pick-up. The knob does nothing until it passes the stored value,
@@ -1452,6 +1503,11 @@ func (a *app) onButton(note byte, down bool) (exit bool) {
 		if note == controls.BtnStop {
 			return true
 		}
+		if note == controls.BtnPlay { // 0.14.3: POWER OFF
+			a.powerOff = true
+			a.log("POWER_OFF_CONFIRMED")
+			return true
+		}
 		a.mode = modePlay
 		a.say("EXIT CANCELLED")
 		a.paintPads()
@@ -1601,7 +1657,7 @@ func (a *app) draw() {
 	case modeConfirmExit:
 		s.Fill(0x00300808)
 		s.Text(6, 40, 2, cWhite, "EXIT TO STOCK?")
-		s.Text(6, 80, 1, cAmber, "PRESS STOP TO CONFIRM.")
+		s.Text(6, 80, 1, cAmber, "STOP: EXIT.  PLAY: POWER OFF.")
 		s.Text(6, 94, 1, cAmber, "ANY OTHER BUTTON CANCELS.")
 		s.Text(6, 120, 1, cGrey, "YOUR SOUND IS SAVED; THE NORMAL MPC")
 		s.Text(6, 132, 1, cGrey, "SOFTWARE RETURNS IN ABOUT 10 S.")
@@ -2067,7 +2123,11 @@ func main() {
 	a.log("DSP_STOPPED")
 	if a.scr != nil {
 		a.scr.Fill(0)
-		a.scr.Text(6, 90, 2, cWhite, "RETURNING TO STOCK")
+		if a.powerOff {
+			a.scr.Text(6, 90, 2, cWhite, "POWERING OFF")
+		} else {
+			a.scr.Text(6, 90, 2, cWhite, "RETURNING TO STOCK")
+		}
 		a.scr.Flush()
 		a.scr.Close()
 	}
@@ -2079,7 +2139,11 @@ func main() {
 	}
 	a.log("EXIT_TO_STOCK done")
 	applog.flush(time.Second)
-	send(link.ExitStock)
+	if a.powerOff {
+		send(link.PowerOff)
+	} else {
+		send(link.ExitStock)
+	}
 	os.Exit(0)
 }
 

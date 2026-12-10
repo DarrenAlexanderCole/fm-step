@@ -10,7 +10,7 @@
 // Commands:
 //   PLOAD <slot> <start_s> <len_s> <path>   load part of a WAV (len 0 = to the end, max 20 s)
 //   PCLR <slot>                             empty the slot
-//   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group>]
+//   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group> [<trim>]]
 //                                           in / out 0..1 of the sound; mode 0 one-shot, 1 gate, 2 loop, 3 one-shot loop (0.9.48: a hit starts it looping, the next hit stops it)
 //   PN <slot> <vel> · PO <slot>             play / let go
 //   PTRK <t|-1>                             track t's notes play slots (note n = slot n)
@@ -34,6 +34,7 @@ struct PadSet {
   int mode = 0;
   float pitch = 0, fine = 0, level = 1, pan = 0.5f;
   int rev = 0;
+  float trim = 1;  // 0.15.3: a MIXTAPE take's make-up (it comes back at the level it was recorded)
   int group = 0;  // 0.9.43 MUTE GROUP: 0 off, 1-8: a pad cuts the others of its group on its track (0.11.0: across its 8 banks)
 };
 static PadSet g_pset[kSlots];  // written by the command thread, read by audio (floats: a torn read is harmless)
@@ -219,7 +220,8 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
 // track's level (and the fader FX volume), pan and the two sends.
 // 0.9.46: a pad with effects plays through its FX unit first, and the
 // track's own effects (MOD, DELAY, REVERB) then take the whole bank.
-static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float* sbr, float* sp, float vol2) {
+// 0.15.1: rml (null with the room off) takes what the tracks send to the room
+static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float* sbr, float* sp, float vol2, float* rml, float* rmr, float room_amt) {
   PadSwapIn();
   g_pfu_resets = 0;
   const int nb = kTracks - kSynthTracks;
@@ -279,10 +281,19 @@ static void PadRenderTracks(float* pl, float* pr, float* dly, float* sbl, float*
     float gl = 1.4142136f * cosf(pan * 1.5707963f), gr = 1.4142136f * sinf(pan * 1.5707963f);
     float ds = TP(t, T_DELAY_SEND), rs = TP(t, T_REVERB_SEND);
     float pk = 0;
+    RoomPlace rpl{0, 1, 1};
+    if (rml) rpl = RoomPlaceFor(t, TP(t, T_ROOM_POS), room_amt);
     for (size_t n = 0; n < kBlock; ++n) {
       const float lvn = level0 == level ? level : level0 + (level - level0) * (float)(n + 1) / kBlock;
       float l = tl[b][n] * lvn * gl, r = tr[b][n] * lvn * gr;
-      pl[n] += l; pr[n] += r;
+      if (rml) {  // 0.15.1 the room
+        rml[n] += l * rpl.send; rmr[n] += r * rpl.send;
+        float dl = l * rpl.direct, dr = r * rpl.direct;
+        if (rpl.dark_a < 1) { dl = g_room_dark[t][0] += rpl.dark_a * (dl - g_room_dark[t][0]); dr = g_room_dark[t][1] += rpl.dark_a * (dr - g_room_dark[t][1]); }
+        pl[n] += dl; pr[n] += dr;
+      } else {
+        pl[n] += l; pr[n] += r;
+      }
       dly[n] += 0.5f * (l + r) * ds;
       sbl[n] += l * rs; sbr[n] += r * rs;
       sp[n] += 0.5f * (l + r);  // 0.9.29: the fader SPACE ECHO takes the pads too
@@ -325,7 +336,7 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
       *orr = (q[1] + (q[3] - q[1]) * f) * (1.0f / 32768.0f);
     };
     float pl = cosf(p.pan * 1.5707963f) * 1.4142136f, pr = sinf(p.pan * 1.5707963f) * 1.4142136f;
-    float lv = p.level * v.vel;
+    float lv = p.level * p.trim * v.vel;
     // 0.9.55: a trimmed start (mid-wave, usually) fades in over 1.5 ms (0.5 before)
     float A = std::max(p.in > 0.0005f ? 0.0015f : 0.0005f, p.a) * kSR, D = p.d * kSR;
     for (size_t n = 0; n < kBlock; ++n) {
@@ -459,8 +470,8 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PMUTE")) { int s2 = -1, m = 0; if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) g_pmute[s2].store(m != 0); return 0; }
   if (!strcmp(op, "PSET")) {
     int s, mode, rev, grp = 0;
-    float in, out, at, dt, su, rt, pi, fi, lv, pn;
-    if (sscanf(a, "%d %f %f %f %f %f %f %d %f %f %f %f %d %d", &s, &in, &out, &at, &dt, &su, &rt, &mode, &pi, &fi, &lv, &pn, &rev, &grp) >= 13 && s >= 0 && s < kSlots) {
+    float in, out, at, dt, su, rt, pi, fi, lv, pn, tr = 1;
+    if (sscanf(a, "%d %f %f %f %f %f %f %d %f %f %f %f %d %d %f", &s, &in, &out, &at, &dt, &su, &rt, &mode, &pi, &fi, &lv, &pn, &rev, &grp, &tr) >= 13 && s >= 0 && s < kSlots) {
       PadSet& p = g_pset[s];
       p.in = std::max(0.0f, std::min(0.999f, in)); p.out = std::max(p.in + 0.001f, std::min(1.0f, out));
       p.a = std::max(0.0005f, std::min(4.0f, at * 0.001f)); p.d = std::max(0.0f, std::min(8.0f, dt * 0.001f));
@@ -468,6 +479,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       p.mode = std::max(0, std::min(3, mode)); p.pitch = std::max(-24.0f, std::min(24.0f, pi)); p.fine = std::max(-100.0f, std::min(100.0f, fi));
       p.level = std::max(0.0f, std::min(2.0f, lv)); p.pan = std::max(0.0f, std::min(1.0f, pn)); p.rev = rev != 0;
       p.group = std::max(0, std::min(8, grp));
+      p.trim = std::max(0.0f, std::min(16.0f, tr));
     }
     return 0;
   }

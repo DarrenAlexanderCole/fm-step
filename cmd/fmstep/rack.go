@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"fmstep/internal/gfx"
+	"fmstep/internal/seq"
 )
 
 var rackFx = []string{"DUB DELAY", "REVERB", "SPACE ECHO", "CHORUS", "PHASER", "CRUSH"}
@@ -95,6 +96,17 @@ var (
 	pRvAmt    = amtParam("reverb_amt")
 	pWarmAmt  = amtParam("warmth_amt")
 	pTapeAmt  = amtParam("tape_amt")
+	// 0.15.1 one room: how big, and how much of it reaches the mix (the tracks' places and speakers are on the mixer)
+	pRoomSize = param{key: "room_size", label: "SIZE", max: 1, show: func(v float64) string {
+		switch {
+		case v < 0.3:
+			return fmt.Sprintf("BOOTH %d", pct2(v))
+		case v < 0.7:
+			return fmt.Sprintf("STUDIO %d", pct2(v))
+		}
+		return fmt.Sprintf("HALL %d", pct2(v))
+	}}
+	pRoomAmt = amtParam("room_amt")
 )
 
 // amtParam (0.9.42): K3 on DUB DELAY, REVERB, WARMTH and TAPE: how much
@@ -131,18 +143,21 @@ var globalRows = []rackRow{
 	{"R", "REVERB", knobCols[2], [3]*param{&pRvSize, &pRvTone, &pRvAmt}, [3]*param{}},
 	{"W", "WARMTH", uOrange, [3]*param{&pDrift, &pChorus, &pWarmAmt}, [3]*param{&pSoftness, nil, nil}},
 	{"T", "TAPE", pYellow, [3]*param{&pTDrive, &pTAge, &pTapeAmt}, [3]*param{&pGlue, &pHiss, &pCrackle}},
-	{"M", "MUTE GROUPS", uOrange, [3]*param{&pGrpStart, &pGrpScope, &pNone}, [3]*param{}}, // 0.10.3
-	{"S", "USB LINK", pBlue, [3]*param{&pScreenUsb, &pNone, &pNone}, [3]*param{}},         // 0.12.0
-	{"I", "MIDI IN", pLilac, [3]*param{&pNone, &pNone, &pNone}, [3]*param{}},              // 0.13.0
+	{"O", "ROOM", pBlue, [3]*param{&pRoomSize, &pSpeaker, &pRoomAmt}, [3]*param{nil, &pRoomPos}}, // 0.15.1; 0.15.3: K2 the selected track's SPEAKER, SHIFT: where it stands
+	{"M", "MUTE GROUPS", uOrange, [3]*param{&pGrpStart, &pGrpScope, &pNone}, [3]*param{}},        // 0.10.3
+	{"S", "USB LINK", pBlue, [3]*param{&pScreenUsb, &pNone, &pNone}, [3]*param{}},                // 0.12.0
+	{"I", "MIDI IN", pLilac, [3]*param{&pNone, &pNone, &pNone}, [3]*param{}},                     // 0.13.0
 }
 
 // 0.10.3 MUTE GROUPS (GLOBAL): the group a new pad sound starts in (the pads
 // of a group on a track cut each other, so a track's sounds don't pile up),
 // and PUSH moves the pads already there into it, on this track or on all.
-const rowMuteGroups = 7
+const rowRoom = 7 // 0.15.1
 
-const rowScreenUsb = 8 // 0.12.0
-const rowMidiIn = 9    // 0.13.0
+const rowMuteGroups = 8
+
+const rowScreenUsb = 9 // 0.12.0
+const rowMidiIn = 10   // 0.13.0
 
 var (
 	pGrpStart = param{key: "pad_group_start", label: "START IN", max: 8, steps: 9, show: func(v float64) string {
@@ -226,6 +241,9 @@ func (a *app) rackParams() [3]*param {
 	*sel = max(0, min(len(rows)-1, *sel))
 	r := rows[*sel]
 	ps := r.p
+	if r.p[1] == &pSpeaker && seq.IsSample(a.proj.Track) { // 0.15.3: a sample track has no speaker
+		ps[1] = &pNone
+	}
 	if a.shift {
 		for k := 0; k < 3; k++ {
 			if r.alt[k] != nil {
@@ -357,14 +375,14 @@ func (a *app) drawRack(c *gfx.Canvas) {
 		}
 	} else {
 		for i, r := range rows {
-			y := 42 + float64(i)*15.0 // 0.13.0: ten rows (0.12.0: 16.5 for nine)
+			y := 42 + float64(i)*13.6 // 0.15.1: eleven rows (0.13.0: 15 for ten)
 			if i == sel {
-				glass(c, 8, y, 304, 13.5, 5, r.col)
-				c.RoundRectLine(7, y-0.5, 306, 14.5, 5.5, 1.1, uText, 0.85)
+				glass(c, 8, y, 304, 12.4, 5, r.col)
+				c.RoundRectLine(7, y-0.5, 306, 13.4, 5.5, 1.1, uText, 0.85)
 			} else {
-				c.RoundRect(8, y, 304, 13.5, 5, uPanel, 0.8)
+				c.RoundRect(8, y, 304, 12.4, 5, uPanel, 0.8)
 			}
-			y -= 2.25 // the labels sit on the slimmer row's middle
+			y -= 2.8 // the labels sit on the slimmer row's middle
 			c.RoundRect(13, y+3, 14, 12, 4, r.col, 0.9)
 			c.Text(20, y+9, r.tag, gfx.Small, uBG, gfx.Center|gfx.Mid)
 			c.Text(33, y+9, r.name, gfx.Small, uText, gfx.Left|gfx.Mid)
@@ -423,6 +441,11 @@ func (a *app) drawRack(c *gfx.Canvas) {
 			hint = "K3 AMOUNT  ·  SHIFT + K1  SOFTNESS"
 		case 6:
 			hint = "K3 AMOUNT  ·  SHIFT: GLUE · HISS · CRACKLE"
+		case rowRoom:
+			hint = fmt.Sprintf("K1 SIZE · K2 T%d SPEAKER · SHIFT + K2 T%d IN THE ROOM · K3 AMOUNT", a.proj.Track+1, a.proj.Track+1)
+			if seq.IsSample(a.proj.Track) {
+				hint = fmt.Sprintf("K1 SIZE · SHIFT + K2 T%d IN THE ROOM · K3 AMOUNT", a.proj.Track+1)
+			}
 		case rowMuteGroups:
 			hint = "K1 NEW PAD SOUNDS START IN  ·  PUSH: MOVE THE PADS THERE"
 		case rowMidiIn: // 0.13.0

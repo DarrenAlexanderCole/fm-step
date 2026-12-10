@@ -2,6 +2,203 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.3 — MIXTAPE takes play back at the level they were recorded; GLOBAL ROOM has each track's SPEAKER (10 Dec 2026)
+
+- **A MIXTAPE take on a pad sounds as it was recorded.** A take is the mix after MASTER LEVEL and
+  the take's LEVEL; a pad plays at half and goes through MASTER LEVEL again. On 0.15.2 a take came
+  back about 4 dB quieter with MASTER LEVEL at +6 dB and the take's LEVEL at -2 dB, and about
+  14 dB quieter with both where they start. A take loaded onto a pad (or cut from one) now carries
+  a make-up gain for the MASTER LEVEL and take LEVEL of the moment; with the pad's and the track's
+  LEVEL where they start, it plays back at the recorded level. Offline, take -> pad -> take: the
+  same level, and the same within 0.01 dB from 200 Hz up.
+- **The fader's low pass is out of the mix when fully open.** At 20 kHz it lifted 16-20 kHz by
+  about 1.5 dB, once per pass, so a take played back through it got the lift twice. Now it fades
+  out (~10 ms) when open and back in when turned; below 8 kHz the mix is the same as 0.15.2.
+- **GLOBAL › ROOM: K2 is the selected track's SPEAKER, SHIFT + K2 where it stands.** They were
+  only on the MIXER (SHIFT + K3, SHIFT + K2), so the ROOM row's K2 looked dead.
+
+## 0.15.2 — IN THE ROOM and SPEAKER turn straight away; sample tracks start out of the room (10 Dec 2026)
+
+- **SHIFT + K2 and SHIFT + K3 on the MIXER turn straight away.** IN THE ROOM and SPEAKER move from
+  where they are, as far as the knob turns (0.15.1 used the pick-up, so the knob did nothing until
+  it passed the stored value: SPEAKER needed the knob all the way left first).
+- **CLOSE is out of the room.** IN THE ROOM at 0 sends nothing to the room ("OUT OF THE ROOM"),
+  and sample tracks start there, in new projects and in projects saved before. A take of the mix
+  already has its room in it; on 0.15.1 a sample track played it back 35% into the room, darker
+  and through the room a second time, so it sounded different from what was recorded.
+
+## 0.15.1 — One room: a SPEAKER per instrument track and one shared room for every track (10 Dec 2026)
+
+- **One room.** Every track now stands in one shared room (RACK › GLOBAL › **ROOM**: SIZE and
+  AMOUNT, saved with the project, OFF in a new one): early reflections off the walls into a short,
+  dark tail, all tracks in the same space, so they bleed into each other's air like a band in a
+  room. On the MIXER, **SHIFT + K2 IN THE ROOM** sets where a track stands: close is as before,
+  far is quieter, darker (down to 4 kHz) and more of the room.
+- **SPEAKER per instrument track (MIXER, SHIFT + K3)**: DIRECT (as before), COMBO 1X12 (open
+  back), CAB 4X10 (closed, deep), RADIO (small and nasal), ROTARY SLOW and ROTARY FAST (horn and
+  drum at their own speeds, the horn's doppler and beam, spinning up and down over a second or
+  two).
+- With ROOM off and every speaker on DIRECT the engine renders sample for sample as 0.15.0.
+  Offline, the room and six speakers cost a few percent of a block.
+
+## 0.15.0 — The instruments' analog stages 4x oversampled, with a governor that keeps it safe (10 Dec 2026)
+
+- **The analog stages at 4x.** The filters and the drives and output stages around them in
+  99OB, THUD, FBOX, MOD26 and WAVY, and NERD's tube drive, now run at 4x the rate (192 kHz)
+  and come back down through an 8-pole filter at 19 kHz. Pushed hard (high RESONANCE, drive,
+  high notes), the old 1x stages folded their top harmonics back down as tones that aren't in
+  the note: measured offline, the energy off the note's harmonics fell from about level with
+  the note to 6–9 dB under it (JUMP BRASS, 2600 LEAD, PPG SWEEP). At their factory settings
+  the sounds barely change (within 1 dB).
+- **A governor keeps it safe.** 4x costs about 1.6x the voice work, so the engine runs 4x while
+  a period renders in under 3 ms of its 5, steps to 2x and then 1x above that, and comes back up
+  after two quiet seconds. Between blocks, with the filters keeping their state.
+- DSP STATS `os=mode/rate/down` (down: how often the governor stepped down). The engine's
+  `OS 0` is the old 1x path, sample for sample 0.14.9; USB LINK `/sys?os=0` and `?os=1`
+  switch it until the next start, to compare on the MPC.
+
+## 0.14.9 — More voices: up to 12 per track, UNISON and SPREAD (9 Dec 2026)
+
+- **More voices.** The engine has 32 voices (was 12), and VOICES on INSTRUMENT goes to 12
+  notes per track (was 6). Measured on the MPC with 0.14.8, the cores take about three quarters
+  of the voice work, and the slowest blocks with several voices went from 3.1–3.5 ms to about
+  2 ms of the 5 ms.
+- **UNISON (INSTRUMENT, SHIFT + K3)**: each note on 1 to 4 voices, detuned evenly around it;
+  **SPREAD (SHIFT + K2)** sets how far, up to ±30 cents for the outer ones. The level stays the
+  same (each voice plays at 1/√n), the voices share one note-off, and VOICES still counts notes
+  (so 4 notes at UNISON 4 take 16 voices). Every sound starts at UNISON 1, which renders sample
+  for sample as 0.14.8.
+
+## 0.14.8 — The voices really use the MPC's other cores (9 Dec 2026)
+
+- **The helpers really use cpu2 and cpu3.** On 0.14.7 both helpers stayed on cpu1 next to the
+  audio thread and never took a job (`helped=0/…` all session): the engine's C library counts
+  only the cores a thread may run on, and a helper starts with the audio thread's (cpu1), so it
+  saw one core and skipped pinning itself. The cores are now counted once, before anything is
+  pinned.
+
+## 0.14.7 — The voices spread over the MPC's cores (9 Dec 2026)
+
+- **The voices over the cores.** The MPC Sample has four Cortex-A55s, and until now one thread
+  rendered every voice on one of them (12 voices: 4–5 ms of the 5 ms period). Each 12-frame
+  block's voices are now cut into one job per track, and the audio thread (cpu1) and two
+  helpers (cpu2, cpu3) take them; cpu0 keeps the interrupts and the screen. Every voice has its
+  own random stream for its drift, so the sound is the same sample for sample whichever core
+  plays it (checked offline: PAR on and off render identical files). The groundwork for more
+  voices, oversampled filters and drives, and the room.
+- DSP STATS: `render_avg_us`, `par`, `helpers`, `helped` (jobs the helpers took / all jobs).
+  USB LINK /sys shows the last ones, and `/sys?par=0` / `?par=1` switches the cores off and on
+  until the next start, to compare.
+
+## 0.14.6 — USB LINK shows the processor; MIXER: ERASE + pad resets a track's effects (9 Dec 2026)
+
+- USB LINK **/sys**: what the MPC's processor is doing, read only, as plain text. The cores and
+  their clocks (governor, range), each core's load and each thread's share over a second (as
+  /proc/stat and top -H: its core, policy, priority and the cores it may use), where the
+  interrupts land, memory, and /proc/cpuinfo. `?ms=` sets the window. For planning work across
+  the cores.
+- **MIXER: ERASE + pad resets that track's effects.** Its EQ goes flat and, on a sample
+  track, the TRACK effects go back to the start: FILTER open, MOD, DELAY and REVERB off.
+  Level, pan, sends and the pads' own effects stay; SHIFT + − undoes it. While ERASE is held
+  the mixer's bottom line says so. (Pads' effects: SHIFT + KNOB FX, as before.)
+
+## 0.14.5 — FM (after the DX7) and WAVY (after the 3rd Wave) (8 Dec 2026)
+
+- **FM**, the seventh (FM SYNTH redone), after the Yamaha DX7: six operators and the DX7's 32
+  algorithms (VOICE draws the one picked, carriers filled), FEEDBACK 0–7 (on the operator each
+  algorithm has it; 4 and 6 loop through two operators, as on the DX), VEL > BRIGHT, RATE
+  SCALING. Each operator: RATIO resting on the DX's coarse ratios (0.50, 1 … 31), LEVEL 0–99,
+  DECAY (up: held), DETUNE −7 … +7. Instruments can have six layers now (keys x40–x53).
+  Sounds: E.PIANO 1, TUB BELLS, FM BASS, DX BRASS, MARIMBA.
+- **WAVY**, the eighth (WAVETABLE redone), after the Groove Synthesis 3rd Wave: three wavetable
+  oscillators layered, each its own TABLE (ANALOG, RESO, VOCAL, ORGAN, GLASS, SYNC, PWM,
+  DIGITAL: 64 waves each, gliding), WAVE, LEVEL and PITCH. The wave envelope sweeps them
+  (SWEEP, LOOP, PING-PONG, STEPS: PPG-style wave stepping), and SPREAD sets each oscillator's
+  envelope a little slower and later than the one before, so the layers drift apart. MOD:
+  linear FM (OSC 2 into 1, 3 into 2), DETUNE, SATURATION into the filter, SYNC (band-limited).
+  Filter LP 24 (rings at the top), LP 12, BP, HP with its own ADSR. Sounds: LUSH LAYERS,
+  PPG SWEEP, VOX STEPS, DIGI BELLS, SYNC BASS, PWM STRINGS.
+- Every track 1–8 now shows its instrument's own name.
+
+## 0.14.4 — NERD (Nord Electro organs) and 99OB (after the OB-X8) (8 Dec 2026)
+
+- **NERD**, the fifth (it replaces ADDITIVE, track 1), after the Nord Electro 7's organs. Nine
+  drawbars resting on 0–8 (3 dB a step), four models: B3 (tonewheels, tempered as the wheels
+  are, with foldback at both ends and a faint leak from the wheels next door), VOX (flute → reed
+  on TONE), FARF (buzz) and PIPE (pure ratios, each rank a little off, a chiff). The wheels turn
+  all the time, so the same pitch from two keys adds up as on the organ. CLICK: each drawbar's
+  contact closes at its own moment, with a burst of contact noise, and again at the release.
+  B3 percussion: LEVEL, DECAY, 2ND / 3RD, single-triggered as on the organ (POLY: every note),
+  and it takes the 1' drawbar. On the whole track: the vibrato / chorus scanner (V1–C3), DRIVE
+  (the rotary's tube preamp) and the ROTARY: a horn and a drum with their own speeds, Doppler
+  and inertia (OFF, SLOW, FAST). SWELL, never silent, darker as it closes. Organs don't play
+  louder for harder notes. Sounds: GOSPEL B3, JAZZ PERC, ROCK FAST, VOX CONTI, FARF BUZZ,
+  CHAPEL PIPE.
+- **99OB**, the sixth (it replaces SUBTRACTIVE, track 2), a voice of the Oberheim OB-X8. Two
+  oscillators, each TRI, SAW, PULSE or SAW+PULSE as the two switches; one PULSE WIDTH for both,
+  as the panel knob. X-MOD (OSC 2's saw into OSC 1), SYNC (band-limited), F-ENV > OSC 2 by the
+  filter's MOD knob (the OB-Xa sync sweep). The filters: X 2-POLE (the OB-X's SEM), XA 2-POLE
+  and XA 4-POLE (the CEM3320), and the SEM's HP, BP, NOTCH; none self-oscillates, as on the
+  OBs. Its own filter envelope (ADSR) on the CEM3310's curve. VINTAGE: each voice its own
+  calibration (pitch, cutoff, envelope times) and a slow wander, as the OB-X8's knob. Sounds:
+  JUMP BRASS, OB PAD, SYNC SWEEP, OB BASS, XMOD KEYS.
+
+## 0.14.3 — Power off from the MPC: SHIFT + STOP, then PLAY (8 Dec 2026)
+
+- **Power off.** SHIFT + STOP's screen (now LEAVE FM-STEP?) has a second choice: PLAY
+  saves everything as Exit does, then switches the MPC off (`systemctl poweroff`; the
+  supervisor's `poweroff_cmd`). STOP still exits to the MPC, and any other button cancels.
+  As with the restart exit, the bootloader's boot count is reset first, so quick boots in a
+  row can't end in UPDATE MODE. If that can't be done, FM-STEP goes back to the MPC instead
+  of switching off.
+
+## 0.14.2 — FBOX, after the Fusebox (8 Dec 2026)
+
+- **FBOX**, the fourth (it replaces NOISE, track 4), after the Analogue Solutions Fusebox.
+  Three VCOs: VCO 1 and 2 go saw → square → narrow pulse. XMOD lets VCO 2's square bend
+  VCO 1's pitch, and SYNC hard-syncs VCO 2 to VCO 1 (sweep VCO 2's TUNE; the sync edges are
+  band-limited). VCO 2 and 3 TUNE ±5 octaves, down to LFO speeds, as WIDE TUNE does. VCO 3
+  isn't in the mixer: you hear it through its SUB (a square an octave below) and through
+  VCO 3 > FREQ, which goes from wah up to filter FM. NOISE. The signature is the 12 dB
+  multimode: MODE crossfades LP → NOTCH → HP → BP. RES past about 0.91 rings by itself. EG 1
+  is attack, decay (also its release, one knob as on the panel), sustain and a bipolar
+  AMOUNT. Each VCO drifts a few cents, as the analogue ones do.
+- Sounds: FUSE BASS, SYNC LEAD, XMOD ZAP, NOTCH WAH, TRILL (VCO 2 at LFO speed through XMOD).
+
+## 0.14.1 — DRUM, after the Pulsar-23 (8 Dec 2026)
+
+- **DRUM**, the third (it replaces GRANULAR, track 5), after the Pulsar-23's synthesis
+  modules. The sound (INSTRUMENT K2) is the piece: 1 KICK, 2 SNARE, 3 HAT, 4 TOM, 5 SHAKER,
+  6 CYMBAL, and each names its own knobs. KICK and TOM: a triangle through DRIVE
+  (triangle > sine > square), the PITCH jump, CLICK, DROP (the slow hip-hop fall), noise into
+  the pitch (kick) or SKIN (tom). SNARE: its own spectral noise against pink (MIX), CLAP, a
+  band-pass whose resonance is the BODY, WIRES. HAT, SHAKER, CYMBAL: held noise (TUNE),
+  WARP, a resonant high-pass, METAL (six squares at the 808's ratios). Every hit runs its own
+  attack / decay to the end, whatever the note length, and frees its voice when done. Put
+  DRUM on more tracks (INSTRUMENT K1) for more pieces at once.
+
+## 0.14.0 — A new line of instruments: THUD (after the Minitaur) and MOD26 (after the ARP 2600) (8 Dec 2026)
+
+- **THUD**, the first instrument redone (it replaces BASS, track 3): a fat Moog bass after
+  the Minitaur. Two VCOs (each saw to square), VCO 2 up to an octave either way with BEAT,
+  and its own 4-pole ladder that keeps the low end as RESONANCE comes up (offline, from
+  resonance 0 to 0.9: the old BASS lost 6.1 dB below 100 Hz, THUD stays within 0.2 dB).
+  VCO levels past about 2/3 overload the filter. EG AMOUNT is the signature knob: left
+  closes the filter, right opens it. Its own filter EG (attack, decay, sustain, velocity),
+  constant-rate GLIDE on held notes, NOTE SYNC.
+- Its track shows THUD (TRACKS view and the header: THUD · TAURUS). Sounds: TAURUS,
+  PLUCK, ROUND SUB, GROWL.
+- **MOD26**, the second (it replaces MONO SYNTH, track 6): the ARP 2600's prewired voice,
+  from its service manual. Three VCOs (VCO 2's sine bends VCO 1: CROSS-MOD; VCO 2's pulse
+  width wanders with noise), a ring modulator (VCO 1 saw x VCO 2 sine), coloured noise and
+  a 24 dB filter that thins out with resonance and sings at the top, like the 4012. S&H is
+  its signature knob: the internal clock's random steps into the VCOs and the filter. Mono,
+  with the lag processor as GLIDE; the AMP page's ADSR also opens the filter (ENV > FILTER).
+  Its track shows MOD26. Sounds: 2600 LEAD, BLEEPS, RING BELL, CROSS GROWL, WIND.
+- The sound engine builds on a Mac with zig (static musl); every engine thread now asks
+  for glibc's 8 MB stack, since musl's default is 128 KB.
+- Old BASS, MONO SYNTH and GRANULAR sounds aren't converted (the `next` line starts clean).
+
 ## 0.13.7 — SEQ RECORD no longer double-triggers pads (8 Dec 2026)
 
 - SEQ RECORD double hits fixed (engine). A hit just before a step is played live and

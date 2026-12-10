@@ -38,6 +38,9 @@ var Defaults = map[string]float64{
 	// GAIN + COMP, and the version of the instrument knobs (Migrate041)
 	"x10": 0.5, "x11": 0.5, "x12": 0, "x13": 0.5, "x20": 0.5, "x21": 0.5, "x22": 0, "x23": 0.5,
 	"x30": 0.5, "x31": 0.5, "x32": 0, "x33": 0.5,
+	"x40": 0.5, "x41": 0.5, "x42": 0, "x43": 0.5, "x50": 0.5, "x51": 0.5, "x52": 0, "x53": 0.5, // 0.14.5 layers 5-6
+	"unison": 1, "uni_spread": 0.3, // 0.14.9 UNISON (INSTRUMENT, SHIFT + K3) and its SPREAD (SHIFT + K2)
+	"speaker": 0, "room_pos": 0.35, // 0.15.1 the track's SPEAKER (MIXER, SHIFT + K3) and where it stands in the room (SHIFT + K2)
 	"gain": 0, "comp": 0, "comp_attack": 0.3, "comp_release": 0.3,
 	// 0.9.46: a sample track's TRACK effects (CHOP, middle button): MOD, DELAY, REVERB.
 	// The AMOUNTs start at 0 (off).

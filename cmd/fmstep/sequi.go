@@ -456,6 +456,10 @@ func (a *app) onSeqPad(idx int, vel byte, on bool) {
 		if !on {
 			return
 		}
+		if a.sq.eraseHeld && a.ui.mixer { // 0.14.6: ERASE + pad on the MIXER resets that track's effects
+			a.resetTrackFx(idx)
+			return
+		}
 		if idx != a.proj.Track { // 0.9.28: pads 1-16 pick the track
 			a.sq.tTrackSel = true
 		}

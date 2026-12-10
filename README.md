@@ -16,13 +16,13 @@
 
 **New in 0.10.1:** HELP shows the right buttons, and POWER then B3 in the menu switches off (fixed in HS Boot by Henry Skillz). **New in 0.10.0:** it boots from [HS Boot](https://github.com/Holla-Back-Entertainment/hs-boot-loader)'s menu, knobs pick up the value instead of jumping (a marker shows where the knob is and which way to turn), the visualizer reads the mix as a landscape with loudness, punch and stereo, and SHIFT + 16 LEVELS opens HELP on the MPC.
 
-**📖 The manual:** [`FM-STEP-manual.pdf`](docs/FM-STEP-manual.pdf) (getting started, a first session in 12 steps, every control, safety), also as [`docs/MANUAL.md`](docs/MANUAL.md). Quick reference: [`docs/CONTROLS.md`](docs/CONTROLS.md). On the MPC: SHIFT + 16 LEVELS opens HELP.
+**📖 The manual:** [`FM-STEP-manual.pdf`](docs/FM-STEP-manual.pdf) (getting started, a first session in 15 steps, every control, safety), also as [`docs/MANUAL.md`](docs/MANUAL.md). Quick reference: [`docs/CONTROLS.md`](docs/CONTROLS.md). On the MPC: SHIFT + 16 LEVELS opens HELP.
 
 **Press page and build log** (features, screens, test reports, every build): [`docs/press`](docs/press/index.html), also at `https://darrenalexandercole.github.io/fm-step/press/` once GitHub Pages is on. Full history: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## What it does
 
-![FM-STEP at a glance: 16 tracks, sequencer, sampling, performance, see the sound, safe to play; boots with HS Boot by Henry Skillz](docs/press/media/fm-step-highlights-wide.png)
+![FM-STEP at a glance (v0.14.5 preview): 16 tracks with eight instruments after classic synths, sequencer, sampling with RTS, performance, see the sound, safe to play; boots with HS Boot by Henry Skillz](docs/press/media/fm-step-highlights-wide.png)
 
 - **Synths (tracks 1–8):** eight instruments written for FM-STEP: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH and WAVETABLE, each with its own controls and factory sounds. Every track has gain and compressor, LFO, envelope, sub oscillator and drive filter, and a 3-band EQ that goes from +18 dB to a DJ-style kill. The classic Plaits-based sounds (Mutable Instruments) are still in the sound banks.
 - **Samples (tracks 9–16):** each sample track has 8 banks of 16 pads (128 pads). Record from the rear inputs, from a phone or computer over USB-C, or from FM-STEP's own mix (up to 5 minutes, with input EQ, and the key and BPM it hears). Chop loops (even slices, on the hits, your own markers, or cut them in time on the pads with RTS), load folders as kits, and shape each pad: four play modes, trim with a zoomable waveform, tune, play a pad across the keys (chords too), EQ, filter, modulation, delay and reverb, and mute groups.

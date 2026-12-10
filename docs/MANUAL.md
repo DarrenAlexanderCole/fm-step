@@ -1,7 +1,9 @@
-# FM-STEP manual (v0.10.1)
+# FM-STEP manual (v0.14.5)
 
 **A synth and sampler groovebox for the Akai MPC Sample.**
 FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.
+
+This manual describes **v0.14.5**, the new line now on the test card: tracks 1–8 are eight new instruments, each built from the manual of a classic (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7 and the 3rd Wave). The newest download on the Releases page is **v0.13.7**: everything here except the instruments and POWER OFF is in it already.
 
 This manual has four parts: **getting started** (install, the boot menu, help, leaving), **a first session** (a guided tour of the whole instrument, in the order you'd show it to someone), **the complete controls reference**, and **safety and troubleshooting**.
 
@@ -15,7 +17,7 @@ This manual has four parts: **getting started** (install, the boot menu, help, l
 
 - An **Akai MPC Sample** on stock firmware **1.3.0.12** (Settings shows the version). On any other firmware FM-STEP refuses to start and the normal MPC starts instead.
 - An **exFAT SD card**, ideally a spare one.
-- `fm-step-0.10.1-experimental-mpc-sample-1.3.zip` from the [Releases page](https://github.com/DarrenAlexanderCole/fm-step/releases).
+- The newest `fm-step-…-experimental-mpc-sample-1.3.zip` from the [Releases page](https://github.com/DarrenAlexanderCole/fm-step/releases).
 
 ### Install
 
@@ -55,8 +57,13 @@ The first time FM-STEP starts, **HELP** opens: six pages of quick reference. **S
 
 ### Leaving, and switching off
 
-- **Exit to stock: SHIFT + STOP, then STOP.** FM-STEP stops playback, saves, and restarts the MPC (about 20 s). The boot menu comes back: pick Stock or FM-STEP.
-- **Switching off:** in the menu, press **POWER**, then **B3** to confirm. Or pick **Stock** and switch off as usual.
+![LEAVE FM-STEP?: STOP exits to the MPC, PLAY powers off](press/now/exit.png)
+
+**SHIFT + STOP** asks **LEAVE FM-STEP?** Both choices save your project and sounds first; any other button cancels.
+
+- **STOP: exit to the MPC.** FM-STEP stops playback and restarts the MPC (about 20 s). The boot menu comes back: pick Stock or FM-STEP.
+- **PLAY: power off.** The MPC switches itself off.
+- From the boot menu you can also switch off: press **POWER**, then **B3** to confirm.
 - **Emergency** (frozen or black screen): hold **POWER** until the MPC turns off, take the card out, power on. Nothing on the MPC itself was changed.
 - Your session is saved every 30 seconds and on exit.
 
@@ -87,13 +94,37 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ### 4. Pick a track and shape its sound
 
-- **Tracks 1–8 are synths**: ADDITIVE, SUBTRACTIVE, BASS, NOISE, GRANULAR, MONO SYNTH, FM SYNTH, WAVETABLE. **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
-- Press **SEQ** for the **tracks view**: all 16 tracks' notes. **Pads 1–8 pick a track**, pads 9–16 mute. Pick track 5 (the bass), then press **SAMPLE** to open the selected track's **sound**: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.
-- The eight sound pages: **INSTRUMENT** (pick the synth and its factory sounds), **VOICE**, **OSCILLATOR**, **GAIN + COMP**, **LFO**, **AMP**, **SUB + FILTER**, **EQ**. Play the pads to hear the selected track; **− / +** change the octave.
+- **Tracks 1–8 are the eight instruments**: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY (each track shows its instrument's name; see *The eight instruments* below). **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
+![The tracks view: the eight instruments on tracks 1–8, the sample tracks above](press/now/tracks.png)
+
+- Press **SEQ** for the **tracks view**: all 16 tracks' notes. **Pads 1–8 pick a track**, pads 9–16 mute. Pick track 3 (THUD, the bass), then press **SAMPLE** to open the selected track's **sound**: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.
+- The eight sound pages: **INSTRUMENT** (K1 the synth, K2 its factory sounds, K3 voices: up to 12 notes at once; **SHIFT + K3 UNISON** plays each note on 1 to 4 voices, detuned around it, and **SHIFT + K2 SPREAD** sets how far, up to 30 cents), **VOICE** (the instrument's own front panel), **OSCILLATOR** (its layers: oscillators, drawbars, operators, envelopes; the middle button steps through them), **GAIN + COMP**, **LFO**, **AMP**, **SUB + FILTER**, **EQ**. Play the pads to hear the selected track; **− / +** change the octave.
 - **EQ**: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.
 - **SHIFT + − / +** is **undo / redo** for steps, sounds, the mixer, effects and pads, while the music keeps playing.
 
-### 5. Program steps
+### 5. The eight instruments
+
+Each instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.
+
+| Track | Instrument | After | Try |
+|---|---|---|---|
+| 1 | **NERD** | the Nord Electro 7's organs: nine drawbars, B3 / VOX / FARF / PIPE, percussion, vibrato and chorus, drive, a rotary speaker that speeds up and slows down | GOSPEL B3, JAZZ PERC |
+| 2 | **99OB** | a voice of the Oberheim OB-X8: two oscillators, X-MOD and sync, the X and XA filters, VINTAGE | JUMP BRASS, OB PAD |
+| 3 | **THUD** | a Minitaur-style fat Moog bass: two VCOs, the ladder filter | TAURUS, GROWL |
+| 4 | **FBOX** | the Analogue Solutions Fusebox: three VCOs, XMOD, sync, a 12 dB multimode filter | SYNC LEAD, NOTCH WAH |
+| 5 | **DRUM** | the Pulsar-23: kick, snare, hat, tom, shaker and cymbal (K2 SOUND picks the piece) | KICK, SNARE |
+| 6 | **MOD26** | the ARP 2600: three VCOs, ring mod, sample and hold | 2600 LEAD, RING BELL |
+| 7 | **FM** | the Yamaha DX7: six operators, its 32 algorithms, feedback | E.PIANO 1, TUB BELLS |
+| 8 | **WAVY** | the Groove Synthesis 3rd Wave: three wavetable oscillators layered, a wave envelope that sweeps them apart | LUSH LAYERS, PPG SWEEP |
+
+![NERD: the drawbars and the rotary](press/now/inst-nerd.png)
+![99OB: the OB-X8's oscillators and filter](press/now/inst-99ob.png)
+![FM: the DX7 algorithm, carriers filled](press/now/inst-fm.png)
+![WAVY: three wavetables layered](press/now/inst-wavy.png)
+
+**KEY** (RACK › GLOBAL) moves the instruments' notes to the project's key and scale.
+
+### 6. Program steps
 
 ![STEPS: 64 steps as dots](press/now/steps.png)
 
@@ -102,7 +133,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **Hold a step + SHIFT + a knob**: a **parameter lock** (that step plays with its own setting). Ringed dots show locks.
 - **ERASE + pad** clears a step. **SHIFT + ERASE** (twice) clears the track in the pattern; a third press within 5 s undoes it.
 
-### 6. GRID and SONG
+### 7. GRID and SONG
 
 ![GRID as a piano roll](press/now/grid-notes.png)
 
@@ -110,7 +141,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **GRID** is a piano roll on a synth track (DATA moves the row) and a drum grid on a sample track. Pads put the row's note on the 16 steps of the bar; tap again to take it off. K1–K3 edit the picked note.
 - **SONG** arranges patterns into sections: pads drop the bank's patterns in, K1 PATTERN, K2 REPEATS, K3 MOVE, ERASE takes one out. **PLAY in SONG plays the song and stops at its end**, so a whole song records in one take.
 
-### 7. Patterns
+### 8. Patterns
 
 ![PATTERNS](press/now/patterns.png)
 
@@ -119,44 +150,66 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **SEQ RECORD** arms recording: pads record notes, knobs record locks. **NOTE REPEAT + pads** rolls notes (tap NOTE REPEAT for the next rate).
 - **TAP TEMPO**: tap the tempo, or hold it + DATA (1 BPM per click; **+ SHIFT: 0.01 BPM**, for tempos like 120.84). Hold + K1 SWING, K2 REC QUANT, K3 USB LEVEL.
 
-### 8. Samples: record, chop, play
+### 9. Samples: record, chop, play
 
 ![SAMPLE IN with the input EQ](press/now/samplein-eq.png)
 
-- **SAMPLE SELECT** opens the sampler's **LIBRARY**: your MIXTAPE takes, then the WAVs and kits in `FMSTEP/samples` on the card. Hit a pad to choose which pad gets the sound, **DATA** picks, the **middle** button listens, **right** (or PUSH) loads it onto the pad. A folder opens; a saved **kit** loads every sample track's pads at once.
+![PAD BANKS: eight banks of 16 pads on each sample track](press/now/banks.png)
+
+- Each sample track has **8 banks (A–H) of 16 pads**, 1,024 pads in all; **PAD BANK** pages them.
+- **SAMPLE SELECT** opens the sampler's **LIBRARY**: your MIXTAPE takes, then the WAVs and kits on the card (the whole card: UP goes to its top). Hit a pad to choose which pad gets the sound, **DATA** picks, the **middle** button listens, **right** (or PUSH) loads it onto the pad. A folder opens; a saved **kit** loads every sample track's pads at once.
 - **SHIFT + PUSH** in the LIBRARY **chops** the pick into 16 equal pieces across the 16 pads of the bank on screen, ready to play.
 - An empty pad asks first: **left** for SAMPLE IN, **right** for the LIBRARY.
 - **SAMPLE IN** records onto a pad from the rear inputs, a phone or computer over USB-C, or FM-STEP's own mix, with an input EQ, a level meter, and the key and BPM it hears.
+![RTS: each pad you tap cuts a slice](press/now/rts.png)
+
 - **RTS** (the **left** button in SAMPLE IN) slices in real time: play the music, and **each pad you tap cuts a slice onto that pad**, from that moment to your next tap. The first tap starts the take; **PAD BANK** carries on onto the track's next bank; **left** (or **STOP**) finishes and cuts the slices; **K3 SNAP** puts each tap on the beat (1/16 to start). Then **CHOP** to shape them.
 - **RTS on a pad**: a sound already on a pad slices the same way. Open it in CHOP, go to **TRIM**, press **left**, then pad 1: the sound plays from IN, and each next pad you tap (2, 3, 4...) ends the slice playing and starts the next one there; past pad 16 the next bank comes up. When the sound ends it just stops. A slice's pad plays from that slice to the end, so pad 1 again plays it all and lets you re-cut it; **K1** and **K3** move the playing slice's start and end, **DATA** zooms, **ERASE + left** clears the slices and starts over. A slice's start stays put: its pad always plays from it, so you can jam; to move one, use K1, or ERASE + its pad and cut it again while the sound plays. SHIFT + middle copies the slice of the pad you hit last to another pad. To place a mark exactly: zoom in with DATA, turn K1 (start) or K3 (end) to grab it, move it with DATA (a pixel a click), and PUSH to set it. SHIFT + DATA zooms with the view riding the playhead. The slice points stay with the pad: come back with **left** on TRIM, **DATA** picks a slice, **SHIFT + middle** sends it to the next pad you tap, **SHIFT + right** sends them all from pad 1 of the bank, **ERASE + pad** empties a pad.
-- **CHOP** opens the picked pad in the **pad shaper**, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. **TRIM** shows the real waveform down to single samples; **KEY** plays one pad's sound across all 16 pads as keys.
+![CHOP › ENV: the envelope drawn over the real wave](press/now/env.png)
 
-### 9. Mix and perform
+- **CHOP** opens the picked pad in the **pad shaper**, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. **ENV** draws ATTACK, DECAY and RELEASE over the sound's real wave (DATA zooms on the point you turned last). **TRIM** shows the real waveform down to single samples; **KEY** plays one pad's sound across all 16 pads as keys.
+- Each chop gets its **own steps**: STEPS on a sample track shows the pad you picked.
+- **FM-STEP DRUMS**: an original 16-sound kit FM-STEP makes on the card, free to use. PROJECT › LOAD KIT › FM-STEP DRUMS puts it on track 9.
+
+### 10. Mix and perform
 
 ![The mixer](press/now/mixer.png)
 
-- **KNOB FX** opens the **MIXER** (also the **middle** button or DATA in the tracks view): a fader per track, sends A and B, pan, mute. Pads pick the track; K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN. DATA push switches which send K3 sets.
+- **KNOB FX** opens the **MIXER** (also the **middle** button or DATA in the tracks view): a fader per track, sends A and B, pan, mute. Pads pick the track; K1 LEVEL, K2 SEND A, K3 SEND B, SHIFT + K1 PAN. DATA push switches which send K3 sets. **SHIFT + K2 IN THE ROOM** puts the track out of the room (0, where sample tracks start, so a take of the mix isn't roomed twice), close to the mics, or far back (darker, quieter, more of the room), and **SHIFT + K3 SPEAKER** plays an instrument track out of DIRECT (as before), a COMBO 1X12, a CAB 4X10, a RADIO, or a ROTARY on SLOW or FAST (it speeds up and slows down like a real one).
 - **PAD FX** opens the **EFFECTS**. **Hold PAD FX + pads 1–8** to pick what the **fader** rides: LOW PASS, HIGH PASS, SLICER, STUTTER, DELAY, REVERB, PAN, VOLUME. **DATA** sets the picked effect's second setting (resonance, rate, repeats, size…). **Hold PAD FX + pads 9–16** switches effects on and off; **SHIFT + KNOB FX** turns them all off.
 - **MUTE** cycles track mutes → track solos → pad mutes → pad solos. **SHIFT + MUTE** clears them all.
-- **SHIFT + PAD FX** (or KNOB FX a second time) opens the **RACK**: the master bus (level, compressor, limiter) and, on the middle button, GLOBAL (tempo, swing, key, dub delay, reverb, warmth, tape).
+- **SHIFT + PAD FX** (or KNOB FX a second time) opens the **RACK**: the master bus (level, compressor, limiter) and, on the middle button, GLOBAL (tempo, swing, key, dub delay, reverb, warmth, tape, room). **ROOM** puts every track in one shared room, so they bleed into the same air like a band recorded together: K1 SIZE (booth, studio, hall), K3 AMOUNT (OFF in a new project); **K2** is the selected track's SPEAKER and **SHIFT + K2** where it stands, the same as on the MIXER. It is saved with the project.
 
-### 10. The visualizer
+### 11. The visualizer
 
 ![The visualizer](press/now/visualizer.png)
 
 **16 LEVELS** switches between the pages and the **VISUALIZER**: the last two seconds of the mix as a landscape (the front ridge is now), with **LOUD** (LUFS), **PEAK**, **PUNCH**, a **STEREO** dial and the **LOW / MID / HIGH** balance, plus the key and BPM it hears. The knobs keep working while it's up.
 
-### 11. Record the jam: MIXTAPE
+### 12. Record the jam: MIXTAPE
 
-- Tap **SAMPLE RECORD**: everything you hear records to the card as `FMSTEP/MIXTAPE/take 001.wav` (up to 20 minutes). Keep playing and switching views; a red counter stays in the top bar.
-- Tap again to stop, then choose **DELETE · LISTEN · KEEP** on the screen buttons. Kept takes show up in the sampler's LIBRARY.
+![MIXTAPE: the take's real wave, ready to LISTEN or KEEP](press/now/mixtape.png)
 
-### 12. Save
+- Tap **SAMPLE RECORD**: everything you hear records to the card as `FMSTEP/MIXTAPE/take 013 2026-12-04 0139.wav` (up to 20 minutes). Keep playing and switching views; a red counter stays in the top bar. **MONITOR** lets you hear exactly what goes on the card. Load a take onto a pad and it plays back at the level it was recorded (with the pad's and the track's LEVEL where they start; a softer hit plays it softer).
+- Tap again to stop, then choose **DELETE · LISTEN · KEEP** on the screen buttons; DATA trims it first. Kept takes show up in the sampler's LIBRARY, newest first, with their date.
+- **MIXTAPE FX** (the cassette's right button): COMP, EQ, DRIVE, WIDTH, SEND A and SUPAGLU, a bus glue compressor, before a clean limiter at -1 dBFS.
+
+### 13. Play from MIDI
+
+![RACK › GLOBAL: USB LINK on, MIDI IN below it](press/now/midi.png)
+
+Plug a keyboard or pad controller into the MPC's **MIDI IN** (a 3.5 mm TRS-to-MIDI adapter, type A), or send MIDI over the USB-C cable. It plays the track you're on: instruments get the notes, sample tracks get their pads from **C1 = pad 1**. **MIDI LEARN**: RACK › GLOBAL › MIDI IN, PUSH, move a control on the controller, then turn K1, K2 or K3 or press PLAY, STOP, REC or SAMPLE RECORD.
+
+### 14. Your computer: USB LINK
+
+Turn on RACK › GLOBAL › **USB LINK** and open **http://192.168.155.1:8080** on a computer on the USB-C cable: the MPC's screen, live (`/?bare` for OBS). **/files** shows the card: drop samples or whole folders in, download takes, zip a folder. **/logs** has the logs and **/update** takes a new FM-STEP. Opening any page also sets FM-STEP's clock, so takes get the right date.
+
+### 15. Save
 
 - Sessions save themselves (every 30 s and on exit).
 - **SHIFT + SAMPLE SELECT** opens **Sounds** (banks A–D) for the selected track: pad = load, **hold SAMPLE RECORD + pad = save**.
-- **SHIFT + pad 16 (PROJECT)** opens the **PROJECT** menu: SAVE, PROJECT SLOTS, NEW PROJECT, CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO. DATA picks, PUSH does it.
-- **PROJECT SLOTS** holds 16 projects: pad = load, hold SAMPLE RECORD + pad = save, ERASE + pad = a new project with these sounds.
+- **SHIFT + pad 16 (PROJECT)** opens the **PROJECT** menu: SAVE (the project **and its samples**), NAME PROJECT, PROJECT SLOTS, NEW PROJECT (clear the samples or keep them), CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO. DATA picks, PUSH does it.
+- **PROJECT SLOTS** holds 16 projects: pad = load (its samples too), hold SAMPLE RECORD + pad = save.
 - The other **SHIFT + pad** shortcuts follow the MPC's pad labels (half / double pattern, half / double tempo, record quantize, time correct, trim…): see the shortcuts table in Part 3.
 
 ---
@@ -171,6 +224,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ### If something goes wrong
 
+- **Updating over the cable:** with USB LINK on, drop the update zip on http://192.168.155.1:8080/update. FM-STEP backs up the programs it replaces in `FMSTEP/backup/` first.
 - **Frozen or black screen:** hold **POWER** until off, remove the card, power on. The MPC starts as normal.
 - **FM-STEP crashes:** its supervisor brings the stock software back by itself.
 - **Red screen ("stock could not be restarted"):** press any **pad** to reboot now, or push **DATA** to retry; with no input the MPC reboots after 60 s.

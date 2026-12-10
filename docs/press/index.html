@@ -106,6 +106,7 @@ td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space
 .st.pass { background: #DCE7B8; color: #33460A; }
 .st.fixed { background: #F3DEC0; color: #6B3D06; }
 .st.open { background: #F0D3CC; color: #7A2414; }
+.st.test { background: #D6E2F3; color: #123F73; }
 
 .big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 30px; }
 .big div { border: 1px solid var(--rule); border-radius: 14px; padding: 16px; }
@@ -179,7 +180,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
 <div class="wrap">
   <header class="top">
     <span>FM-STEP · PRESS PAGE</span>
-    <span class="pill"><i></i>v0.10.1 · experimental release · with HS Boot by Henry Skillz · updated 1 Dec 2026</span>
+    <span class="pill"><i></i>v0.13.7 · experimental release · with HS Boot by Henry Skillz · updated 9 Dec 2026</span>
   </header>
 
   <div class="hero">
@@ -187,7 +188,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       <h1>FM-STEP</h1>
       <p class="lede">A synth and sampler groovebox that runs on the Akai MPC Sample.</p>
       <p class="sub">Eight synth tracks, eight sample tracks, a step sequencer with a piano roll and a song arranger, and live performance effects, launched from the SD card next to the stock firmware. Nothing is flashed; the normal MPC is always one exit away.</p>
-      <p class="sub" style="margin-top:10px"><a href="https://github.com/DarrenAlexanderCole/fm-step/releases/tag/v0.10.1" style="color:var(--t1);font-weight:600">Download v0.10.1</a> &nbsp;·&nbsp; <a href="../FM-STEP-manual.pdf" style="color:var(--t1);font-weight:600">The manual (PDF)</a> &nbsp;·&nbsp; <a href="https://github.com/DarrenAlexanderCole/fm-step" style="color:var(--t1);font-weight:600">Source on GitHub</a></p>
+      <p class="sub" style="margin-top:10px"><a href="https://github.com/DarrenAlexanderCole/fm-step/releases/tag/v0.13.7" style="color:var(--t1);font-weight:600">Download v0.13.7</a> &nbsp;·&nbsp; <a href="../FM-STEP-manual.pdf" style="color:var(--t1);font-weight:600">The manual (PDF)</a> &nbsp;·&nbsp; <a href="https://github.com/DarrenAlexanderCole/fm-step" style="color:var(--t1);font-weight:600">Source on GitHub</a></p>
       <div class="dots16" aria-hidden="true">
         <b class="on" style="--i:0"></b><b style="--i:1"></b><b style="--i:2"></b><b class="on" style="--i:3"></b><b style="--i:4"></b><b style="--i:5"></b><b class="on" style="--i:6"></b><b style="--i:7"></b><b style="--i:8"></b><b style="--i:9"></b><b class="on" style="--i:10"></b><b style="--i:11"></b><b class="on" style="--i:12"></b><b style="--i:13"></b><b style="--i:14"></b><b style="--i:15"></b>
       </div>
@@ -204,7 +205,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
       <span style="font:600 26px/1.15 var(--body)">HS Boot</span><br>
       <span style="font:500 16px/1.45 var(--body)">The boot menu by <span style="color:var(--t1)">Henry Skillz</span>. The release card starts in his menu, with FM-STEP as a record next to Stock, used with his blessing.</span></span>
   </a>
-  <figure style="margin:28px 0 0"><img src="media/fm-step-highlights-wide.png" width="1920" height="1080" loading="lazy" style="display:block;width:100%;height:auto;border-radius:16px;border:1.5px solid var(--rule)" alt="FM-STEP at a glance: 16 tracks, the sequencer, sampling, performance effects, graphics that draw the sound, and safety; boots with HS Boot by Henry Skillz. v0.10.1, free and open source."></figure>
+  <figure style="margin:28px 0 0"><img src="media/fm-step-highlights-wide.png" width="1920" height="1080" loading="lazy" style="display:block;width:100%;height:auto;border-radius:16px;border:1.5px solid var(--rule)" alt="FM-STEP at a glance: 16 tracks, the sequencer, sampling, performance effects, graphics that draw the sound, and safety (exit or power off); the eight instruments after classic synths; boots with HS Boot by Henry Skillz. v0.14.5 preview, free and open source."></figure>
 
   <section>
     <div class="sec-head">
@@ -229,10 +230,12 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
         <h3>With FM-STEP running</h3>
         <ul>
           <li>8 synth tracks on 8 instruments written for FM-STEP, each with its own sound chain</li>
-          <li>8 sample tracks of 16 pads, with sampling, chopping and per-pad effects</li>
+          <li>8 sample tracks of 8 banks of 16 pads (1,024 pads), with sampling, realtime slicing, chopping and per-pad effects</li>
           <li>128 patterns of up to 64 steps, a piano roll, a drum grid and a song arranger</li>
           <li>8 fader performance effects and a recorder for the whole jam</li>
           <li>Live graphics for every parameter on the 2.4" screen</li>
+          <li>MIDI IN from a keyboard or pad controller, with MIDI LEARN</li>
+          <li>USB LINK: the screen, the card's files, logs and updates over the USB-C cable</li>
           <li>Back to stock with SHIFT + STOP, STOP</li>
         </ul>
       </div>
@@ -243,8 +246,8 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
     <div class="sec-head">
       <div class="k">02 · Features</div>
       <div>
-        <h2>What's in v0.10.1</h2>
-        <p>Everything below runs on the MPC Sample hardware today, on firmware 1.3.0.12. v0.10.1 is an experimental release: one card zip that boots into HS Boot, the boot menu by Henry Skillz, with FM-STEP as an entry next to Stock. It works and is played daily, with rough edges still to smooth.</p>
+        <h2>What's in v0.13.7</h2>
+        <p>Everything below runs on the MPC Sample hardware today, on firmware 1.3.0.12. v0.13.7 is an experimental release: one card zip that boots into HS Boot, the boot menu by Henry Skillz, with FM-STEP as an entry next to Stock. It works and is played daily, with rough edges still to smooth.</p>
       </div>
     </div>
     <div class="features">
@@ -261,8 +264,11 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
         <h3>Samples</h3>
         <ul>
           <li>Record from the rear inputs, a phone or computer over USB-C, or the mix: up to 5 minutes, with input EQ and the key and BPM it hears</li>
-          <li>Chop loops evenly, on the hits or by hand; folders load as kits</li>
-          <li>Per pad: 4 play modes, zoomable trim, tune, keys and chords, EQ, filter, modulation, delay, reverb, mute groups</li>
+          <li>8 banks of 16 pads on every sample track: 1,024 sounds in all</li>
+          <li>RTS realtime slicing: tap pads as it plays and each tap cuts there, on the input or a pad's own sound, with SNAP to the beat</li>
+          <li>Chop loops evenly, on the hits or by hand; folders load as kits; projects keep their samples</li>
+          <li>Per pad: 4 play modes, trim and envelope drawn from the real wave, tune, keys and chords, EQ, filter, modulation, delay, reverb, mute groups</li>
+          <li>FM-STEP DRUMS: an original 16-sound kit, synthesised by FM-STEP, free to use</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t2)">
@@ -271,7 +277,8 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
           <li>16 tracks, 128 patterns (banks A–H) of up to 64 steps; up to 7 notes per step</li>
           <li>Pitch, velocity, length and timing per step; parameter locks; swing; chains</li>
           <li>GRID: piano roll and drum grid · SONG: up to 64 sections, stops at the end</li>
-          <li>Live recording of notes and knob moves, note repeat, undo / redo</li>
+          <li>Live recording of notes and knob moves, note repeat, undo / redo; each chop on its own steps</li>
+          <li>Tempo to the hundredth; KEY moves the instruments' notes to match a sample</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t8)">
@@ -279,7 +286,8 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
         <ul>
           <li>Fader effects: low pass, high pass, slicer, stutter, delay, reverb, pan, volume, each with a second setting on DATA</li>
           <li>Track and pad mutes and solos; two-step STOP</li>
-          <li>MIXTAPE: records everything you hear to the card</li>
+          <li>MIXTAPE: records what you hear to the card, dated, with COMP, EQ, DRIVE, WIDTH, SEND A and SUPAGLU</li>
+          <li>MIDI IN through the MIDI jack or over USB-C, with MIDI LEARN for knobs, faders and buttons</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t3)">
@@ -289,6 +297,7 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
           <li>Every page draws its sound: EQ over the live spectrum, filters, envelopes, waveforms</li>
           <li>Knob pick-up shown on every dial: where the knob is and which way to turn</li>
           <li>A visualizer: the mix as a moving landscape, with live loudness (LUFS), punch and stereo readings</li>
+          <li>USB LINK: the screen live on a computer, the card's files, logs and updates over the cable</li>
         </ul>
       </div>
       <div class="feature" style="--c: var(--t4)">
@@ -297,9 +306,29 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
           <li>Launched from the SD card; nothing flashed or overwritten</li>
           <li>Firmware check and file integrity check before launch</li>
           <li>Watchdog, crash restart, and a breaker that falls back to stock</li>
-          <li>Projects autosaved to the card every 30 s</li>
+          <li>Projects autosaved to the card every 30 s; the log never holds the app up</li>
         </ul>
       </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="k">02b · In development</div>
+      <div>
+        <h2>The 0.14 line: eight instruments, each after a classic</h2>
+        <p>On the test card now, not released yet. Each synth track is being rebuilt from the manual of one instrument, one at a time: rendered and listened to on a computer first, then installed on the MPC over the USB-C cable. Each track shows its instrument&rsquo;s name. Screens drawn by the app&rsquo;s own code, shown at 2&times;.</p>
+      </div>
+    </div>
+    <div class="gallery two">
+      <figure class="shot"><img src="now/inst-nerd.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="NERD: Track 1, after the Nord Electro 7&rsquo;s organs. Nine drawbars resting on 0&ndash;8, four models (B3, VOX, FARF, PIPE), key click and B3 percussion, single-triggered as on the organ. The vibrato / chorus scanner, drive and a rotary speaker with its own horn and drum work on the whole track."><figcaption><b>NERD.</b> Track 1, after the Nord Electro 7&rsquo;s organs. Nine drawbars resting on 0&ndash;8, four models (B3, VOX, FARF, PIPE), key click and B3 percussion, single-triggered as on the organ. The vibrato / chorus scanner, drive and a rotary speaker with its own horn and drum work on the whole track.</figcaption></figure>
+      <figure class="shot"><img src="now/inst-99ob.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="99OB: Track 2, a voice of the Oberheim OB-X8. Two oscillators (triangle, saw, pulse or both), X-MOD, sync swept by the filter envelope, the OB-X and OB-Xa filters and the SEM&rsquo;s modes, and VINTAGE: each voice a little out of calibration."><figcaption><b>99OB.</b> Track 2, a voice of the Oberheim OB-X8. Two oscillators (triangle, saw, pulse or both), X-MOD, sync swept by the filter envelope, the OB-X and OB-Xa filters and the SEM&rsquo;s modes, and VINTAGE: each voice a little out of calibration.</figcaption></figure>
+      <figure class="shot"><img src="now/inst-thud.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="THUD: Track 3, a fat Moog bass after the Minitaur. Two VCOs into a ladder that keeps its low end as the resonance comes up; EG AMOUNT closes or opens the filter."><figcaption><b>THUD.</b> Track 3, a fat Moog bass after the Minitaur. Two VCOs into a ladder that keeps its low end as the resonance comes up; EG AMOUNT closes or opens the filter.</figcaption></figure>
+      <figure class="shot"><img src="now/inst-fbox.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="FBOX: Track 4, after the Analogue Solutions Fusebox. Three VCOs, XMOD and sync, and its 12 dB multimode, crossfading LP, notch, HP and BP, ringing by itself near the top."><figcaption><b>FBOX.</b> Track 4, after the Analogue Solutions Fusebox. Three VCOs, XMOD and sync, and its 12 dB multimode, crossfading LP, notch, HP and BP, ringing by itself near the top.</figcaption></figure>
+      <figure class="shot"><img src="now/inst-drum.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="DRUM: Track 5, after the Pulsar-23&rsquo;s synthesis modules. Kick, snare, hat, tom, shaker and cymbal, each with its own knobs; every hit runs its own envelope to the end."><figcaption><b>DRUM.</b> Track 5, after the Pulsar-23&rsquo;s synthesis modules. Kick, snare, hat, tom, shaker and cymbal, each with its own knobs; every hit runs its own envelope to the end.</figcaption></figure>
+      <figure class="shot"><img src="now/inst-mod26.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="MOD26: Track 6, the ARP 2600&rsquo;s prewired voice. Three VCOs, cross-mod, ring mod, coloured noise, and the sample &amp; hold stepping the pitch and the filter (the stepped line)."><figcaption><b>MOD26.</b> Track 6, the ARP 2600&rsquo;s prewired voice. Three VCOs, cross-mod, ring mod, coloured noise, and the sample &amp; hold stepping the pitch and the filter (the stepped line).</figcaption></figure>
+      <figure class="shot"><img src="now/inst-fm.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="FM: Track 7, the Yamaha DX7. Six operators and its 32 algorithms, drawn as on its panel (the filled boxes are heard), feedback 0&ndash;7, ratios resting on the DX&rsquo;s, levels 0&ndash;99."><figcaption><b>FM.</b> Track 7, the Yamaha DX7. Six operators and its 32 algorithms, drawn as on its panel (the filled boxes are heard), feedback 0&ndash;7, ratios resting on the DX&rsquo;s, levels 0&ndash;99.</figcaption></figure>
+      <figure class="shot"><img src="now/inst-wavy.png" width="640" height="480" loading="lazy" style="image-rendering:pixelated" alt="WAVY: Track 8, after the Groove Synthesis 3rd Wave. Three wavetable oscillators layered, eight tables of 64 waves, and a wave envelope that sweeps, loops or steps through them; SPREAD lets the three layers drift apart (the three lines)."><figcaption><b>WAVY.</b> Track 8, after the Groove Synthesis 3rd Wave. Three wavetable oscillators layered, eight tables of 64 waves, and a wave envelope that sweeps, loops or steps through them; SPREAD lets the three layers drift apart (the three lines).</figcaption></figure>
     </div>
   </section>
 
@@ -377,6 +406,9 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
           <tr><td>EQ tearing on sampled audio</td><td class="n">0.9.54–0.9.56</td><td><span class="st fixed">Fixed</span></td><td>New gliding EQ: about 9 dB less tearing on bass-heavy material</td></tr>
           <tr><td>Long jam</td><td class="n">0.9.52</td><td><span class="st pass">Passed</span></td><td>55 min, 0 dropouts</td></tr>
           <tr><td>SONG: songs played through on the MPC</td><td class="n">0.9.58</td><td><span class="st pass">Passed</span></td><td>Sections in order with their repeats, stopped at the end, 0 dropouts</td></tr>
+          <tr><td>App restarted during a MIXTAPE take</td><td class="n">0.13.1</td><td><span class="st fixed">Fixed</span></td><td>The log showed the screen loop waiting 1.6 s on the card for one log line while a take was being written; the supervisor took the silence for a crash. The log now has its own writer and never holds the app up</td></tr>
+          <tr><td>Pads played twice while recording</td><td class="n">0.13.7</td><td><span class="st fixed">Fixed</span></td><td>With two pads or a fast re-hit, SEQ RECORD played the step again about 30 ms after the live hit; every note played live onto a step is now covered</td></tr>
+          <tr><td>Power off from FM-STEP</td><td class="n">0.14.3</td><td><span class="st pass">Passed</span></td><td>SHIFT + STOP, then PLAY: saved, the boot count reset, and the MPC switched off</td></tr>
         </tbody>
       </table>
     </div>
@@ -507,7 +539,31 @@ footer { padding: 36px 0 48px; color: var(--ink-2); font-size: 14px; border-top:
         <summary><span class="when"><b>1 Dec 2026</b><span>UTC</span></span><span class="ver">0.10.1</span><span class="what">HELP corrected; switch off from the menu; the manual</span><span class="st pass">Played on the MPC</span></summary>
         <div class="body"><ul><li>HELP shows the right buttons, checked against the code and on the MPC: SEQ tracks (again: step edit), SAMPLE the track's sound, KNOB FX the mixer, PAD FX the effects, SAMPLE SELECT the library, CHOP the pad shaper, SHIFT + pad 16 the project menu.</li><li>POWER then B3 in HS Boot's menu switches the MPC off. Henry Skillz fixed it in HS Boot within the morning; the release builds from his commit. Tested on a 1.3.0.12 MPC Sample.</li><li>The manual: getting started, a first session in 12 steps, every control, and safety (PDF).</li></ul></div>
       </details>
-      <div class="next"><span class="ver">Next</span><span>Firmware 1.4 support, more visualizer work, and keyed notes shown on GRID.</span></div>
+      <details class="entry">
+        <summary><span class="when"><b>2 Dec 2026</b><span>UTC</span></span><span class="ver">0.10.2–0.11.5</span><span class="what">Realtime slicing, 1,024 pads, tempo to the hundredth</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>RTS, realtime slicing, on SAMPLE IN: tap pads while the music plays; the first tap starts a take of the input, each tap after it cuts the take there onto the pad.</li><li>Every sample track holds 8 banks, A–H, of 16 pads: 1,024 sounds in all. Old projects and kits play as they did.</li><li>RTS on a pad’s own sound, with SNAP to the beat grid; the slice points stay with the pad, can be moved while it plays, and sent to other pads.</li><li>Tempo to the hundredth: 120.84 BPM.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>3 Dec 2026</b><span>UTC</span></span><span class="ver">0.11.6–0.12.1</span><span class="what">Exact slices; the screen and the card over USB-C</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>RTS draws the sound’s real wave; a mark grabbed with K1 or K3 moves a pixel of the zoomed view per click of DATA.</li><li>USB LINK: the MPC’s USB-C cable gives a computer a page at 192.168.155.1:8080 with the screen live and sharp at any size, the card’s logs, and updates, checked against their hashes before anything is written.</li><li>Released as v0.11.9.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>4 Dec 2026</b><span>UTC</span></span><span class="ver">0.12.2–0.13.0</span><span class="what">MIXTAPE as you hear it, projects with samples, FM-STEP DRUMS, MIDI IN</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>MIXTAPE draws the take’s real wave; takes carry their date and time, newest first; MIXTAPE FX: COMP, EQ, DRIVE, WIDTH, SEND A and SUPAGLU, a glue compressor. Takes are no longer squashed on the way to the card.</li><li>A project keeps its sample pads; NAME PROJECT; NEW PROJECT · CLEAR SAMPLES. SAMPLE SELECT reaches the whole card and takes the whole sample.</li><li>FM-STEP DRUMS: an original 16-sound kit synthesised by FM-STEP itself, free to use in anything. FILES over USB LINK: drop sample folders onto the card from the computer.</li><li>Chops each get their own steps; KEY moves the instruments’ notes to match a sample. Released as v0.12.9.</li><li>MIDI IN: a keyboard or pad controller plays the track you’re on, through the MIDI jack or over USB-C, with MIDI LEARN for knobs, faders and buttons.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>7 Dec 2026</b><span>UTC</span></span><span class="ver">0.13.1–0.13.7</span><span class="what">The freeze fixed; ENV draws the real sound; clean overdubs</span><span class="st pass">Played on the MPC</span></summary>
+        <div class="body"><ul><li>A restart in a jam traced from the log: the screen loop waited on the card for one log line while a MIXTAPE take was being written. The log now has its own writer.</li><li>STEPS shows which chop is where, lane by lane; the playhead follows the real sound.</li><li>ENV draws the pad’s own wave, zooming by hand onto the point being shaped, down to single samples.</li><li>SEQ RECORD: two pads or a fast re-hit no longer play twice. Released as v0.13.7.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>8 Dec 2026</b><span>UTC</span></span><span class="ver">0.14.0–0.14.3</span><span class="what">The 0.14 line begins: THUD, MOD26, DRUM, FBOX; power off</span><span class="st test">On the test card</span></summary>
+        <div class="body"><ul><li>A new line of the app on its own branch: the eight instruments rebuilt one at a time, each from the manual of a classic, each track showing its instrument’s name.</li><li>THUD (after the Minitaur), MOD26 (the ARP 2600), DRUM (the Pulsar-23), FBOX (the Analogue Solutions Fusebox).</li><li>SHIFT + STOP offers POWER OFF: it saves, resets the boot count, and switches the MPC off. Confirmed on the MPC.</li><li>The sound engine builds on a Mac and installs over USB LINK, with every file checked against its hash on the card.</li></ul></div>
+      </details>
+      <details class="entry">
+        <summary><span class="when"><b>8 Dec 2026</b><span>UTC</span></span><span class="ver">0.14.4–0.14.5</span><span class="what">NERD, 99OB, FM and WAVY: all eight redone</span><span class="st test">On the test card</span></summary>
+        <div class="body"><ul><li>NERD (the Nord Electro 7’s organs: drawbars, percussion, rotary), 99OB (an OB-X8 voice), FM (the DX7: six operators, its 32 algorithms) and WAVY (after the 3rd Wave: three wavetables layered).</li><li>Instruments can have six pages of layers now.</li></ul></div>
+      </details>
+      <div class="next"><span class="ver">Next</span><span>The 0.14 instruments played in and released; the new line installed next to the current one on the card.</span></div>
     </div>
   </section>
 
