@@ -12,8 +12,6 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
 
 	"fmstep/internal/gfx"
 	"fmstep/internal/seq"
@@ -190,101 +188,761 @@ func oscs3(names ...string) []oscLayer {
 	return ls
 }
 
+// ---- 0.14.0 MOD26's knobs (they match dsp/instruments.h)
+
+func mod26CutoffHz(v float64) float64 { return 10 * math.Pow(1000, v) }
+
+func mod26CutoffP(key string) param {
+	return param{key: key, label: "CUTOFF", max: 1, show: func(v float64) string {
+		if hz := mod26CutoffHz(v); hz < 1000 {
+			return fmt.Sprintf("%d HZ", int(hz+0.5))
+		} else {
+			return fmt.Sprintf("%.1f KHZ", hz/1000)
+		}
+	}}
+}
+
+// ---- 0.14.0 THUD's knobs (they match dsp/instruments.h)
+
+func thudWaveP(key, label string) param {
+	return param{key: key, label: label, max: 1, show: func(v float64) string {
+		switch {
+		case v < 0.04:
+			return "SAW"
+		case v > 0.96:
+			return "SQUARE"
+		}
+		return fmt.Sprintf("SAW>SQ %d%%", int(v*100+0.5))
+	}}
+}
+
+// thudWaveAt: WAVE at phase p, as the engine plays it (a falling saw, so it sums with the square)
+func thudWaveAt(w, p float64) float64 {
+	p -= math.Floor(p)
+	sq := 1.0
+	if p >= 0.5 {
+		sq = -1
+	}
+	return (1 - 2*p) + (sq-(1-2*p))*w
+}
+
+func thudCutoffHz(v float64) float64 { return 20 * math.Pow(1000, v) }
+
+func thudCutoffP(key string) param {
+	return param{key: key, label: "CUTOFF", max: 1, show: func(v float64) string {
+		if hz := thudCutoffHz(v); hz < 1000 {
+			return fmt.Sprintf("%d HZ", int(hz+0.5))
+		} else {
+			return fmt.Sprintf("%.1f KHZ", hz/1000)
+		}
+	}}
+}
+
+// thudEgOct: EG AMOUNT in octaves, +/- 8 (fine near the middle)
+func thudEgOct(v float64) float64 { b := (v - 0.5) * 2; return b * math.Abs(b) * 8 }
+
+func thudEgP(key string) param {
+	return param{key: key, label: "EG AMOUNT", max: 1, show: func(v float64) string {
+		o := thudEgOct(v)
+		if math.Abs(o) < 0.05 {
+			return "OFF"
+		}
+		return fmt.Sprintf("%+.1f OCT", o)
+	}}
+}
+
+func thudFreqP(key string) param {
+	return param{key: key, label: "VCO 2 FREQ", max: 1, show: func(v float64) string {
+		st := tuneSemis(v, 12)
+		if math.Abs(st-math.Round(st)) < 0.02 {
+			switch r := int(math.Round(st)); r {
+			case 0:
+				return "UNISON"
+			case -12, 12:
+				return fmt.Sprintf("%+d OCT", r/12)
+			default:
+				return fmt.Sprintf("%+d ST", r)
+			}
+		}
+		return fmt.Sprintf("%+.2f", st)
+	}}
+}
+
+func thudGlideP(key string) param {
+	return param{key: key, label: "GLIDE", max: 1, show: func(v float64) string {
+		if v < 0.01 {
+			return "OFF"
+		}
+		return msParam("", "", 0.005, 2).show(v) // per octave (a constant rate)
+	}}
+}
+
+// ---- 0.14.2 FBOX, after the Analogue Solutions Fusebox (Instruments/fusebox-manual.pdf).
+// Its knobs match dsp/instruments.h.
+
+func fboxFreqP(key string) param {
+	p := thudCutoffP(key)
+	p.label = "FREQ"
+	return p
+}
+
+var fboxModeNames = []string{"LP", "NOTCH", "HP", "BP"}
+
+func fboxModeP(key string) param {
+	return param{key: key, label: "MODE", max: 1, show: func(v float64) string {
+		m := math.Max(0, math.Min(1, v)) * 3
+		i := min(2, int(m))
+		switch f := m - float64(i); {
+		case f < 0.06:
+			return fboxModeNames[i]
+		case f > 0.94:
+			return fboxModeNames[i+1]
+		}
+		return fboxModeNames[i] + ">" + fboxModeNames[i+1]
+	}}
+}
+
+// fboxPW: the pulse width WAVE gives past its middle (square .. 10 %)
+func fboxPW(w float64) float64 {
+	if w < 0.5 {
+		return 0.5
+	}
+	return 0.5 - 0.8*(w-0.5)
+}
+
+func fboxWaveP(key string) param {
+	return param{key: key, label: "WAVE", max: 1, show: func(v float64) string {
+		switch {
+		case v < 0.03:
+			return "SAW"
+		case v < 0.47:
+			return fmt.Sprintf("SAW>SQ %d%%", int(v*200+0.5))
+		case v < 0.53:
+			return "SQUARE"
+		}
+		return fmt.Sprintf("PULSE %d%%", int(fboxPW(v)*100+0.5))
+	}}
+}
+
+// fboxWaveAt: WAVE at phase p (saw > square > narrow pulse), as the engine plays it
+func fboxWaveAt(w, p float64) float64 {
+	p -= math.Floor(p)
+	pw := fboxPW(w)
+	sw := 2*p - 1
+	pu := -1.0
+	if p < pw {
+		pu = 1
+	}
+	pu -= 2*pw - 1
+	if w < 0.5 {
+		return sw + (pu-sw)*w*2
+	}
+	return pu
+}
+
+// fboxTuneP: WIDE TUNE, +/- 5 octaves, resting on the semitones (VCO 2 and 3)
+func fboxTuneP(key string) param {
+	return param{key: key, label: "TUNE", max: 1, show: func(v float64) string {
+		st := tuneSemis(v, 60)
+		if math.Abs(st-math.Round(st)) > 0.02 {
+			return fmt.Sprintf("%+.2f", st)
+		}
+		switch r := int(math.Round(st)); {
+		case r == 0:
+			return "UNISON"
+		case r%12 == 0:
+			return fmt.Sprintf("%+d OCT", r/12)
+		default:
+			return fmt.Sprintf("%+d ST", r)
+		}
+	}}
+}
+
+func octsP(key, label string, f func(v float64) float64) param {
+	return param{key: key, label: label, max: 1, show: func(v float64) string {
+		if o := f(v); o >= 0.05 {
+			return fmt.Sprintf("%.1f OCT", o)
+		}
+		return "OFF"
+	}}
+}
+
+// ---- 0.14.4 NERD, after the Nord Electro 7's organs (Instruments/Nord Electro_7_User_Manual.pdf).
+// Its knobs match dsp/instruments.h.
+
+var (
+	nerdModelNames = []string{"B3", "VOX", "FARF", "PIPE"}
+	nerdRotNames   = []string{"OFF", "SLOW", "FAST"}
+	nerdVibNames   = []string{"OFF", "V1", "C1", "V2", "C2", "V3", "C3"}
+	nerdFeet       = [9]string{"16'", "5 1/3'", "8'", "4'", "2 2/3'", "2'", "1 3/5'", "1 1/3'", "1'"}
+	nerdRatio      = [9]float64{0.5, 1.5, 1, 2, 3, 4, 5, 6, 8}
+)
+
+// nerdBar: a drawbar's position, 0..8
+func nerdBar(v float64) int { return int(math.Round(math.Max(0, math.Min(1, v)) * 8)) }
+
+func nerdBarP(key string, i int) param {
+	return param{key: key, label: nerdFeet[i], max: 1, steps: 9, show: func(v float64) string { return fmt.Sprint(nerdBar(v)) }}
+}
+
+// nerdBars: the nine drawbars (BARS 1-3, 4-6, 7-9: K1-K3 of the first three layers)
+func nerdBars(X [6][4]float64) (b [9]int) {
+	for i := range b {
+		b[i] = nerdBar(X[i/3][i%3])
+	}
+	return
+}
+
+// nerdReg: the registration as organists write it, "888 000 000"
+func nerdReg(b [9]int) string {
+	s := ""
+	for i, n := range b {
+		if i == 3 || i == 6 {
+			s += " "
+		}
+		s += fmt.Sprint(n)
+	}
+	return s
+}
+
+func nerdPercDecayP(key string) param {
+	return param{key: key, label: "DECAY", max: 1, show: func(v float64) string {
+		switch {
+		case v < 0.08:
+			return "FAST"
+		case v > 0.92:
+			return "SLOW"
+		}
+		return fmt.Sprintf("%d MS", int(6.9*0.05*math.Pow(8, v)*1000/2+0.5)) // (to about -30 dB)
+	}}
+}
+
+// nerdTone: one cycle of the organ at phase p, as the engine adds the drawbars up for the model
+func nerdTone(model int, b [9]int, tone, p float64) float64 {
+	s := 0.0
+	for k, n := range b {
+		if n == 0 {
+			continue
+		}
+		a := math.Pow(10, -float64(8-n)*3/20)
+		q := p * nerdRatio[k]
+		var w float64
+		switch model {
+		case 1: // VOX: flute .. reed
+			tr := 1 - 4*math.Abs(math.Mod(q+0.25, 1)-0.5)
+			sq := math.Copysign(1, math.Sin(2*math.Pi*q))
+			w = tr + (sq-tr)*tone*0.8
+		case 2: // FARF: buzz
+			sw := 2*math.Mod(q+0.5, 1) - 1
+			pu := -0.5
+			if math.Mod(q, 1) < 0.25 {
+				pu = 1.5
+			}
+			w = (sw + (pu-sw)*tone) * 0.6
+		case 3: // PIPE
+			w = math.Sin(2*math.Pi*q) + tone*(0.35*math.Sin(4*math.Pi*q)+0.14*math.Sin(6*math.Pi*q))
+		default:
+			w = math.Sin(2 * math.Pi * q)
+		}
+		s += a * w
+	}
+	return s
+}
+
+// ---- 0.14.4 99OB, after the Oberheim OB-X8 (Instruments/OB-X8-Users-Guide-1.0.pdf).
+// Its knobs match dsp/instruments.h.
+
+var (
+	obTypeNames = []string{"X 2-POLE", "XA 2-POLE", "XA 4-POLE", "HP", "BP", "NOTCH"}
+	obWaveNames = []string{"TRI", "SAW", "PULSE", "SAW+PULSE"}
+)
+
+func obWave(v float64) int   { return max(0, min(3, int(math.Round(v*3)))) }
+func obType(v float64) int   { return max(0, min(5, int(math.Round(v*5)))) }
+func obPW(v float64) float64 { return 0.5 + 0.47*math.Max(0, math.Min(1, v)) }
+
+// obWaveAt: OSC 1 / 2's wave at phase p (the switches: TRI, SAW, PULSE, SAW+PULSE)
+func obWaveAt(w int, p, pw float64) float64 {
+	p -= math.Floor(p)
+	sw := 2*p - 1
+	pu := -1.0
+	if p < pw {
+		pu = 1
+	}
+	pu -= 2*pw - 1
+	switch w {
+	case 0:
+		return 1 - 4*math.Abs(math.Mod(p+0.25, 1)-0.5)
+	case 1:
+		return sw
+	case 2:
+		return pu
+	}
+	return 0.65 * (sw + pu)
+}
+
+// obResponse: the TYPE's response at fc and RES (as the engine has it), 20 Hz .. 20 kHz
+// across the graph, +18 .. -42 dB from top to bot.
+func obResponse(fc float64, typ int, res, top, bot float64) (xs, ys []float64) {
+	if typ == 2 {
+		return ladderCurve(fc, res*3.7, 0.55, top, bot)
+	}
+	kq := 2 - 1.8*math.Pow(res, 0.8)
+	if typ == 1 {
+		kq = 2 - 1.86*math.Pow(res, 0.7)
+	}
+	W := gx1 - gx0 - 8
+	for x := 0.0; x <= W; x++ {
+		w := 20 * math.Pow(1000, x/W) / fc
+		var nr, ni float64 // numerator; the denominator is (jw)^2 + kq jw + 1
+		switch typ {
+		case 3:
+			nr = -w * w
+		case 4:
+			ni = w * (0.9 + 0.7*kq)
+		case 5:
+			nr = 1 - w*w
+		default:
+			nr = 1
+		}
+		db := 20 * math.Log10(math.Hypot(nr, ni)/math.Hypot(1-w*w, kq*w)+1e-9)
+		db = math.Max(-42, math.Min(18, db))
+		xs = append(xs, gx0+4+x)
+		ys = append(ys, top+(bot-top)*(18-db)/60)
+	}
+	return
+}
+
+// ---- 0.14.5 FM, after the Yamaha DX7 (Instruments/Yamaha DX7 Operating Manual.pdf): its 32
+// algorithms as in dsp/instruments.h. dxMod[alg][op]: the operators (bits) op modulates.
+
+var (
+	dxMod = [32][6]int{
+		{0, 1, 0, 4, 8, 16}, {0, 1, 0, 4, 8, 16}, {0, 1, 2, 0, 8, 16}, {0, 1, 2, 0, 8, 16},
+		{0, 1, 0, 4, 0, 16}, {0, 1, 0, 4, 0, 16}, {0, 1, 0, 4, 4, 16}, {0, 1, 0, 4, 4, 16},
+		{0, 1, 0, 4, 4, 16}, {0, 1, 2, 0, 8, 8}, {0, 1, 2, 0, 8, 8}, {0, 1, 0, 4, 4, 4},
+		{0, 1, 0, 4, 4, 4}, {0, 1, 0, 4, 8, 8}, {0, 1, 0, 4, 8, 8}, {0, 1, 1, 4, 1, 16},
+		{0, 1, 1, 4, 1, 16}, {0, 1, 1, 1, 8, 16}, {0, 1, 2, 0, 0, 24}, {0, 0, 3, 0, 8, 8},
+		{0, 0, 3, 0, 0, 24}, {0, 1, 0, 0, 0, 28}, {0, 0, 2, 0, 0, 24}, {0, 0, 0, 0, 0, 28},
+		{0, 0, 0, 0, 0, 24}, {0, 0, 2, 0, 8, 8}, {0, 0, 2, 0, 8, 8}, {0, 1, 0, 4, 8, 0},
+		{0, 0, 0, 4, 0, 16}, {0, 0, 0, 4, 8, 0}, {0, 0, 0, 0, 0, 16}, {0, 0, 0, 0, 0, 0}}
+	dxCar = [32]int{5, 5, 9, 9, 21, 21, 5, 5, 5, 9, 9, 5, 5, 5, 5, 1, 1, 1, 25, 11, 27, 29, 27, 31, 31, 11, 11, 37, 23, 39, 31, 63}
+	dxFb  = [32][2]int{{5, 5}, {1, 1}, {5, 5}, {3, 5}, {5, 5}, {4, 5}, {5, 5}, {3, 3}, {1, 1}, {2, 2}, {5, 5}, {1, 1},
+		{5, 5}, {5, 5}, {1, 1}, {5, 5}, {1, 1}, {2, 2}, {5, 5}, {2, 2}, {2, 2}, {5, 5}, {5, 5}, {5, 5},
+		{5, 5}, {5, 5}, {2, 2}, {4, 4}, {5, 5}, {4, 4}, {5, 5}, {5, 5}}
+	dxAlgNames = func() (s []string) {
+		for i := 1; i <= 32; i++ {
+			s = append(s, fmt.Sprint(i))
+		}
+		return
+	}()
+)
+
+func dxAlg(v float64) int { return max(0, min(31, int(math.Round(v*31)))) }
+
+// dxRatio: RATIO rests on the DX's coarse ratios (0.50, 1, 2 .. 31) and glides between them
+func dxRatio(x float64) float64 {
+	s := math.Max(0, math.Min(1, x)) * 31
+	r := math.Round(s)
+	f := s - r
+	st := r + 4*f*f*f
+	i := max(0, min(30, int(math.Floor(st))))
+	a, b := float64(i), float64(i+1)
+	if i == 0 {
+		a = 0.5
+	}
+	return a + (b-a)*(st-float64(i))
+}
+
+func dxRatioP(key string) param {
+	return param{key: key, label: "RATIO", max: 1, show: func(v float64) string { return fmt.Sprintf("%.2f", dxRatio(v)) }}
+}
+
+func dxLevel(v float64) int { return int(math.Round(math.Max(0, math.Min(1, v)) * 99)) }
+
+// ---- 0.14.5 WAVY, after the Groove Synthesis 3rd Wave (Instruments/3rd-Wave_24K_Keyboard_User-Manual_v1_9.pdf).
+// Its tables are written as harmonics, the same as WyHarm in dsp/instruments.h.
+
+var (
+	wavyTableNames = []string{"ANALOG", "RESO", "VOCAL", "ORGAN", "GLASS", "SYNC", "PWM", "DIGITAL"}
+	wavyModeNames  = []string{"SWEEP", "LOOP", "PING-PONG", "STEPS"}
+	wavyTypeNames  = []string{"LP 24", "LP 12", "BP", "HP"}
+)
+
+func wavyHash(x uint32) uint32 {
+	x ^= 0x9E3779B9
+	for i := 0; i < 2; i++ {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+	}
+	return x
+}
+
+// wavyHarm: harmonic k (1..) of wave x (0..1) of table tb, a cos + b sin
+func wavyHarm(tb int, x float64, k int) (a, b float64) {
+	kf := float64(k)
+	switch tb {
+	case 0: // ANALOG: sine > triangle > saw > square > pulse 10 %
+		sh := func(s int) (ca, cb float64) {
+			switch s {
+			case 0:
+				if k == 1 {
+					cb = 1
+				}
+			case 1:
+				if k&1 == 1 {
+					cb = 8 / (math.Pi * math.Pi * kf * kf)
+					if ((k-1)/2)&1 == 1 {
+						cb = -cb
+					}
+				}
+			case 2:
+				cb = 2 / (math.Pi * kf)
+				if k&1 == 0 {
+					cb = -cb
+				}
+			default:
+				w := 0.5
+				if s == 4 {
+					w = 0.1
+				}
+				ca = math.Sin(2*math.Pi*kf*w) / (math.Pi * kf) * 2
+				cb = (1 - math.Cos(2*math.Pi*kf*w)) / (math.Pi * kf) * 2
+			}
+			return
+		}
+		s := x * 4
+		i := min(3, int(s))
+		f := s - float64(i)
+		a0, b0 := sh(i)
+		a1, b1 := sh(i + 1)
+		return a0 + (a1-a0)*f, b0 + (b1-b0)*f
+	case 1: // RESO
+		hc := 1 + 46*x
+		w := 1 + 0.12*hc
+		return 0, (1 / kf) * (0.35 + 5*math.Exp(-(kf-hc)*(kf-hc)/(w*w)))
+	case 2: // VOCAL
+		F := [5][2]float64{{7, 11}, {4, 19}, {3, 23}, {4.5, 8}, {3, 6}}
+		s := x * 4
+		i := min(3, int(s))
+		f := s - float64(i)
+		f1, f2 := F[i][0]+(F[i+1][0]-F[i][0])*f, F[i][1]+(F[i+1][1]-F[i][1])*f
+		b = math.Exp(-(kf-f1)*(kf-f1)/3) + 0.6*math.Exp(-(kf-f2)*(kf-f2)/6) + 0.12/kf
+		if k&1 == 0 {
+			b = -b
+		}
+		return 0, b
+	case 3: // ORGAN
+		H := []int{1, 2, 3, 4, 5, 6, 8}
+		for j, h := range H {
+			if k == h {
+				b = math.Max(0, math.Min(1, x*7.5-float64(j)+1))
+				if j > 0 {
+					b *= 0.8
+				}
+			}
+		}
+		return 0, b
+	case 4: // GLASS
+		if k == 1 {
+			return 0, 0.6
+		}
+		if (k-1)%4 == 0 {
+			c := 5 + 60*x
+			return 0, math.Exp(-(kf-c)*(kf-c)/120) / math.Sqrt(kf*0.2)
+		}
+		return 0, 0
+	case 5: // SYNC
+		r := 1 + 7*x
+		const N = 512
+		for i := 0; i < N; i++ {
+			t := (float64(i) + 0.5) / N
+			q := r * t
+			q -= math.Floor(q)
+			y := 2*q - 1
+			a += y * math.Cos(2*math.Pi*kf*t)
+			b += y * math.Sin(2*math.Pi*kf*t)
+		}
+		return a * 2 / N, b * 2 / N
+	case 6: // PWM
+		w := 0.5 - 0.48*x
+		return math.Sin(2*math.Pi*kf*w) / (math.Pi * kf) * 2, (1 - math.Cos(2*math.Pi*kf*w)) / (math.Pi * kf) * 2
+	}
+	// DIGITAL
+	s := x * 7
+	i := min(6, int(s))
+	f := s - float64(i)
+	amp := func(j int) float64 {
+		h := wavyHash(uint32(j*7919 + k*104729))
+		u := float64(h>>8) / 16777216
+		v := u * u * u / math.Sqrt(kf)
+		if k > 48 {
+			v *= 0.2
+		}
+		if h&1 == 0 {
+			v = -v
+		}
+		return v
+	}
+	return 0, amp(i) + (amp(i+1)-amp(i))*f
+}
+
+// wavyWaves: the 32 waves of each table, 128 points, normalised (the first 48 harmonics: enough to see)
+var wavyWaves [8][32][]float64
+
+func wavyWave(tb, w int) []float64 {
+	if wv := wavyWaves[tb][w]; wv != nil {
+		return wv
+	}
+	x := float64(w) / 31
+	var A, B [49]float64
+	for k := 1; k <= 48; k++ {
+		A[k], B[k] = wavyHarm(tb, x, k)
+	}
+	wv := make([]float64, 128)
+	pk := 1e-9
+	for i := range wv {
+		p := float64(i) / 128
+		s := 0.0
+		for k := 1; k <= 48; k++ {
+			s += A[k]*math.Cos(2*math.Pi*float64(k)*p) + B[k]*math.Sin(2*math.Pi*float64(k)*p)
+		}
+		wv[i] = s
+		pk = math.Max(pk, math.Abs(s))
+	}
+	for i := range wv {
+		wv[i] /= pk
+	}
+	wavyWaves[tb][w] = wv
+	return wv
+}
+
+// wavyAt: table tb at place pos (0..1), phase p, as the engine glides between the waves
+func wavyAt(tb int, pos, p float64) float64 {
+	fp := math.Max(0, math.Min(1, pos)) * 31
+	w := min(30, int(fp))
+	fw := fp - float64(w)
+	p -= math.Floor(p)
+	x := p * 128
+	i := int(x) & 127
+	f := x - math.Floor(x)
+	rd := func(t []float64) float64 { return t[i] + (t[(i+1)&127]-t[i])*f }
+	a, b := rd(wavyWave(tb, w)), rd(wavyWave(tb, w+1))
+	return a + (b-a)*fw
+}
+
+func wavyTable(v float64) int { return max(0, min(7, int(math.Round(v*7)))) }
+
+// wavyEnv: the wave envelope of oscillator o at t seconds (as the engine)
+func wavyEnv(W [4]float64, o int, t float64) float64 {
+	T := 0.05 * math.Pow(200, W[1])
+	mode := max(0, min(3, int(math.Round(W[2]*3))))
+	Ti := T * (1 + W[3]*float64(o)*0.6)
+	u := t / Ti
+	if mode > 0 {
+		u += W[3] * float64(o) * 0.33
+	}
+	q := u - math.Floor(u)
+	switch mode {
+	case 0:
+		e := math.Min(1, u)
+		return 1 - (1-e)*(1-e)
+	case 1:
+		return q
+	case 2:
+		return 1 - math.Abs(2*q-1)
+	}
+	return math.Floor(q*6) / 5
+}
+
+// svfResponse: a 12 dB filter's response (0 LP, 1 BP, 2 HP) with damping kq, 20 Hz .. 20 kHz
+// across the graph, +18 .. -42 dB from top to bot.
+func svfResponse(fc float64, mode int, kq, bpg, top, bot float64) (xs, ys []float64) {
+	W := gx1 - gx0 - 8
+	for x := 0.0; x <= W; x++ {
+		w := 20 * math.Pow(1000, x/W) / fc
+		var nr, ni float64
+		switch mode {
+		case 1:
+			ni = w * bpg
+		case 2:
+			nr = -w * w
+		default:
+			nr = 1
+		}
+		db := 20 * math.Log10(math.Hypot(nr, ni)/math.Hypot(1-w*w, kq*w)+1e-9)
+		db = math.Max(-42, math.Min(18, db))
+		xs = append(xs, gx0+4+x)
+		ys = append(ys, top+(bot-top)*(18-db)/60)
+	}
+	return
+}
+
+// ---- 0.14.0 DRUM, after the Pulsar-23 (Instruments/PULSAR-manual-ENG.pdf). The sound
+// (INSTRUMENT K2) is the piece: KICK, SNARE, HAT, TOM, SHAKER, CYMBAL; x33 holds it and picks
+// the model (dsp/instruments.h). Each piece names its own knobs; the keys are the same.
+
+var drumPieceNames = []string{"KICK", "SNARE", "HAT", "TOM", "SHAKER", "CYMBAL"}
+
+func drumPiece(x33 float64) int { return max(0, min(5, int(math.Round(x33*5)))) }
+
+func drumPieceDef(piece int) instDef {
+	const style = "PULSAR-23 · KICK, SNARE, HAT, TOM, SHAKER, CYMBAL"
+	tune, decay := cont("v1", "TUNE"), msParam("v3", "DECAY", 0.01, 3)
+	attack := msParam("v4", "ATTACK", 0.0005, 0.2)
+	d := instDef{name: "DRUM", style: style, col: 0xF2C14E, vAlt: 2,
+		vHint: "THE SOUND (INSTRUMENT K2) IS THE PIECE  ·  SHIFT + K3  ATTACK"}
+	switch piece {
+	case 0, 3: // BD: KICK, TOM
+		noise := cont("o2", "NOISE > PITCH")
+		if piece == 3 {
+			noise = cont("o2", "SKIN")
+		}
+		d.v = [4]param{tune, cont("v2", "PITCH"), decay, attack}
+		d.osc = []oscLayer{{drumPieceNames[piece], [3]param{{key: "o1", label: "DRIVE", max: 1, show: func(v float64) string {
+			switch {
+			case v < 0.08:
+				return "TRIANGLE"
+			case v > 0.42 && v < 0.58:
+				return "SINE"
+			case v > 0.95:
+				return "SQUARE"
+			}
+			return pct(v)
+		}}, noise, cont("o3", "CLICK")}, ptr(cont("o4", "DROP")), 2}}
+		d.oHint = "DRIVE: TRIANGLE > SINE > SQUARE  ·  SHIFT + K3  DROP (THE SLOW FALL)"
+	case 1: // SD: SNARE (and clap)
+		d.v = [4]param{tune, cont("v2", "BODY"), decay, attack}
+		d.osc = []oscLayer{{"SNARE", [3]param{cont("o1", "MIX"), cont("o2", "CLAP"), {key: "o3", label: "BAND", max: 1, show: func(v float64) string {
+			return fmt.Sprintf("%d HZ", int(120*math.Pow(60, v)+0.5))
+		}}}, ptr(cont("o4", "WIRES")), 2}}
+		d.oHint = "MIX: PINK > SPECTRAL NOISE  ·  BODY (VOICE K2) RINGS THE BAND  ·  SHIFT + K3  WIRES"
+	default: // HHT: HAT, SHAKER, CYMBAL
+		d.v = [4]param{tune, cont("v2", "WARP"), decay, attack}
+		d.osc = []oscLayer{{drumPieceNames[piece], [3]param{{key: "o1", label: "HIGH-PASS", max: 1, show: func(v float64) string {
+			return fmt.Sprintf("%.1f KHZ", 0.8*math.Pow(18, v))
+		}}, cont("o2", "RESONANCE"), cont("o3", "METAL")}, nil, 0}}
+		d.oHint = "METAL: SIX SQUARES (CYMBAL)  ·  WARP PAST 60% + A SOFT ATTACK: A SHAKER"
+	}
+	return d
+}
+
+var drumParts = func() (ps [6]instDef) {
+	for i := range ps {
+		ps[i] = drumPieceDef(i)
+	}
+	return
+}()
+
+// idef: the instrument k's def as it stands (DRUM: the piece on this track)
+func (a *app) idef(k int) *instDef {
+	if k == 4 {
+		return &drumParts[drumPiece(a.val("x33"))]
+	}
+	return &instDefs[k]
+}
+
 var instDefs = [8]instDef{
-	{"ADDITIVE", "SINE PARTIALS · ORGANS, BELLS", 0x7FE0FF,
-		[4]param{cont("v1", "BRIGHT"), cont("v2", "ODD/EVEN"), cont("v3", "PARTIAL DECAY"), cont("v4", "STRETCH")}, 2,
+	{"NERD", "NORD ELECTRO · DRAWBAR ORGANS", 0xE8402E, // 0.14.4, after the Nord Electro 7's organs (Instruments/)
+		[4]param{stepParam("v1", "MODEL", 4, nerdModelNames), cont("v2", "DRIVE"), stepParam("v3", "ROTARY", 3, nerdRotNames), stepParam("v4", "VIB/CHORUS", 7, nerdVibNames)}, 2,
 		[]oscLayer{
-			{"PARTIALS", [3]param{{key: "o1", label: "PARTIALS", max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f", 4+12*v) }}, centsParam("o2", "SPREAD", 12), cont("o3", "SUB")}, nil, 0},
-			{"COLOUR", [3]param{cont("x10", "GRIT"), cont("x11", "BREATH"), cont("x12", "SHIMMER")}, nil, 0},
-		},
-		"SHIFT + K3  STRETCH (BELLS)", "GRIT: RAW AND DRIVEN  ·  BREATH: AIR  ·  SHIMMER: MOVEMENT"},
-	{"SUBTRACTIVE", "2 OSC + FILTER · PADS, CHORDS", 0xFFA040,
-		[4]param{cont("v1", "CUTOFF"), cont("v2", "RESONANCE"), cont("v3", "FILTER ENV"), cont("v4", "KEY TRACK")}, 2,
-		[]oscLayer{
-			{"OSC 1", [3]param{shapeP("o1"), tuneP("o2"), cont("o3", "LEVEL")}, ptr(fineP("o4", 50)), 2},
-			{"OSC 2", [3]param{shapeP("x10"), tuneP("x11"), cont("x12", "LEVEL")}, ptr(fineP("x13", 50)), 2},
-		},
-		"SHIFT + K3  KEY TRACK  ·  ENVELOPE: THE AMP DECAY", "SHIFT + K3  FINE TUNE"},
-	{"BASS", "MONO · SLIDE + ACCENT", 0xFF3F6A,
-		[4]param{cont("v1", "ACCENT"), msParam("v2", "SLIDE", 0.005, 0.405), cont("v3", "SNAP"), cont("v4", "DRIVE")}, 2,
-		[]oscLayer{
-			{"OSC + FILTER", [3]param{shapeP("o1"), cont("o2", "CUTOFF"), cont("o3", "RESONANCE")}, nil, 0},
-			{"SUB", [3]param{cont("x10", "LEVEL"), {key: "x11", label: "SHAPE", max: 1, show: func(v float64) string {
-				switch {
-				case v < 0.05:
-					return "SQUARE"
-				case v > 0.95:
-					return "SINE"
-				}
-				return "SQUARE>SINE"
-			}}, {key: "x12", label: "OCTAVE", max: 1, show: func(v float64) string {
-				switch {
-				case v < 0.05:
-					return "-1 OCT"
-				case v > 0.95:
-					return "-2 OCT"
-				}
-				return fmt.Sprintf("-1 > -2  %d%%", int(v*100+0.5))
-			}}}, nil, 0},
-		},
-		"SHIFT + K3  DRIVE  ·  HARD HITS ACCENT  ·  HELD NOTES SLIDE", "GAIN + COMP (NEXT PAGE) MAKES IT LOUD"},
-	{"NOISE", "TUNED NOISE · HATS, SNARES, FIELD", 0xC8C8C0,
-		[4]param{cont("v1", "COLOUR"), cont("v2", "PITCH"), cont("v3", "SNAP"), cont("v4", "CRUSH")}, 2,
-		[]oscLayer{
-			{"BAND", [3]param{cont("o1", "RESONANCE"), cont("o2", "BODY"), cont("o3", "HIGHPASS")}, nil, 0},
-			{"TEXTURE", [3]param{cont("x10", "FIELD"), cont("x11", "STATIC"), cont("x12", "DIST")}, nil, 0},
-		},
-		"SHIFT + K3  CRUSH  ·  THE NOTE MOVES THE PITCH", "FIELD: WIND + RAIN  ·  STATIC: CRACKLE  ·  DIST: FUZZ"},
-	{"GRANULAR", "GRAIN CLOUDS · TEXTURES", 0xB07CFF,
-		[4]param{msParam("v1", "SIZE", 0.008, 0.32), {key: "v2", label: "DENSITY", max: 1, show: func(v float64) string { return fmt.Sprintf("%d/S", int(3*math.Pow(50, v)+0.5)) }},
-			cont("v3", "SPRAY"), {key: "v4", label: "SCATTER", max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f ST", v*12) }}}, 2,
-		[]oscLayer{
-			{"SOURCE", [3]param{granSourceP("o1"), cont("o2", "OCTAVES"), centsParam("o3", "DETUNE", 25)}, nil, 0},
-			{"MOTION", [3]param{cont("x10", "WANDER"), cont("x11", "REVERSE"), {key: "x12", label: "WINDOW", max: 1, show: func(v float64) string {
-				switch {
-				case v < 0.1:
-					return "SOFT"
-				case v > 0.9:
-					return "HARD"
-				}
-				return pct(v)
-			}}}, nil, 0},
-		},
-		"SHIFT + K3  PITCH SCATTER", "WANDER: EACH GRAIN ITS OWN WAVE  ·  REVERSE: BACKWARD GRAINS"},
-	{"MONO SYNTH", "3 OSC + LADDER · LEADS", 0xD6F55C,
-		[4]param{msParam("v1", "GLIDE", 0.002, 1.0), cont("v2", "OSC 3 MOD"), cont("v3", "DRIVE"), stepParam("v4", "LEGATO", 2, []string{"OFF", "ON"})}, 2,
-		oscs3("OSC 1", "OSC 2", "OSC 3"),
-		"SHIFT + K3  LEGATO  ·  THE FILTER: SUB + FILTER", "SHIFT + K3  FINE  ·  OSC 3 ALSO BENDS 1 + 2 (VOICE K2)"},
-	{"FM SYNTH", "4 OPERATORS · KEYS, BELLS, BASS", 0x20E8E0,
-		[4]param{stepParam("v1", "ALGORITHM", 8, []string{"1", "2", "3", "4", "5", "6", "7", "8"}), cont("v2", "VEL > BRIGHT"), cont("v3", "INDEX"), cont("v4", "FEEDBACK")}, 2,
-		func() []oscLayer {
-			var ls []oscLayer
-			for i := 0; i < 4; i++ {
-				k := func(j int) string { return sound.LayerKey(i, j) }
-				ls = append(ls, oscLayer{fmt.Sprintf("OP %d", i+1), [3]param{ratioP(k(0)), cont(k(1), "LEVEL"), opDecayP(k(2))},
-					ptr(param{key: k(3), label: "DETUNE", max: 1, show: func(v float64) string { return fmt.Sprintf("%+d C", int(math.Round((v-0.5)*24))) }}), 2})
-			}
-			return ls
-		}(),
-		"SHIFT + K3  FEEDBACK (OP 4)", "SHIFT + K3  DETUNE  ·  RATIO RESTS ON THE HALVES"},
-	{"WAVETABLE", "SWEEPING WAVES · MODERN", 0xFF3FA4,
-		[4]param{cont("v1", "POSITION"), cont("v2", "WARP"), {key: "v3", label: "UNISON", max: 1, show: func(v float64) string {
-			n := 1 + 6*v
-			if math.Abs(n-math.Round(n)) < 0.05 {
-				return fmt.Sprintf("%d", int(math.Round(n)))
-			}
-			return fmt.Sprintf("%.1f", n)
-		}}, cont("v4", "SWEEP")}, 2,
-		[]oscLayer{
-			{"UNISON", [3]param{centsParam("o1", "SPREAD", 34), cont("o2", "SUB"), cont("o3", "TONE")}, ptr(param{key: "o4", label: "STACK", max: 1, show: func(v float64) string {
+			{"BARS 1-3", [3]param{nerdBarP("o1", 0), nerdBarP("o2", 1), nerdBarP("o3", 2)}, ptr(cont("o4", "CLICK")), 2},
+			{"BARS 4-6", [3]param{nerdBarP("x10", 3), nerdBarP("x11", 4), nerdBarP("x12", 5)}, ptr(cont("x13", "TONE")), 2},
+			{"BARS 7-9", [3]param{nerdBarP("x20", 6), nerdBarP("x21", 7), nerdBarP("x22", 8)}, ptr(cont("x23", "SWELL")), 2},
+			{"PERC", [3]param{{key: "x30", label: "LEVEL", max: 1, show: func(v float64) string {
 				if v < 0.01 {
 					return "OFF"
 				}
-				up := tuneSemis(0.5+v*0.5, 12)
-				return fmt.Sprintf("+%.1f ST", up)
-			}}), 2},
+				return pct(v)
+			}}, nerdPercDecayP("x31"), stepParam("x32", "HARMONIC", 2, []string{"2ND", "3RD"})}, ptr(stepParam("x33", "POLY", 2, []string{"OFF", "ON"})), 2},
 		},
-		"SHIFT + K3  SWEEP (POSITION FOLLOWS EACH NOTE)", "SHIFT + K3  STACK: THE EXTRA VOICES SLIDE UP THROUGH THE INTERVALS"},
+		"ROTARY: OFF, SLOW, FAST (THE ROTORS TAKE THEIR TIME)  ·  SHIFT + K3  VIB/CHORUS", "SHIFT + K3  CLICK / TONE / SWELL / POLY  ·  PERC: B3 ONLY, IT TAKES THE 1' BAR"},
+	{"99OB", "OB-X8 · 2 OSC, X-MOD, SYNC, OB FILTERS", 0x4F8CFF, // 0.14.4, after the Oberheim OB-X8 (Instruments/)
+		[4]param{func() param { p := thudCutoffP("v1"); p.label = "FREQ"; return p }(), cont("v2", "RES"), octsP("v3", "MOD", func(v float64) float64 { return v * v * 7 }), stepParam("v4", "TYPE", 6, obTypeNames)}, 2,
+		[]oscLayer{
+			{"OSC 1", [3]param{stepParam("o1", "WAVE", 4, obWaveNames), {key: "o2", label: "PULSE WIDTH", max: 1, show: func(v float64) string { return fmt.Sprintf("%d%%", int(obPW(v)*100+0.5)) }}, cont("o3", "LEVEL")},
+				ptr(param{key: "o4", label: "X-MOD", max: 1, show: func(v float64) string {
+					if v < 0.01 {
+						return "OFF"
+					}
+					return pct(v)
+				}}), 2},
+			{"OSC 2", [3]param{func() param { p := tuneP("x10"); p.label = "PITCH"; return p }(), stepParam("x11", "WAVE", 4, obWaveNames), cont("x12", "LEVEL")}, ptr(stepParam("x13", "SYNC", 2, []string{"OFF", "ON"})), 2},
+			{"CONTROL", [3]param{func() param { p := fineP("x20", 25); p.label = "DETUNE"; return p }(), cont("x21", "VINTAGE"), cont("x22", "NOISE")}, ptr(stepParam("x23", "F-ENV > OSC 2", 2, []string{"OFF", "ON"})), 2},
+			{"FILTER EG", [3]param{msParam("x30", "ATTACK", 0.0005, 4), msParam("x31", "DECAY", 0.005, 6), cont("x32", "SUSTAIN")}, ptr(msParam("x33", "RELEASE", 0.005, 6)), 2},
+		},
+		"TYPE: X 2-POLE, XA 2-POLE, XA 4-POLE, HP, BP, NOTCH  ·  SHIFT + K3  TYPE", "SHIFT + K3  X-MOD / SYNC / F-ENV > OSC 2 / RELEASE  ·  PULSE WIDTH: BOTH OSCS"},
+	{"THUD", "FAT MOOG BASS · 2 VCO + LADDER", 0xFF3F6A, // 0.14.0, after the Minitaur (Instruments/)
+		[4]param{thudCutoffP("v1"), thudEgP("v2"), cont("v3", "RESONANCE"), {key: "v4", label: "KEY TRACK", max: 1, show: func(v float64) string { return fmt.Sprintf("%d%%", int(v*200+0.5)) }}}, 2,
+		[]oscLayer{
+			{"VCO 1 + 2", [3]param{thudWaveP("o1", "WAVE 1"), thudWaveP("o2", "WAVE 2"), thudFreqP("o3")}, ptr(fineP("o4", 50)), 2},
+			{"MIX", [3]param{cont("x10", "VCO 1"), cont("x11", "VCO 2"), thudGlideP("x12")}, ptr(stepParam("x13", "NOTE SYNC", 2, []string{"OFF", "ON"})), 2},
+			{"FILTER EG", [3]param{msParam("x20", "ATTACK", 0.0005, 4), msParam("x21", "DECAY", 0.005, 6), cont("x22", "SUSTAIN")}, ptr(cont("x23", "VELOCITY")), 2},
+		},
+		"SHIFT + K3  KEY TRACK  ·  EG AMOUNT: LEFT CLOSES, RIGHT OPENS", "SHIFT + K3  BEAT / NOTE SYNC / VELOCITY  ·  VCO LEVELS PAST 2/3 OVERLOAD THE FILTER"},
+	{"FBOX", "FUSEBOX · 3 VCO, XMOD, SYNC, 12 DB", 0x9BE84A, // 0.14.2, after the Fusebox (Instruments/)
+		[4]param{fboxFreqP("v1"), cont("v2", "RES"), fboxModeP("v3"), octsP("v4", "VEL > FREQ", func(v float64) float64 { return v * 4 })}, 2,
+		[]oscLayer{
+			{"VCO 1", [3]param{fboxWaveP("o1"), cont("o2", "XMOD"), cont("o3", "LEVEL")}, ptr(stepParam("o4", "OCT", 2, []string{"OFF", "UP"})), 2},
+			{"VCO 2", [3]param{fboxTuneP("x10"), fboxWaveP("x11"), cont("x12", "LEVEL")}, ptr(stepParam("x13", "SYNC", 2, []string{"OFF", "ON"})), 2},
+			{"VCO 3", [3]param{fboxTuneP("x20"), cont("x21", "SUB"), cont("x22", "NOISE")}, ptr(octsP("x23", "VCO 3 > FREQ", func(v float64) float64 { return v * v * 5 })), 2},
+			{"EG 1", [3]param{msParam("x30", "ATTACK", 0.0005, 4), msParam("x31", "DECAY", 0.005, 6), func() param { p := thudEgP("x32"); p.label = "AMOUNT"; return p }()}, ptr(cont("x33", "SUSTAIN")), 2},
+		},
+		"MODE: LP > NOTCH > HP > BP  ·  SHIFT + K3  VEL > FREQ", "SHIFT + K3  OCT / SYNC / VCO 3 > FREQ / SUSTAIN  ·  XMOD: VCO 2 BENDS VCO 1"},
+	drumParts[0], // DRUM (0.14.0): its def follows the piece (drumParts, a.idef)
+	{"MOD26", "ARP 2600 · 3 VCO, RING, S&H", 0xFF8A1E, // 0.14.0, after the 2600's prewired voice (Instruments/)
+		[4]param{mod26CutoffP("v1"), cont("v2", "RESONANCE"), cont("v3", "S&H"), cont("v4", "ENV > FILTER")}, 2,
+		[]oscLayer{
+			{"VCO 1", [3]param{tuneP("o1"), cont("o2", "CROSS-MOD"), cont("o3", "LEVEL")}, ptr(msParam("o4", "GLIDE", 0.00005, 0.5)), 2},
+			{"VCO 2", [3]param{tuneP("x10"), {key: "x11", label: "PULSE WIDTH", max: 1, show: func(v float64) string { return fmt.Sprintf("%d%%", int(50-45*v+0.5)) }}, cont("x12", "LEVEL")}, ptr(cont("x13", "NOISE > PWM")), 2},
+			{"VCO 3", [3]param{tuneP("x20"), {key: "x21", label: "SHAPE", max: 1, show: func(v float64) string {
+				if v < 0.04 {
+					return "SAW"
+				}
+				return fmt.Sprintf("PULSE %d%%", int(50-42*v+0.5))
+			}}, cont("x22", "LEVEL")}, ptr(fineP("x23", 30)), 2},
+			{"MOD", [3]param{cont("x30", "RING MOD"), cont("x31", "NOISE"), {key: "x32", label: "COLOUR", max: 1, show: func(v float64) string {
+				switch {
+				case v > 0.96:
+					return "WHITE"
+				case v < 0.04:
+					return "RUMBLE"
+				}
+				return pct(v)
+			}}}, ptr(param{key: "x33", label: "CLOCK RATE", max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f HZ", 0.3*math.Pow(100, v)) }}), 2},
+		},
+		"S&H: THE CLOCK'S RANDOM STEPS  ·  SHIFT + K3  ENV > FILTER", "SHIFT + K3  GLIDE / NOISE > PWM / FINE / CLOCK RATE"},
+	{"FM", "DX7 · 6 OPERATORS, 32 ALGORITHMS", 0x20E8E0, // 0.14.5, after the Yamaha DX7 (Instruments/)
+		[4]param{stepParam("v1", "ALGORITHM", 32, dxAlgNames), stepParam("v2", "FEEDBACK", 8, []string{"0", "1", "2", "3", "4", "5", "6", "7"}), cont("v3", "VEL > BRIGHT"), cont("v4", "RATE SCALING")}, 2,
+		func() []oscLayer {
+			var ls []oscLayer
+			for i := 0; i < 6; i++ {
+				k := func(j int) string { return sound.LayerKey(i, j) }
+				ls = append(ls, oscLayer{fmt.Sprintf("OP %d", i+1), [3]param{dxRatioP(k(0)), {key: k(1), label: "LEVEL", max: 1, show: func(v float64) string { return fmt.Sprint(dxLevel(v)) }}, opDecayP(k(2))},
+					ptr(param{key: k(3), label: "DETUNE", max: 1, show: func(v float64) string { return fmt.Sprintf("%+d", int(math.Round((v-0.5)*14))) }}), 2})
+			}
+			return ls
+		}(),
+		"SHIFT + K3  RATE SCALING  ·  THE FILLED BOXES ARE HEARD, THE OTHERS MODULATE", "SHIFT + K3  DETUNE  ·  RATIO RESTS ON THE DX'S COARSE RATIOS"},
+	{"WAVY", "3RD WAVE · 3 WAVETABLES LAYERED", 0xFF3FA4, // 0.14.5, after the Groove Synthesis 3rd Wave (Instruments/)
+		[4]param{thudCutoffP("v1"), cont("v2", "RESONANCE"), thudEgP("v3"), stepParam("v4", "TYPE", 4, wavyTypeNames)}, 2,
+		func() []oscLayer {
+			var ls []oscLayer
+			for i := 0; i < 3; i++ {
+				k := func(j int) string { return sound.LayerKey(i, j) }
+				ls = append(ls, oscLayer{fmt.Sprintf("OSC %d", i+1), [3]param{stepParam(k(0), "TABLE", 8, wavyTableNames),
+					{key: k(1), label: "WAVE", max: 1, show: func(v float64) string { return fmt.Sprint(int(math.Round(v * 63))) }}, cont(k(2), "LEVEL")},
+					ptr(func() param { p := tuneP(k(3)); p.label = "PITCH"; return p }()), 2})
+			}
+			return append(ls,
+				oscLayer{"WAVE ENV", [3]param{{key: "x30", label: "DEPTH", max: 1, show: func(v float64) string { return fmt.Sprintf("%+d", int(math.Round((v-0.5)*2*63))) }},
+					msParam("x31", "TIME", 0.05, 10), stepParam("x32", "MODE", 4, wavyModeNames)}, ptr(cont("x33", "SPREAD")), 2},
+				oscLayer{"MOD", [3]param{cont("x40", "FM"), {key: "x41", label: "DETUNE", max: 1, show: func(v float64) string { return fmt.Sprintf("%d C", int(v*25+0.5)) }}, cont("x42", "SATURATION")},
+					ptr(stepParam("x43", "SYNC", 2, []string{"OFF", "ON"})), 2},
+				oscLayer{"FILT EG", [3]param{msParam("x50", "ATTACK", 0.0005, 4), msParam("x51", "DECAY", 0.005, 6), cont("x52", "SUSTAIN")}, ptr(msParam("x53", "RELEASE", 0.005, 6)), 2})
+		}(),
+		"SHIFT + K3  TYPE: LP 24, LP 12, BP, HP", "SHIFT + K3  PITCH / SPREAD / SYNC / RELEASE  ·  SPREAD: THE THREE WAVES DRIFT APART"},
 }
 
 var instWaveNames = granWaveNames
@@ -294,7 +952,10 @@ var (
 		show: func(v float64) string { return fmt.Sprint(int(v) - sound.InstBase + 1) }}
 	pISound = param{key: "_isound", label: "SOUND", max: 2, steps: 3, show: func(v float64) string { return fmt.Sprint(int(v) + 1) }}
 	// 0.9.40 LFO page (was WOBBLE); 0.9.41: SHAPE is smooth
-	pLfoShape  = param{key: "lfo_shape", label: "SHAPE", max: 1, show: lfoShapeName}
+	pLfoShape = param{key: "lfo_shape", label: "SHAPE", max: 1, show: lfoShapeName}
+	// 0.14.9: each note as 1-4 voices, detuned up to +-30 cents at full SPREAD
+	pUnison    = param{key: "unison", label: "UNISON", min: 1, max: 4, steps: 4, show: func(v float64) string { return fmt.Sprintf("%d", int(v)) }}
+	pUniSpread = param{key: "uni_spread", label: "SPREAD", max: 1, show: func(v float64) string { return fmt.Sprintf("%.0f CENTS", v*30) }}
 	pLfoTarget = param{key: "lfo_target", label: "TARGET", max: 4, steps: 5, show: func(v float64) string { return lfoTargets[int(v)] }}
 	lfoShapes  = []string{"SINE", "TRI", "SAW", "SQUARE", "S&H"}
 	lfoTargets = []string{"CUTOFF", "PITCH", "VOICE K1", "LEVEL", "PAN"}
@@ -345,7 +1006,7 @@ func (a *app) oscSel() int {
 	if k < 0 {
 		return 0
 	}
-	n := len(instDefs[k].osc)
+	n := len(a.idef(k).osc)
 	t := a.proj.Track
 	if a.oscLayerSel[t] >= n {
 		a.oscLayerSel[t] = 0
@@ -357,14 +1018,14 @@ func (a *app) oscSel() int {
 // instrument has a single layer (the button does its usual thing).
 func (a *app) oscNext() bool {
 	k := a.instKind()
-	if k < 0 || len(instDefs[k].osc) < 2 {
+	if k < 0 || len(a.idef(k).osc) < 2 {
 		return false
 	}
 	t := a.proj.Track
-	a.oscLayerSel[t] = (a.oscSel() + 1) % len(instDefs[k].osc)
+	a.oscLayerSel[t] = (a.oscSel() + 1) % len(a.idef(k).osc)
 	a.accum = [3]float64{}
 	a.syncPages()
-	a.say(fmt.Sprintf("%s  ·  %d / %d", instDefs[k].osc[a.oscLayerSel[t]].name, a.oscLayerSel[t]+1, len(instDefs[k].osc)))
+	a.say(fmt.Sprintf("%s  ·  %d / %d", a.idef(k).osc[a.oscLayerSel[t]].name, a.oscLayerSel[t]+1, len(a.idef(k).osc)))
 	a.dirty = true
 	return true
 }
@@ -397,7 +1058,7 @@ func (a *app) syncPages() {
 		pages[oi].alt = [3]*param{}
 		return
 	}
-	d := &instDefs[k]
+	d := a.idef(k)
 	if pages[ii].name == "INSTRUMENT" {
 		n := len(sound.InstSounds[k])
 		pages[ii].p[1] = param{key: "_isound", label: "SOUND", max: float64(n - 1), steps: n, show: func(v float64) string { return fmt.Sprint(int(v) + 1) }}
@@ -405,7 +1066,7 @@ func (a *app) syncPages() {
 	pages[vi].title = d.name
 	pages[vi].p = [3]param{d.v[0], d.v[1], d.v[2]}
 	pages[vi].alt = [3]*param{}
-	pages[vi].alt[d.vAlt] = &instDefs[k].v[3]
+	pages[vi].alt[d.vAlt] = &d.v[3]
 	l := a.oscSel()
 	ly := &d.osc[l]
 	pages[oi].title = ly.name
@@ -427,19 +1088,19 @@ func (a *app) pageHint(pg *page) string {
 	switch pg.name {
 	case "VOICE":
 		if k >= 0 {
-			return instDefs[k].vHint
+			return a.idef(k).vHint
 		}
 		return "A CLASSIC SOUND  ·  INSTRUMENT PAGE: THE 8 SYNTHS"
 	case "OSCILLATOR":
 		if k >= 0 {
-			if len(instDefs[k].osc) > 1 {
-				return "MIDDLE BUTTON  NEXT " + layerWord(k) + "  ·  " + instDefs[k].oHint
+			if len(a.idef(k).osc) > 1 {
+				return "MIDDLE BUTTON  NEXT " + layerWord(k) + "  ·  " + a.idef(k).oHint
 			}
-			return instDefs[k].oHint
+			return a.idef(k).oHint
 		}
 		return "K1  ANY OF THE 24 CLASSIC MODELS"
 	case "INSTRUMENT":
-		return "K1  THE SYNTH  ·  K2  ITS SOUNDS  ·  K3  VOICES"
+		return "K1  THE SYNTH  ·  K2  ITS SOUNDS  ·  K3  VOICES  ·  SHIFT + K3  UNISON"
 	case "LFO":
 		return "MIDDLE: CUTOFF  ·  SHIFT + K3  TARGET  ·  " + lfoTargets[int(a.val("lfo_target"))]
 	case "GAIN + COMP":
@@ -602,8 +1263,8 @@ func (a *app) graphInstrument(c *gfx.Canvas) {
 	}
 }
 
-func (a *app) layerVals() (X [4][4]float64) {
-	for l := 0; l < 4; l++ {
+func (a *app) layerVals() (X [6][4]float64) {
+	for l := 0; l < 6; l++ {
 		for j := 0; j < 4; j++ {
 			X[l][j] = a.val(sound.LayerKey(l, j))
 		}
@@ -622,59 +1283,68 @@ func (a *app) graphVoice(c *gfx.Canvas) {
 	X := a.layerVals()
 	switch k {
 	case 0:
-		drawAdditiveLive(c, col, v, X)
+		drawNerdLive(c, col, v, X)
 	case 1:
-		drawSubtractiveLive(c, col, v, X)
+		drawObLive(c, col, v)
 	case 2:
-		drawBassLive(c, col, v)
+		drawThudLive(c, col, v)
 	case 3:
-		drawNoiseLive(c, col, v, X[0], gy0)
+		drawFboxLive(c, col, v, X)
 	case 4:
-		drawGranularLive(c, col, v)
+		drawDrumLive(c, col, v, X[0], drumPiece(X[3][3]))
 	case 5:
-		drawMonoLive(c, col, v, X)
+		drawMod26Live(c, col, v)
 	case 6:
 		drawFMLive(c, col, v, X)
 	case 7:
-		drawWavetableLive(c, col, v, X)
+		drawWavyLive(c, col, v, X)
 	}
 }
 
-func drawAdditiveLive(c *gfx.Canvas, col uint32, v [4]float64, X [4][4]float64) {
-	npf := 4 + 12*X[0][0]
-	np := int(math.Ceil(npf - 1e-4))
-	top := npf - float64(np-1)
-	tilt := 2.4 - 2.2*v[0]
-	wodd, wev := math.Min(1, 2*(1-v[1])), math.Min(1, 2*v[1])
-	for i := 0; i < 16; i++ {
-		n := float64(i + 1)
-		lv := math.Pow(n, -tilt)
-		if i > 0 {
-			if i%2 == 1 {
-				lv *= wev
-			} else {
-				lv *= wodd
-			}
+// drawNerdLive: the nine drawbars as they're pulled (B3 colours: brown for the subharmonics,
+// black for the fifths and thirds), the registration, the model, the rotary and vibrato.
+func drawNerdLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
+	b := nerdBars(X)
+	top, bot := gy0+16, gy1-4
+	W := (gx1 - gx0 - 8) / 9
+	for i, n := range b {
+		x, w := gx0+4+float64(i)*W+W*0.18, W*0.64
+		c.RoundRectLine(x, top, w, bot-top, 3, 1, uFaint, 0.6)
+		h := 9 + (bot-top-9)*float64(n)/8
+		bc, al := uint32(uText), 0.85
+		switch i {
+		case 0, 1:
+			bc = 0xA0643C
+		case 4, 6, 7:
+			bc, al = uDim, 0.7
 		}
-		lv *= math.Exp(-v[2] * v[2] * 3 * float64(i) / 15)
-		if i == np-1 && i > 0 {
-			lv *= top
+		if n == 0 {
+			al *= 0.35
 		}
-		h := math.Max(2, 70*lv)
-		x := 22 + float64(i)*17.5
-		al := 0.25 + 0.65*lv
-		if i >= np {
-			al, h = 0.08, 2
-		}
-		c.RoundRect(x, gy1-h, 11, h, 3, col, al)
-		if i < np {
-			c.RoundRect(x, gy1-h, 11, 3, 1.5, uText, 0.8)
-		}
+		c.RoundRect(x, top, w, h, 3, bc, al)
+		c.Text(x+w/2, top+h-5, fmt.Sprint(n), gfx.Small, uBG, gfx.Center|gfx.Mid)
 	}
-	c.Text(gx1-4, gy0+6, fmt.Sprintf("%.1f PARTIALS", npf), gfx.Small, uDim, gfx.Right|gfx.Mid)
-	if v[3] > 0.02 {
-		c.Text(gx0+4, gy0+6, "STRETCHED", gfx.Small, uOrange, gfx.Left|gfx.Mid)
+	c.Text(gx0+4, gy0+6, nerdModelNames[max(0, min(3, int(math.Round(v[0]*3))))]+"  "+nerdReg(b), gfx.Small, uText, gfx.Left|gfx.Mid)
+	s := "ROTARY " + nerdRotNames[max(0, min(2, int(math.Round(v[2]*2))))]
+	if vb := nerdVibNames[max(0, min(6, int(math.Round(v[3]*6))))]; vb != "OFF" {
+		s += "  ·  " + vb
 	}
+	c.Text(gx1-4, gy0+6, s, gfx.Small, col, gfx.Right|gfx.Mid)
+}
+
+// drawObLive: 99OB's filter in its TYPE, where FREQ sits (solid) and where MOD takes it (faint).
+func drawObLive(c *gfx.Canvas, col uint32, v [4]float64) {
+	top, bot := gy0+16, gy1-4
+	fc, typ := thudCutoffHz(v[0]), obType(v[3])
+	if mod := v[2] * v[2] * 7; mod > 0.05 {
+		xs, ys := obResponse(fc*math.Pow(2, mod), typ, v[1], top, bot)
+		c.Polyline(xs, ys, 1, col, 0.3)
+	}
+	xs, ys := obResponse(fc, typ, v[1], top, bot)
+	c.Polyline(xs, ys, 2, col, 1)
+	c.Line(gx0+4, top+(bot-top)*18/60, gx1-4, top+(bot-top)*18/60, 1, uFaint, 0.5) // 0 dB
+	c.Text(gx0+4, gy0+6, thudCutoffP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	c.Text(gx1-4, gy0+6, obTypeNames[typ], gfx.Small, col, gfx.Right|gfx.Mid)
 }
 
 // harmonics: the first n harmonic levels (0..1) of a wave, by a small DFT.
@@ -699,303 +1369,296 @@ func harmonics(f func(p float64) float64, n int) []float64 {
 	return out
 }
 
-func drawSubtractiveLive(c *gfx.Canvas, col uint32, v [4]float64, X [4][4]float64) {
-	mix := func(p float64) float64 { return shapeAt(X[0][0], p)*X[0][2] + shapeAt(X[1][0], p)*X[1][2]*0.8 }
-	hs := harmonics(mix, 40)
-	for i, h := range hs {
-		x := gx0 + 4 + float64(i)*7.2
-		c.Line(x, gy1, x, gy1-2-44*math.Sqrt(h), 2, uText, 0.22)
-	}
-	var xs, ys []float64
-	fc := v[0]
-	q := v[1]
-	for x := gx0 + 2; x < gx1-2; x++ {
-		f := (x - gx0) / (gx1 - gx0)
-		d := f - fc
-		y := gy0 + 30.0
-		if d > 0 {
-			y += d * 200
+// ladderCurve: a 4-pole ladder's response, 20 Hz .. 20 kHz across the graph,
+// +18 .. -42 dB from top to bot (comp as in BassLadder).
+func ladderCurve(fc, k, comp, top, bot float64) (xs, ys []float64) {
+	W := gx1 - gx0 - 8
+	for x := 0.0; x <= W; x++ {
+		w := 20 * math.Pow(1000, x/W) / fc
+		re, im := 1.0, 0.0 // (1 + jw)^4 + k
+		for i := 0; i < 4; i++ {
+			re, im = re-im*w, im+re*w
 		}
-		y -= 34 * q * math.Exp(-d*d/0.0012)
-		xs = append(xs, x)
-		ys = append(ys, math.Max(gy0+4, math.Min(gy1, y)))
+		re += k
+		db := 20 * math.Log10((1+comp*k)/math.Hypot(re, im))
+		db = math.Max(-42, math.Min(18, db))
+		xs = append(xs, gx0+4+x)
+		ys = append(ys, top+(bot-top)*(18-db)/60)
 	}
-	c.FillUnder(xs, ys, gy1, col, 0.35)
-	c.Polyline(xs, ys, 1.8, col, 1)
-	if v[2] > 0.02 { // the envelope's reach
-		x := gx0 + (gx1-gx0)*math.Min(0.98, fc+v[2]*0.35)
-		c.Line(gx0+(gx1-gx0)*fc, gy0+14, x, gy0+14, 1.2, uText, 0.5)
-		c.Circle(x, gy0+14, 2.2, uText, 0.8)
-	}
-	c.Text(gx1-4, gy0+6, "24 DB LOW-PASS", gfx.Small, uDim, gfx.Right|gfx.Mid)
+	return
 }
 
-func drawBassLive(c *gfx.Canvas, col uint32, v [4]float64) {
-	notes := []int{0, 0, 12, -1, 3, 3, 5, -1, 0, 7, 7, 10, -1, 12, 3, 0}
-	slide := map[int]bool{1: true, 5: true, 10: true, 14: true}
-	acc := map[int]bool{0: true, 4: true, 9: true, 13: true}
-	for s, n := range notes {
-		x := gx0 + 6 + float64(s)*18
-		if n < 0 {
-			c.RoundRect(x, gy1-8, 14, 3, 1.5, uFaint, 1)
-			continue
-		}
-		y := gy1 - 8 - float64(n)*5
-		al := 0.5
-		if acc[s] {
-			al = 0.5 + 0.5*v[0]
-			c.Glow(x+7, y, 10, col, 0.4*v[0])
-		}
-		c.RoundRect(x, y-3, 14, 6, 3, col, al)
-		if slide[s] && s+1 < len(notes) && notes[s+1] >= 0 {
-			y2 := gy1 - 8 - float64(notes[s+1])*5
-			c.Line(x+14, y, x+14+4+14*v[1], y2, 1.5, uText, 0.7)
-		}
+// drawThudLive: THUD's filter, 20 Hz .. 20 kHz: where CUTOFF sits (solid),
+// where the EG takes it (faint), and the resonance peak.
+func drawThudLive(c *gfx.Canvas, col uint32, v [4]float64) {
+	k := v[2] * 4.15
+	top, bot := gy0+16, gy1-4
+	resp := func(fc float64) ([]float64, []float64) { return ladderCurve(fc, k, 0.95, top, bot) }
+	fc := thudCutoffHz(v[0])
+	if eg := thudEgOct(v[1]); math.Abs(eg) > 0.05 {
+		xs, ys := resp(fc * math.Pow(2, eg))
+		c.Polyline(xs, ys, 1, col, 0.3)
 	}
-	c.Text(gx0+4, gy0+6, "SLIDE", gfx.Small, uText, gfx.Left|gfx.Mid)
-	c.Text(gx0+40, gy0+6, "ACCENT", gfx.Small, col, gfx.Left|gfx.Mid)
+	xs, ys := resp(fc)
+	c.Polyline(xs, ys, 2, col, 1)
+	c.Line(gx0+4, top+(bot-top)*18/60, gx1-4, top+(bot-top)*18/60, 1, uFaint, 0.5) // 0 dB
+	c.Text(gx0+4, gy0+6, thudCutoffP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	c.Text(gx1-4, gy0+6, "EG "+thudEgP("").show(v[1]), gfx.Small, col, gfx.Right|gfx.Mid)
 }
 
-func drawNoiseLive(c *gfx.Canvas, col uint32, v, o [4]float64, top float64) {
-	r := rand.New(rand.NewSource(3))
-	pos := math.Max(0.02, math.Min(0.98, 0.15+0.75*v[1]))
-	q := o[0]
-	for x := gx0 + 2; x < gx1-2; x += 2 {
-		f := (x - gx0) / (gx1 - gx0)
-		band := math.Exp(-(f-pos)*(f-pos)/(0.0005+0.01*(1-q))) * 40 * (0.3 + q)
-		tilt := 1 - f*v[0]
-		h := 6 + 20*tilt + r.Float64()*10*tilt + band
-		c.Line(x, gy1, x, math.Max(top+8, gy1-h), 1.6, col, 0.2+0.6*math.Min(1, band/40))
+// fboxResponse: the 12 dB multimode's response at fc for MODE m and RES (as the engine mixes it),
+// 20 Hz .. 20 kHz across the graph, +18 .. -42 dB from top to bot.
+func fboxResponse(fc, m, res, top, bot float64) (xs, ys []float64) {
+	kq := math.Max(0.03, 2*math.Pow(1-res, 1.6)-0.15*math.Pow(res, 12))
+	mm := math.Max(0, math.Min(1, m)) * 3
+	var wl, wh, wb float64
+	switch {
+	case mm < 1:
+		wl, wh = 1, mm
+	case mm < 2:
+		wl, wh = 2-mm, 1
+	default:
+		wh, wb = 3-mm, mm-2
 	}
-	px := gx0 + pos*(gx1-gx0)
-	c.Line(px, top+10, px, gy1, 1, uText, 0.5)
-	if pos > 0.7 {
-		c.Text(px-5, top+20, "PITCH", gfx.Small, uText, gfx.Right|gfx.Mid)
-	} else {
-		c.Text(px+5, top+20, "PITCH", gfx.Small, uText, gfx.Left|gfx.Mid)
+	W := gx1 - gx0 - 8
+	for x := 0.0; x <= W; x++ {
+		w := 20 * math.Pow(1000, x/W) / fc
+		// H(jw) = (wl + wh*0.75*(jw)^2 + wb*b*(jw)) / ((jw)^2 + kq*jw + 1)
+		nr, ni := wl-wh*0.75*w*w, wb*(1.2+0.8*kq)*w
+		dr, di := 1-w*w, kq*w
+		db := 20 * math.Log10(math.Hypot(nr, ni)/math.Hypot(dr, di)+1e-9)
+		db = math.Max(-42, math.Min(18, db))
+		xs = append(xs, gx0+4+x)
+		ys = append(ys, top+(bot-top)*(18-db)/60)
 	}
-	names := []string{"WHITE", "PINK", "BROWN"}
-	c.Text(gx1-4, top+6, names[int(math.Round(v[0]*2))], gfx.Small, uDim, gfx.Right|gfx.Mid)
+	return
 }
 
-func drawGranularLive(c *gfx.Canvas, col uint32, v [4]float64) {
-	r := rand.New(rand.NewSource(7))
-	n := 8 + int(v[1]*70)
-	size := 4 + v[0]*26
-	spread := 4 + v[3]*20
-	for i := 0; i < n; i++ {
-		x := gx0 + 6 + r.Float64()*(gx1-gx0-12-size)
-		y := (gy0+gy1)/2 + 6 + r.NormFloat64()*spread
-		y = math.Max(gy0+12, math.Min(gy1-6, y))
-		var xs, ys []float64
-		for k := 0.0; k <= size; k++ {
-			env := math.Sin(math.Pi * k / size)
-			xs = append(xs, x+k)
-			ys = append(ys, y-env*6*math.Sin(k*1.4))
+// drawFboxLive: FBOX's filter in its MODE, where FREQ sits (solid) and where EG 1 takes it (faint).
+func drawFboxLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
+	top, bot := gy0+16, gy1-4
+	fc := thudCutoffHz(v[0])
+	if eg := thudEgOct(X[3][2]); math.Abs(eg) > 0.05 {
+		xs, ys := fboxResponse(fc*math.Pow(2, eg), v[2], v[1], top, bot)
+		c.Polyline(xs, ys, 1, col, 0.3)
+	}
+	xs, ys := fboxResponse(fc, v[2], v[1], top, bot)
+	c.Polyline(xs, ys, 2, col, 1)
+	c.Line(gx0+4, top+(bot-top)*18/60, gx1-4, top+(bot-top)*18/60, 1, uFaint, 0.5) // 0 dB
+	c.Text(gx0+4, gy0+6, fboxFreqP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	c.Text(gx1-4, gy0+6, fboxModeP("").show(v[2])+" 12 DB", gfx.Small, col, gfx.Right|gfx.Mid)
+}
+
+// drawDrumLive: one hit of the piece as the engine shapes it: its envelope
+// (ATTACK, DECAY) filled with its wave: the kick's falling pitch, noise for the rest.
+func drawDrumLive(c *gfx.Canvas, col uint32, v, L [4]float64, piece int) {
+	top, bot := gy0+16, gy1-4
+	mid, amp := (top+bot)/2, (bot-top)/2*0.9
+	atk, dec := 0.0005*math.Pow(400, v[3]), 0.01*math.Pow(300, v[2])
+	T := math.Min(3, math.Max(0.25, atk+dec*0.8))
+	W := gx1 - gx0 - 8
+	r := rand.New(rand.NewSource(int64(piece) + 1))
+	var xs, ys, ex, ey []float64
+	ph := 0.0
+	for x := 0.0; x <= W*2; x++ { // two points a pixel: the kick's cycles stay smooth
+		t := x / (W * 2) * T
+		e := t / atk
+		if t >= atk {
+			e = math.Exp(-6.9 * (t - atk) / dec)
 		}
-		c.Polyline(xs, ys, 1, col, 0.3+0.5*r.Float64()*(0.5+v[2]))
-	}
-	c.Text(gx0+4, gy0+6, fmt.Sprintf("%d GRAINS / S", int(3*math.Pow(50, v[1])+0.5)), gfx.Small, uDim, gfx.Left|gfx.Mid)
-}
-
-func drawMonoLive(c *gfx.Canvas, col uint32, v [4]float64, X [4][4]float64) {
-	for i := 0; i < 3; i++ {
-		y := gy0 + 18 + float64(i)*26
-		lv := X[i][2]
-		var xs, ys []float64
-		r := math.Pow(2, tuneSemis(X[i][1], 24)/12)
-		for x := 0.0; x < 110; x++ {
-			xs = append(xs, gx0+6+x)
-			ys = append(ys, y-8*shapeAt(X[i][0], x/36*math.Min(4, r)+float64(i)*0.1))
+		var s float64
+		if piece == 0 || piece == 3 {
+			f0 := 30 * math.Pow(4, v[0])
+			if piece == 3 {
+				f0 = 60 * math.Pow(6.6, v[0])
+			}
+			jump := v[1] * 40 * math.Exp(-t/(0.004+v[1]*v[1]*0.06))
+			ph += f0 * math.Pow(2, jump/12) * T / (W * 2)
+			s = math.Sin(2 * math.Pi * ph)
+		} else {
+			s = r.Float64()*2 - 1
 		}
-		c.Polyline(xs, ys, 1.4, col, 0.25+0.75*math.Min(1, lv*1.6))
-		c.Text(gx0+124, y, fmt.Sprintf("OSC %d  %s", i+1, shapeName(X[i][0])), gfx.Small, uDim, gfx.Left|gfx.Mid)
-		c.Line(gx0+212, y, gx0+234, gy0+44, 1, col, 0.2+0.6*math.Min(1, lv*1.6))
+		xs = append(xs, gx0+4+x/2)
+		ys = append(ys, mid-amp*e*s)
+		ex = append(ex, gx0+4+x/2)
+		ey = append(ey, mid-amp*e)
 	}
-	c.RoundRect(gx0+234, gy0+28, 54, 32, 6, col, 0.6+0.4*v[2])
-	c.Text(gx0+261, gy0+44, "LADDER", gfx.Small, uBG, gfx.Center|gfx.Mid)
-	if v[1] > 0.02 {
-		c.Text(gx0+261, gy0+70, "OSC 3 BENDS 1+2", gfx.Label, uDim, gfx.Center|gfx.Mid)
-	}
+	c.Polyline(xs, ys, 1, col, 0.8)
+	c.Polyline(ex, ey, 1.5, uText, 0.5)
+	c.Text(gx0+4, gy0+6, drumPieceNames[piece], gfx.Small, uText, gfx.Left|gfx.Mid)
+	c.Text(gx1-4, gy0+6, fmt.Sprintf("%.2f S", T), gfx.Small, uDim, gfx.Right|gfx.Mid)
 }
 
-var fmMod = [8][4]int{{-1, 0, 1, 2}, {-1, 0, 0, 2}, {-1, 0, 1, 1}, {-1, -1, 1, 2}, {-1, 0, -1, 2}, {-1, 0, 0, 0}, {-1, -1, -1, 0}, {-1, -1, -1, -1}}
-var fmCar = []int{1, 1, 1, 3, 5, 7, 7, 15}
+// drawMod26Live: the S&H's random steps (taller with S&H) over MOD26's filter,
+// a plain ladder that thins out with RESONANCE, like the 2600's 4012.
+func drawMod26Live(c *gfx.Canvas, col uint32, v [4]float64) {
+	top, bot := gy0+16, gy1-4
+	xs, ys := ladderCurve(mod26CutoffHz(v[0])*math.Pow(2, 6*v[3]*0.5), v[1]*4.3, 0, top, bot)
+	c.Polyline(xs, ys, 1, col, 0.3)
+	xs, ys = ladderCurve(mod26CutoffHz(v[0]), v[1]*4.3, 0, top, bot)
+	c.Polyline(xs, ys, 2, col, 1)
+	r := rand.New(rand.NewSource(26))
+	W := gx1 - gx0 - 8
+	mid, h := top+18.0, 14*v[2]
+	px, py := 0.0, mid
+	for i := 0; i < 16; i++ {
+		x := gx0 + 4 + W*float64(i)/16
+		y := mid - h*(r.Float64()*2-1)
+		if i > 0 {
+			c.Line(px, py, x, py, 2, uText, 0.25+0.6*v[2])
+			c.Line(x, py, x, y, 1, uText, 0.25+0.6*v[2])
+		}
+		px, py = x, y
+	}
+	c.Line(px, py, gx1-4, py, 2, uText, 0.25+0.6*v[2])
+	c.Text(gx0+4, gy0+6, mod26CutoffP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	c.Text(gx1-4, gy0+6, "S&H "+pct(v[2]), gfx.Small, col, gfx.Right|gfx.Mid)
+}
 
-func drawFMLive(c *gfx.Canvas, col uint32, v [4]float64, X [4][4]float64) {
-	alg := int(math.Round(v[0] * 7))
-	mod := fmMod[alg]
-	car := fmCar[alg]
-	// place: carriers on the bottom row, modulators above what they feed
-	var px, py [4]float64
+// drawFMLive: the algorithm as the DX7's panel draws it: the carriers (filled, heard) on the bottom
+// row, each modulator above what it modulates; the feedback loop; the ratios.
+func drawFMLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
+	alg := dxAlg(v[0])
+	mod, car := dxMod[alg], dxCar[alg]
+	const bw, bh, gap = 24.0, 16.0, 6.0
+	var depth [6]int
+	for op := 0; op < 6; op++ { // targets are lower operators: done before
+		for t := 0; t < op; t++ {
+			if mod[op]&(1<<t) != 0 {
+				depth[op] = max(depth[op], depth[t]+1)
+			}
+		}
+	}
+	var px, py [6]float64
 	ncar := 0
-	for op := 0; op < 4; op++ {
+	for op := 0; op < 6; op++ {
 		if car&(1<<op) != 0 {
-			px[op], py[op] = gx0+30+float64(ncar)*62, gy1-26
+			px[op] = float64(ncar) * (bw + gap)
 			ncar++
 		}
 	}
-	for op := 3; op >= 0; op-- { // modulators: one row up per stage, beside their target
+	for op := 0; op < 6; op++ {
 		if car&(1<<op) != 0 {
 			continue
 		}
-		t := mod[op]
-		depth := 1
-		for tt := t; tt >= 0 && car&(1<<tt) == 0; tt = mod[tt] {
-			depth++
+		sx, nt := 0.0, 0.0
+		for t := 0; t < op; t++ {
+			if mod[op]&(1<<t) != 0 {
+				sx += px[t]
+				nt++
+			}
 		}
-		px[op] = px[t] + float64(op%2)*34
-		py[op] = gy1 - 26 - float64(depth)*26
-		if py[op] < gy0+4 {
-			py[op] = gy0 + 4
-		}
-	}
-	for op := 0; op < 4; op++ {
-		if t := mod[op]; t >= 0 {
-			c.Line(px[op]+15, py[op]+22, px[t]+15, py[t], 0.6+1.6*X[op][1], uText, 0.25+0.5*X[op][1])
+		px[op] = sx / nt
+		for o := 0; o < op; o++ { // no two boxes on one spot
+			if car&(1<<o) == 0 && depth[o] == depth[op] && math.Abs(px[o]-px[op]) < bw+gap-0.5 {
+				px[op] = px[o] + bw + gap
+			}
 		}
 	}
-	for op := 0; op < 4; op++ {
+	minx, maxx := 1e9, -1e9
+	for op := 0; op < 6; op++ {
+		minx, maxx = math.Min(minx, px[op]), math.Max(maxx, px[op]+bw)
+	}
+	ox := (gx0+gx1)/2 - (minx+maxx)/2
+	for op := 0; op < 6; op++ {
+		px[op] += ox
+		py[op] = gy1 - 4 - bh - float64(depth[op])*(bh+8)
+	}
+	for op := 0; op < 6; op++ {
+		for t := 0; t < op; t++ {
+			if mod[op]&(1<<t) != 0 {
+				lv := X[op][1]
+				c.Line(px[op]+bw/2, py[op]+bh, px[t]+bw/2, py[t], 0.6+1.4*lv, uText, 0.2+0.5*lv)
+			}
+		}
+	}
+	if fb := dxFb[alg]; v[1] > 0.02 { // the feedback: a loop on the side
+		s, d := fb[0], fb[1]
+		x := math.Max(px[s], px[d]) + bw + 3
+		al := 0.3 + 0.6*v[1]
+		c.Line(px[s]+bw, py[s]+bh/2, x, py[s]+bh/2, 1, uText, al)
+		c.Line(x, py[s]+bh/2, x, py[d]-3, 1, uText, al)
+		c.Line(x, py[d]-3, px[d]+bw/2, py[d]-3, 1, uText, al)
+		c.Line(px[d]+bw/2, py[d]-3, px[d]+bw/2, py[d], 1, uText, al)
+	}
+	for op := 0; op < 6; op++ {
 		carrier := car&(1<<op) != 0
-		al := 0.15 + 0.2*X[op][1]
-		if carrier {
-			al = 0.4 + 0.55*X[op][1]
-		}
-		c.RoundRect(px[op], py[op], 30, 22, 5, col, al)
+		al := 0.15 + 0.25*X[op][1]
 		tc := uint32(uText)
 		if carrier {
-			tc = uBG
+			al, tc = 0.45+0.5*X[op][1], uBG
 		}
-		c.Text(px[op]+15, py[op]+11, fmt.Sprint(op+1), gfx.Value, tc, gfx.Center|gfx.Mid)
+		c.RoundRect(px[op], py[op], bw, bh, 4, col, al)
+		c.Text(px[op]+bw/2, py[op]+bh/2, fmt.Sprint(op+1), gfx.Small, tc, gfx.Center|gfx.Mid)
 	}
-	if v[3] > 0.02 {
-		c.RoundRectLine(px[3]-4, py[3]-4, 38, 30, 8, 1, uText, 0.25+0.5*v[3])
+	c.Text(gx0+4, gy0+6, fmt.Sprintf("ALGORITHM %d", alg+1), gfx.Small, uText, gfx.Left|gfx.Mid)
+	if v[1] > 0.02 {
+		c.Text(gx1-4, gy0+6, "FEEDBACK "+fmt.Sprint(int(math.Round(v[1]*7))), gfx.Small, col, gfx.Right|gfx.Mid)
 	}
-	c.Text(gx1-4, gy0+6, fmt.Sprintf("ALGORITHM %d / 8", alg+1), gfx.Small, uDim, gfx.Right|gfx.Mid)
-	rs := ""
-	for op := 0; op < 4; op++ {
-		if op > 0 {
-			rs += " : "
-		}
-		rs += ratioP("").show(X[op][0])
-	}
-	c.Text(gx1-4, gy0+20, "RATIO "+rs, gfx.Small, uDim, gfx.Right|gfx.Mid)
 }
 
-func drawWavetableLive(c *gfx.Canvas, col uint32, v [4]float64, X [4][4]float64) {
-	pos := v[0]
-	sel := int(math.Round(pos * 11))
-	warp := v[1]
-	wk := 0.5 - warp*0.45
-	wave := func(p, t float64) float64 {
-		if p < wk {
-			p = p * 0.5 / wk
-		} else {
-			p = 0.5 + (p-wk)*0.5/(1-wk)
+// drawWavyLive: WAVY's filter in its TYPE, where CUTOFF sits (solid) and where the EG takes it (faint).
+func drawWavyLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
+	top, bot := gy0+16, gy1-4
+	fc := thudCutoffHz(v[0])
+	typ := max(0, min(3, int(math.Round(v[3]*3))))
+	resp := func(fc float64) ([]float64, []float64) {
+		if typ == 0 {
+			return ladderCurve(fc, v[1]*4.1, 0.6, top, bot)
 		}
-		ph := p * 2 * math.Pi
-		return (1-t)*math.Sin(ph) + t*(math.Sin(ph)+0.5*math.Sin(3*ph)+0.33*math.Sin(5*ph)+0.25*math.Sin(7*ph))
+		kq := math.Max(0.03, 2-1.97*v[1])
+		return svfResponse(fc, typ-1, kq, 0.9+kq*0.6, top, bot)
 	}
-	for f := 11; f >= 0; f-- {
-		t := float64(f) / 11
-		x0 := gx0 + 26 + float64(f)*8
-		y0 := gy1 - 6 - float64(f)*5
-		var xs, ys []float64
-		for x := 0.0; x <= 170; x++ {
-			xs = append(xs, x0+x)
-			ys = append(ys, y0-wave(x/170, t)*16)
-		}
-		al, w := 0.2, 1.0
-		if f == sel {
-			al, w = 1, 1.8
-		}
-		c.Polyline(xs, ys, w, col, al)
+	if eg := thudEgOct(v[2]); math.Abs(eg) > 0.05 {
+		xs, ys := resp(fc * math.Pow(2, eg))
+		c.Polyline(xs, ys, 1, col, 0.3)
 	}
-	fp := pos * 7
-	wa := int(math.Min(6, fp))
-	c.Text(gx0+4, gy0+6, instWaveNames[wa]+" > "+instWaveNames[wa+1], gfx.Small, uDim, gfx.Left|gfx.Mid)
-	c.Text(gx1-4, gy0+6, fmt.Sprintf("POSITION %d", int(pos*99+0.5)), gfx.Small, uText, gfx.Right|gfx.Mid)
-	// the unison voices: a dot each, the one fading in part-lit
-	n := 1 + 6*v[2]
-	for u := 0; u < 7; u++ {
-		al := math.Max(0, math.Min(1, n-float64(u)))
-		x := gx1 - 60 + float64(u)*8
-		c.Circle(x, gy0+20, 2.6, col, 0.15+0.85*al)
-	}
-	c.Text(gx1-66, gy0+20, "UNISON "+instDefs[7].v[2].show(v[2]), gfx.Small, uDim, gfx.Right|gfx.Mid)
-}
-
-// granWave: the 8 wavetable waves (as the engine builds them), for pictures.
-var granTables = func() (t [8][128]float64) {
-	for w := 0; w < 8; w++ {
-		pk := 1e-9
-		for i := 0; i < 128; i++ {
-			p := float64(i) / 128
-			s := 0.0
-			for k := 1; k <= 24; k++ {
-				fk := float64(k)
-				a := 0.0
-				switch w {
-				case 0:
-					if k == 1 {
-						a = 1
-					}
-				case 1:
-					if k&1 == 1 {
-						a = 1 / (fk * fk)
-						if ((k-1)/2)&1 == 1 {
-							a = -a
-						}
-					}
-				case 2:
-					a = 1 / fk
-				case 3:
-					if k&1 == 1 {
-						a = 1 / fk
-					}
-				case 4:
-					a = math.Sin(math.Pi*fk*0.25) / fk
-				case 5:
-					a = math.Exp(-(fk-3)*(fk-3)/2) + 0.7*math.Exp(-(fk-8)*(fk-8)/3) + 0.2/fk
-				case 6:
-					if k == 1 || k == 2 || k == 3 || k == 4 || k == 6 || k == 8 {
-						a = 1 / math.Sqrt(fk)
-					}
-				case 7:
-					if (k-1)%4 == 0 {
-						a = 1 / math.Sqrt(fk)
-					}
-				}
-				s += a * math.Sin(2*math.Pi*fk*p)
+	xs, ys := resp(fc)
+	c.Polyline(xs, ys, 2, col, 1)
+	c.Line(gx0+4, top+(bot-top)*18/60, gx1-4, top+(bot-top)*18/60, 1, uFaint, 0.5) // 0 dB
+	c.Text(gx0+4, gy0+6, thudCutoffP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	s := ""
+	for o := 0; o < 3; o++ {
+		if X[o][2] > 0.01 {
+			if s != "" {
+				s += " + "
 			}
-			t[w][i] = s
-			pk = math.Max(pk, math.Abs(s))
-		}
-		for i := range t[w] {
-			t[w][i] /= pk
+			s += wavyTableNames[wavyTable(X[o][0])]
 		}
 	}
-	return
-}()
-
-func granWave(pos, ph float64) float64 {
-	s := math.Max(0, math.Min(1, pos)) * 7
-	wa := min(6, int(s))
-	f := s - float64(wa)
-	i := int((ph - math.Floor(ph)) * 128)
-	return granTables[wa][i&127]*(1-f) + granTables[wa+1][i&127]*f
+	c.Text(gx1-4, gy0+6, wavyTypeNames[typ]+"  ·  "+s, gfx.Small, col, gfx.Right|gfx.Mid)
 }
 
-// graphOsc (0.9.41): the OSCILLATOR page. One tab per layer at the top (the
-// middle button steps through them), the layer showing drawn large from its
-// own knobs, the others faint behind it.
+// drawADSR: an envelope (attack, decay, sustain, a held moment, release) across the graph
+func drawADSR(c *gfx.Canvas, col uint32, atk, dec, sus, rel, top, bot float64) float64 {
+	hold := math.Max(0.1, (atk+dec)*0.5)
+	T := atk + dec + hold + rel
+	eg := func(t float64) float64 {
+		switch {
+		case t < atk:
+			return t / atk
+		case t < atk+dec+hold:
+			return sus + (1-sus)*math.Exp(-6.9*(t-atk)/dec)
+		}
+		return (sus + (1-sus)*math.Exp(-6.9*(dec+hold)/dec)) * math.Exp(-6.9*(t-atk-dec-hold)/rel)
+	}
+	var xs, ys []float64
+	W := gx1 - gx0 - 8
+	for x := 0.0; x <= W; x++ {
+		xs = append(xs, gx0+4+x)
+		ys = append(ys, bot-(bot-top-6)*eg(x/W*T))
+	}
+	c.Polyline(xs, ys, 2, col, 1)
+	return T
+}
+
 func (a *app) graphOsc(c *gfx.Canvas) {
 	k := a.instKind()
 	if k < 0 {
 		a.graphModel(c, tcol(a.proj.Track))
 		return
 	}
-	d := &instDefs[k]
+	d := a.idef(k)
 	col := d.col
 	X := a.layerVals()
 	v := [4]float64{a.val("v1"), a.val("v2"), a.val("v3"), a.val("v4")}
@@ -1036,166 +1699,276 @@ func (a *app) graphOsc(c *gfx.Canvas) {
 	}
 	_ = v
 	switch k {
-	case 1, 5: // SUBTRACTIVE / MONO: shapeable oscillators
-		for i := 0; i < n; i++ {
-			if i == sel {
-				continue
-			}
-			r := math.Pow(2, tuneSemis(X[i][1], 24)/12)
-			wave(func(p float64) float64 { return shapeAt(X[i][0], p) }, 2*math.Min(6, r), 0.85*math.Max(0.1, X[i][2]), 1, col, 0.22)
-		}
-		r := math.Pow(2, tuneSemis(L[1], 24)/12)
-		wave(func(p float64) float64 { return shapeAt(L[0], p) }, 2*math.Min(6, r), 0.92*math.Max(0.06, L[2]), 2, col, 1)
-		info(shapeName(L[0]) + "  ·  " + tuneP("").show(L[1]))
-	case 2:
-		main := func(p float64) float64 { return shapeAt(X[0][0], p) }
-		subw := func(p float64) float64 {
-			a := map[bool]float64{true: 1, false: -1}[math.Mod(p/2, 1) < 0.5]
-			b := map[bool]float64{true: 1, false: -1}[math.Mod(p/4, 1) < 0.5]
-			a += (math.Sin(2*math.Pi*p/2) - a) * X[1][1]
-			b += (math.Sin(2*math.Pi*p/4) - b) * X[1][1]
-			return a + (b-a)*X[1][2]
-		}
-		if sel == 0 {
-			wave(subw, 4, 0.7*math.Max(0.08, X[1][0]), 1, col, 0.25)
-			wave(main, 4, 0.9, 2, col, 1)
-			// where the filter sits, and its peak
-			fx := gx0 + 4 + (gx1-gx0-8)*X[0][1]
-			c.Line(fx, top+4, fx, bot, 1, uText, 0.35)
-			c.Circle(fx, top+4, 2+5*X[0][2], uText, 0.25+0.5*X[0][2])
-			info(shapeName(X[0][0]) + "  ·  CUTOFF " + pct(X[0][1]))
-		} else {
-			wave(main, 4, 0.5, 1, col, 0.22)
-			wave(subw, 4, 0.9*math.Max(0.06, X[1][0]), 2, col, 1)
-			info(instDefs[2].osc[1].p[2].show(X[1][2]))
-		}
-	case 0:
-		if sel == 0 {
-			npf := 4 + 12*X[0][0]
-			np := int(math.Ceil(npf - 1e-4))
-			add := func(p float64) float64 {
-				s := 0.0
-				for h := 1; h <= np; h++ {
-					a := 1 / float64(h)
-					if h == np && h > 1 {
-						a *= npf - float64(np-1)
-					}
-					s += math.Sin(2*math.Pi*p*float64(h)) * a
+	case 5: // MOD26
+		pw2 := 0.5 - 0.45*X[1][1]
+		pulse := func(w float64) func(p float64) float64 {
+			return func(p float64) float64 {
+				if math.Mod(p, 1) < w {
+					return 1
 				}
-				return s*0.55 + X[0][2]*0.4*math.Sin(math.Pi*p)
+				return -1
 			}
-			wave(add, 2, 0.95, 2, col, 1)
-			info(fmt.Sprintf("%.1f PARTIALS", npf))
-		} else {
-			grit, br, sh := X[1][0], X[1][1], X[1][2]
-			gd := 1 + grit*grit*14
-			r := rand.New(rand.NewSource(11))
-			f := func(p float64) float64 {
-				s := (math.Sin(2*math.Pi*p) + 0.4*math.Sin(4*math.Pi*p) + 0.2*math.Sin(6*math.Pi*p)) * 0.6
-				g := (math.Tanh(s*gd+0.35*grit) - math.Tanh(0.35*grit)) / math.Tanh(gd*0.8+0.35*grit) * 0.8
-				s += (g - s) * math.Min(1, grit*1.6)
-				return s + br*0.25*(r.Float64()*2-1)
-			}
-			wave(f, 2, 0.95, 1.8, col, 1)
-			for i := 0; i < 12; i++ { // shimmer: the partials' flicker
-				x := gx0 + 8 + float64(i)*10
-				h := 6 + 10*(1-sh*0.85*(0.5+0.5*math.Sin(float64(time.Now().UnixMilli())/1000*(0.6+0.47*float64(i))*2*math.Pi)))
-				c.RoundRect(x, bot-h, 6, h, 2, col, 0.2+0.3*sh)
-			}
-			if sh > 0.01 {
-				a.animate(time.Now().Add(80 * time.Millisecond))
-			}
-			info(fmt.Sprintf("GRIT %s  ·  BREATH %s", pct(grit), pct(br)))
 		}
-	case 3:
-		if sel == 0 {
-			drawNoiseLive(c, col, v, X[0], top)
-		} else {
-			field, st, dist := X[1][0], X[1][1], X[1][2]
-			r := rand.New(rand.NewSource(int64(time.Now().UnixMilli() / 120)))
-			W := gx1 - gx0 - 8
+		saw := func(p float64) float64 { return 2*math.Mod(p, 1) - 1 }
+		switch sel {
+		case 0: // VCO 1 square, bent by VCO 2's sine (CROSS-MOD)
+			cm := X[0][1] * X[0][1]
+			bent := func(p float64) float64 { return pulse(0.5)(p + cm*0.25*math.Sin(2*math.Pi*p*1.5)) }
+			wave(bent, 3, 0.85*math.Max(0.08, X[0][2]), 2, col, 1)
+			info(tuneP("").show(X[0][0]))
+		case 1:
+			wave(pulse(pw2), 3, 0.85*math.Max(0.08, X[1][2]), 2, col, 1)
+			info(fmt.Sprintf("PW %d%%", int(pw2*100+0.5)))
+		case 2:
+			w3 := X[2][1]
+			f := saw
+			if w3 >= 0.04 {
+				f = pulse(0.5 - 0.42*w3)
+			}
+			wave(f, 3, 0.85*math.Max(0.08, X[2][2]), 2, col, 1)
+			info(tuneP("").show(X[2][0]))
+		default: // MOD: the ring modulator (VCO 1 saw x VCO 2 sine) and the noise
+			ring := func(p float64) float64 { return saw(p) * math.Sin(2*math.Pi*p*2.5) }
+			wave(ring, 2, 0.9*math.Max(0.06, X[3][0]), 2, col, 1)
+			r := rand.New(rand.NewSource(5))
+			for i := 0; i < int(60*X[3][1]); i++ {
+				c.Circle(gx0+4+r.Float64()*(gx1-gx0-8), mid+(r.Float64()*2-1)*amp*0.8, 1, uText, 0.3+0.4*X[3][2])
+			}
+			info("CLOCK " + instDefs[5].osc[3].alt.show(X[3][3]))
+		}
+	case 1: // 99OB
+		pw := obPW(X[0][1])
+		r2 := math.Pow(2, (tuneSemis(X[1][0], 24)+(X[2][0]-0.5)*0.5)/12)
+		ow1, ow2 := obWave(X[0][0]), obWave(X[1][1])
+		w1 := func(p float64) float64 { return obWaveAt(ow1, p, pw) }
+		w2 := func(p float64) float64 { return obWaveAt(ow2, p*r2, pw) }
+		sync := X[1][3] >= 0.5
+		if sync {
+			w2 = func(p float64) float64 { return obWaveAt(ow2, math.Mod(p, 1)*r2, pw) }
+		}
+		switch sel {
+		case 0: // OSC 1, bent by OSC 2's saw (X-MOD)
+			xm := X[0][3] * X[0][3] * 24
+			f := w1
+			if xm > 0.01 {
+				f = func(p float64) float64 { return obWaveAt(ow1, p*math.Pow(2, xm*(2*math.Mod(p*r2, 1)-1)*0.5/12), pw) }
+			}
+			wave(f, 3, 0.85*math.Max(0.08, X[0][2]), 2, col, 1)
+			s := obWaveNames[ow1]
+			if ow1 >= 2 {
+				s += fmt.Sprintf("  ·  %d%%", int(pw*100+0.5))
+			}
+			if xm > 0.01 {
+				s += "  ·  X-MOD"
+			}
+			info(s)
+		case 1: // OSC 2; with SYNC it starts again each time OSC 1 comes round
+			if sync {
+				wave(w1, 3, 0.6, 1, col, 0.25)
+			}
+			wave(w2, 3, 0.85*math.Max(0.08, X[1][2]), 2, col, 1)
+			s := obWaveNames[ow2] + "  ·  " + tuneP("").show(X[1][0])
+			if sync {
+				s = "SYNC  ·  " + s
+			}
+			info(s)
+		case 2: // CONTROL: the two together, OSC 2 off by DETUNE, the noise
+			wave(w1, 3, 0.7, 1, col, 0.35)
+			wave(w2, 3, 0.85, 2, col, 1)
+			r := rand.New(rand.NewSource(5))
+			for i := 0; i < int(60*X[2][2]); i++ {
+				c.Circle(gx0+4+r.Float64()*(gx1-gx0-8), mid+(r.Float64()*2-1)*amp*0.8, 1, uText, 0.5)
+			}
+			s := "VINTAGE " + pct(X[2][1])
+			if X[2][3] >= 0.5 {
+				s += "  ·  F-ENV > OSC 2"
+			}
+			info(s)
+		default: // FILTER EG
+			T := drawADSR(c, col, 0.0005*math.Pow(8000, X[3][0]), 0.005*math.Pow(1200, X[3][1]), X[3][2], 0.005*math.Pow(1200, X[3][3]), top, bot)
+			info(fmt.Sprintf("%.2f S", T))
+		}
+	case 2: // THUD
+		r2 := math.Pow(2, tuneSemis(X[0][2], 12)/12)
+		v1w := func(p float64) float64 { return thudWaveAt(X[0][0], p) }
+		v2w := func(p float64) float64 { return thudWaveAt(X[0][1], p*r2) }
+		switch sel {
+		case 0: // the two VCOs
+			wave(v2w, 2, 0.7, 1, col, 0.35)
+			wave(v1w, 2, 0.9, 2, col, 1)
+			info(thudFreqP("").show(X[0][2]))
+		case 1: // the mix into the filter: past 2/3 it flattens (overload)
+			l1, l2 := X[1][0], X[1][1]
+			mix := func(p float64) float64 { return math.Tanh((v1w(p)*l1 + v2w(p)*l2) * 1.4) }
+			wave(mix, 2, 0.9, 2, col, 1)
+			if l1+l2 > 1.33 {
+				info("OVERLOAD")
+			} else {
+				info("GLIDE " + thudGlideP("").show(X[1][2]) + " / OCT")
+			}
+		default: // FILTER EG
+			atk, dec := 0.0005*math.Pow(8000, X[2][0]), 0.005*math.Pow(1200, X[2][1])
+			sus := X[2][2]
+			T := math.Max(0.3, (atk+dec)*1.6)
+			eg := func(t float64) float64 {
+				if t < atk {
+					return t / atk
+				}
+				return sus + (1-sus)*math.Exp(-6.9*(t-atk)/dec)
+			}
 			var xs, ys []float64
-			dg := 1 + dist*dist*40
+			W := gx1 - gx0 - 8
 			for x := 0.0; x <= W; x++ {
-				p := x / W
-				gust := 1 - field*0.75*(0.5+0.5*math.Sin(2*math.Pi*p*1.3)*math.Sin(2*math.Pi*p*2.9+1))
-				s := (r.Float64()*2 - 1) * 0.55 * gust
-				if st > 0 && r.Float64() < st*st*0.08 {
-					s += (r.Float64()*2 - 1) * (1 + st)
-				}
-				if dist > 0 {
-					d := math.Tanh(s*dg) * (0.55 + 0.45/math.Sqrt(dg))
-					s += (d - s) * math.Min(1, dist*3)
-				}
 				xs = append(xs, gx0+4+x)
-				ys = append(ys, mid-amp*0.9*math.Max(-1, math.Min(1, s)))
+				ys = append(ys, bot-(bot-top-6)*eg(x/W*T))
 			}
-			c.Polyline(xs, ys, 1, col, 0.9)
-			if field > 0.01 { // the gusts' outline
-				var gxs, gys []float64
-				for x := 0.0; x <= W; x += 3 {
-					p := x / W
-					g := 1 - field*0.75*(0.5+0.5*math.Sin(2*math.Pi*p*1.3)*math.Sin(2*math.Pi*p*2.9+1))
-					gxs = append(gxs, gx0+4+x)
-					gys = append(gys, mid-amp*0.55*g-3)
-				}
-				c.Polyline(gxs, gys, 1.2, uText, 0.45)
-			}
-			a.animate(time.Now().Add(120 * time.Millisecond))
-			names := []string{}
-			for i, nm := range []string{"FIELD", "STATIC", "DIST"} {
-				if X[1][i] > 0.02 {
-					names = append(names, nm)
-				}
-			}
-			if len(names) == 0 {
-				names = []string{"CLEAN"}
-			}
-			info(strings.Join(names, " + "))
+			c.Polyline(xs, ys, 2, col, 1)
+			info(fmt.Sprintf("%.2f S", T))
 		}
-	case 4:
-		if sel == 0 {
-			wave(func(p float64) float64 { return granWave(X[0][0], p) }, 2, 0.9, 2, col, 1)
-			if X[0][1] > 0.02 {
-				wave(func(p float64) float64 { return granWave(X[0][0], p) }, 4, 0.5*X[0][1], 1, col, 0.35)
+	case 0: // NERD
+		b := nerdBars(X)
+		model, tone := max(0, min(3, int(math.Round(v[0]*3)))), X[1][3]
+		if sel < 3 { // the whole organ (bright) and this layer's three bars on their own (faint)
+			var only [9]int
+			copy(only[sel*3:sel*3+3], b[sel*3:sel*3+3])
+			full := func(p float64) float64 { return nerdTone(model, b, tone, p) }
+			pk := 0.01
+			for i := 0; i < 400; i++ {
+				pk = math.Max(pk, math.Abs(full(float64(i)/200)))
 			}
-			info(granSourceP("").show(X[0][0]))
-		} else {
-			r := rand.New(rand.NewSource(9))
-			for g := 0; g < 9; g++ {
-				x0 := gx0 + 8 + float64(g)*31
-				w := 26.0
-				pos := X[0][0] + (r.Float64()*2-1)*X[1][0]*0.5
-				rev := r.Float64() < X[1][1]
+			wave(func(p float64) float64 { return nerdTone(model, only, tone, p) }, 2, 0.9/pk, 1, col, 0.4)
+			wave(full, 2, 0.9/pk, 2, col, 1)
+			info(nerdModelNames[model] + "  " + nerdReg(b))
+		} else { // PERC: its decay over the held drawbars
+			lev, tau := X[3][0]*X[3][0], 0.05*math.Pow(8, X[3][1])
+			T := 1.2
+			W := gx1 - gx0 - 8
+			c.Line(gx0+4, bot-(bot-top-6)*0.35, gx1-4, bot-(bot-top-6)*0.35, 1, uText, 0.3)
+			if lev > 0.0001 {
 				var xs, ys []float64
-				for x := 0.0; x <= w; x++ {
-					t := x / w
-					win := math.Pow(math.Sin(math.Pi*t), 2)
-					hard := math.Min(1, math.Min(t, 1-t)*40)
-					win += (hard - win) * X[1][2]
-					if rev {
-						win *= 0.3 + 0.7*t
+				for x := 0.0; x <= W; x++ {
+					xs = append(xs, gx0+4+x)
+					ys = append(ys, bot-(bot-top-6)*(0.35+0.65*math.Min(1, lev*1.1)*math.Exp(-x/W*T/tau)))
+				}
+				c.Polyline(xs, ys, 2, col, 1)
+			}
+			s := "OFF"
+			if lev > 0.0001 {
+				s = map[bool]string{false: "2ND", true: "3RD"}[X[3][2] >= 0.5] + map[bool]string{false: "  ·  SINGLE", true: "  ·  POLY"}[X[3][3] >= 0.5]
+			}
+			if model != 0 {
+				s = "B3 ONLY"
+			}
+			info(s)
+		}
+	case 3: // FBOX
+		switch sel {
+		case 0: // VCO 1, bent by VCO 2's square (XMOD)
+			xm := X[0][1] * X[0][1] * 24
+			r2 := math.Pow(2, tuneSemis(X[1][0], 60)/12)
+			if xm > 0.01 {
+				bent := func(p float64) float64 {
+					sq := 1.0
+					if math.Mod(p*r2, 1) >= 0.5 {
+						sq = -1
 					}
-					xs = append(xs, x0+x)
-					ys = append(ys, mid-amp*0.85*win*granWave(pos, t*3))
+					return fboxWaveAt(X[0][0], p*math.Pow(2, xm*sq*0.5/12))
 				}
-				c.Polyline(xs, ys, 1.3, col, 0.5+0.5*map[bool]float64{true: 1, false: 0.4}[rev])
-				if rev {
-					c.Text(x0+w/2, bot-3, "<", gfx.Small, uText, gfx.Center|gfx.Mid)
+				wave(bent, 3, 0.85*math.Max(0.08, X[0][2]), 2, col, 1)
+				info("XMOD " + pct(X[0][1]))
+			} else {
+				wave(func(p float64) float64 { return fboxWaveAt(X[0][0], p) }, 3, 0.85*math.Max(0.08, X[0][2]), 2, col, 1)
+				info(fboxWaveP("").show(X[0][0]))
+			}
+		case 1: // VCO 2; with SYNC it starts again each time VCO 1 comes round
+			r2 := math.Pow(2, tuneSemis(X[1][0], 60)/12)
+			f := func(p float64) float64 { return fboxWaveAt(X[1][1], p*r2) }
+			if X[1][3] >= 0.5 {
+				f = func(p float64) float64 { return fboxWaveAt(X[1][1], math.Mod(p, 1)*r2) }
+				wave(func(p float64) float64 { return fboxWaveAt(X[0][0], p) }, 3, 0.6, 1, col, 0.25)
+			}
+			wave(f, 3, 0.85*math.Max(0.08, X[1][2]), 2, col, 1)
+			s := fboxTuneP("").show(X[1][0])
+			if X[1][3] >= 0.5 {
+				s = "SYNC " + s
+			}
+			info(s)
+		case 2: // VCO 3 (faint, it is not in the mixer), its SUB an octave down, and the noise
+			tri := func(p float64) float64 { return 1 - 4*math.Abs(math.Mod(p, 1)-0.5) }
+			wave(tri, 4, 0.6, 1, col, 0.3)
+			sub := func(p float64) float64 {
+				if math.Mod(p, 1) < 0.5 {
+					return 1
 				}
+				return -1
 			}
-			info(fmt.Sprintf("WANDER %s  ·  REVERSE %s", pct(X[1][0]), pct(X[1][1])))
-		}
-	case 6:
-		car := fmCar[int(math.Round(v[0]*7))]
-		for i := 0; i < 4; i++ {
-			if i == sel {
-				continue
+			wave(sub, 2, 0.85*math.Max(0.08, X[2][1]), 2, col, 1)
+			r := rand.New(rand.NewSource(7))
+			for i := 0; i < int(60*X[2][2]); i++ {
+				c.Circle(gx0+4+r.Float64()*(gx1-gx0-8), mid+(r.Float64()*2-1)*amp*0.8, 1, uText, 0.5)
 			}
-			wave(func(p float64) float64 { return math.Sin(2 * math.Pi * p) }, 2*math.Min(8, fmRatio(X[i][0])), 0.8*math.Max(0.05, X[i][1]), 1, col, 0.15)
+			info(fboxTuneP("").show(X[2][0]))
+		default: // EG 1
+			atk, dec := 0.0005*math.Pow(8000, X[3][0]), 0.005*math.Pow(1200, X[3][1])
+			sus := X[3][3]
+			T := math.Max(0.3, (atk+dec)*1.6)
+			eg := func(t float64) float64 {
+				if t < atk {
+					return t / atk
+				}
+				return sus + (1-sus)*math.Exp(-6.9*(t-atk)/dec)
+			}
+			var xs, ys []float64
+			W := gx1 - gx0 - 8
+			for x := 0.0; x <= W; x++ {
+				xs = append(xs, gx0+4+x)
+				ys = append(ys, bot-(bot-top-6)*eg(x/W*T))
+			}
+			c.Polyline(xs, ys, 2, col, 1)
+			info(fmt.Sprintf("%.2f S  ·  %s", T, thudEgP("").show(X[3][2])))
 		}
-		wave(func(p float64) float64 { return math.Sin(2 * math.Pi * p) }, 2*math.Min(12, fmRatio(L[0])), 0.92*math.Max(0.05, L[1]), 2, col, 1)
-		// its envelope over ~3 s
+	case 4: // DRUM: the piece's source
+		piece := drumPiece(X[3][3])
+		switch piece {
+		case 0, 3:
+			dr := X[0][0]
+			f := func(p float64) float64 {
+				p -= math.Floor(p)
+				tri := 1 - 4*math.Abs(p-0.5)
+				sine := math.Sin(math.Pi / 2 * tri)
+				if dr < 0.5 {
+					return tri + (sine-tri)*dr*2
+				}
+				g := 1 + (dr-0.5)*22
+				return math.Tanh(sine*g) / math.Tanh(g)
+			}
+			wave(f, 2, 0.9, 2, col, 1)
+		default:
+			r := rand.New(rand.NewSource(int64(piece)))
+			hold := 1 + int(6*(1-X[0][0]))
+			if piece == 1 {
+				hold = 1
+			}
+			nz := 0.0
+			f := func(p float64) float64 {
+				if int(p*140)%hold == 0 {
+					nz = r.Float64()*2 - 1
+				}
+				return nz
+			}
+			wave(f, 1, 0.8, 1, col, 0.9)
+		}
+		info(drumPieceNames[piece])
+
+	case 6: // FM: this operator at its ratio and level (the others faint), and its envelope
+		car := dxCar[dxAlg(v[0])]
+		sine := func(p float64) float64 { return math.Sin(2 * math.Pi * p) }
+		for i := 0; i < 6; i++ {
+			if i != sel {
+				wave(sine, 2*math.Min(8, dxRatio(X[i][0])), 0.8*math.Max(0.05, X[i][1]), 1, col, 0.12)
+			}
+		}
+		wave(sine, 2*math.Min(12, dxRatio(L[0])), 0.92*math.Max(0.05, L[1]), 2, col, 1)
 		var xs, ys []float64
 		W := gx1 - gx0 - 8
 		dec := 0.03 * math.Pow(100, L[2])
@@ -1212,33 +1985,64 @@ func (a *app) graphOsc(c *gfx.Canvas) {
 		if car&(1<<sel) != 0 {
 			role = "CARRIER (HEARD)"
 		}
-		info("RATIO " + ratioP("").show(L[0]) + "  ·  " + role)
-	case 7:
-		cnt := 1 + 6*v[2]
-		offs := []float64{0, 1, -1, 0.5, -0.5, 0.75, -0.75}
-		for u := 6; u >= 0; u-- {
-			al := math.Max(0, math.Min(1, cnt-float64(u)))
-			if al <= 0 {
-				continue
-			}
-			r := 1 + offs[u]*(4+X[0][0]*30)/1200*8 // the spread, exaggerated so it shows
-			if u > 0 && X[0][3] > 0.01 {
-				q := 0.2917
-				if u&1 == 1 {
-					q = 0.5
+		info(fmt.Sprintf("RATIO %.2f  ·  LEVEL %d  ·  %s", dxRatio(L[0]), dxLevel(L[1]), role))
+	case 7: // WAVY
+		switch {
+		case sel < 3: // the table as a stack of its waves, this oscillator's place in it bright
+			tb := wavyTable(L[0])
+			W := gx1 - gx0 - 40
+			for j := 7; j >= 0; j-- {
+				pos := float64(j) / 7
+				dx, dy := float64(j)*4, -float64(j)*5
+				var xs, ys []float64
+				for x := 0.0; x <= W; x += 2 {
+					xs = append(xs, gx0+8+dx+x)
+					ys = append(ys, mid+12+dy-amp*0.45*wavyAt(tb, pos, x/W))
 				}
-				r *= math.Pow(2, tuneSemis(0.5+X[0][3]*q, 12)/12)
+				c.Polyline(xs, ys, 1, col, 0.18)
 			}
-			w := 1.0
-			if u == 0 {
-				w = 2
+			j := L[1] * 7
+			var xs, ys []float64
+			for x := 0.0; x <= W; x++ {
+				xs = append(xs, gx0+8+j*4+x)
+				ys = append(ys, mid+12-j*5-amp*0.45*wavyAt(tb, L[1], x/W))
 			}
-			wave(func(p float64) float64 { return granWave(v[0], p) }, 2*r, 0.85, w, col, 0.25+0.75*al*map[bool]float64{true: 1, false: 0.5}[u == 0])
+			c.Polyline(xs, ys, 2, col, math.Max(0.25, math.Min(1, 0.3+L[2])))
+			info(fmt.Sprintf("%s  ·  WAVE %d", wavyTableNames[tb], int(math.Round(L[1]*63))))
+		case sel == 3: // the wave envelope: where each oscillator is in its table, over time
+			Wv := [4]float64{X[3][0], X[3][1], X[3][2], X[3][3]}
+			depth := (Wv[0] - 0.5) * 2
+			T := math.Min(12, 0.05*math.Pow(200, Wv[1])*2.2)
+			W := gx1 - gx0 - 8
+			for o := 2; o >= 0; o-- {
+				var xs, ys []float64
+				for x := 0.0; x <= W; x++ {
+					pos := math.Max(0, math.Min(1, X[o][1]+depth*wavyEnv(Wv, o, x/W*T)))
+					xs = append(xs, gx0+4+x)
+					ys = append(ys, bot-(bot-top-6)*pos)
+				}
+				c.Polyline(xs, ys, map[bool]float64{true: 2, false: 1}[o == 0], col, []float64{1, 0.55, 0.3}[o])
+			}
+			info(fmt.Sprintf("%s  ·  %.1f S", wavyModeNames[max(0, min(3, int(math.Round(Wv[2]*3))))], T))
+		case sel == 4: // the three layered: each faint, their sum bright
+			f := func(o int) func(p float64) float64 {
+				r := math.Pow(2, tuneSemis(X[o][3], 24)/12)
+				return func(p float64) float64 { return wavyAt(wavyTable(X[o][0]), X[o][1], p*r) * X[o][2] }
+			}
+			for o := 0; o < 3; o++ {
+				wave(f(o), 2, 0.6, 1, col, 0.25)
+			}
+			sum := func(p float64) float64 { return math.Tanh((f(0)(p) + f(1)(p) + f(2)(p)) * 0.75) }
+			wave(sum, 2, 0.9, 2, col, 1)
+			s := fmt.Sprintf("FM %s", pct(X[4][0]))
+			if X[4][3] >= 0.5 {
+				s += "  ·  SYNC"
+			}
+			info(s)
+		default:
+			T := drawADSR(c, col, 0.0005*math.Pow(8000, X[5][0]), 0.005*math.Pow(1200, X[5][1]), X[5][2], 0.005*math.Pow(1200, X[5][3]), top, bot)
+			info(fmt.Sprintf("%.2f S", T))
 		}
-		if X[0][1] > 0.02 {
-			wave(func(p float64) float64 { return math.Sin(math.Pi * p) }, 2, 0.5*X[0][1], 1, uText, 0.4)
-		}
-		info(fmt.Sprintf("%s VOICES  ·  SPREAD %s", instDefs[7].v[2].show(v[2]), centsParam("", "", 34).show(X[0][0])))
 	}
 }
 

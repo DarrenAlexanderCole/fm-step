@@ -48,6 +48,7 @@ type padSlot struct {
 	Pan   float64 `json:"pan"`
 	Rev   bool    `json:"rev,omitempty"`
 	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group on a track cut each other, across its banks)
+	Trim  float64 `json:"trim,omitempty"`  // 0.15.3: a MIXTAPE take's make-up, so it plays back at the level it was recorded (0: none)
 	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
 	// 0.11.3 RTS on a pad: its slice points (seconds into the part that
 	// plays) and the pad each went to, kept until it is cut again
@@ -257,7 +258,7 @@ func (a *app) kitApply(b []byte) bool {
 		if s.Out <= s.In {
 			s.In, s.Out = 0, 1
 		}
-		s.Level, s.Pan = math.Max(0, math.Min(2, s.Level)), clamp01(s.Pan)
+		s.Level, s.Pan, s.Trim = math.Max(0, math.Min(2, s.Level)), clamp01(s.Pan), math.Max(0, math.Min(16, s.Trim))
 		s.Env.A, s.Env.D, s.Env.S, s.Env.R = clamp01(s.Env.A), clamp01(s.Env.D), clamp01(s.Env.S), clamp01(s.Env.R)
 		s.Env.Mode = max(0, min(len(smpMotions)-1, s.Env.Mode))
 		a.pads.s[i] = s
@@ -347,8 +348,12 @@ func (a *app) padSend(i int) {
 	}
 	s := a.pslot(i)
 	e := s.Env
-	a.dsp.send("PSET %d %.5f %.5f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d", i, s.In, s.Out,
-		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group)
+	trim := s.Trim
+	if trim <= 0 {
+		trim = 1
+	}
+	a.dsp.send("PSET %d %.5f %.5f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f", i, s.In, s.Out,
+		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group, trim)
 	a.padSendFx(i)
 }
 
@@ -363,9 +368,24 @@ func (a *app) padAssign(i int, path string, start, length float64) {
 	}
 	s.Path, s.Start, s.Len = path, math.Max(0, start), math.Min(padMaxSecs, math.Max(0, length))
 	s.Name = strings.ToUpper(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+	s.Trim = a.takeTrim(path)
 	a.padLoad(i)
 	a.padsChanged()
 	a.log("PAD_ASSIGN %s %s start=%.3f len=%.3f", slotName(i), path, start, length)
+}
+
+// takeTrim (0.15.3): a MIXTAPE take is the mix after MASTER LEVEL and the
+// take's own LEVEL; a pad plays at half (kPadGain) and goes through MASTER
+// LEVEL again. This puts it back: at the pad's and the track's own LEVEL
+// (0.8, as they start) it sounds as it did when it was recorded. Other
+// sounds: 0 (none).
+func (a *app) takeTrim(path string) float64 {
+	if !strings.EqualFold(filepath.Base(filepath.Dir(path)), "MIXTAPE") || a.char == nil {
+		return 0
+	}
+	bus := math.Pow(10, (-24+30*a.char["bus_level"])/20)
+	rec := math.Pow(10, (a.mtLevelDb()+mtPads[a.mtPadIdx()])/20)
+	return math.Max(0, math.Min(16, 1/(0.8*0.5*bus*rec)))
 }
 
 func (a *app) padClear(i int) {

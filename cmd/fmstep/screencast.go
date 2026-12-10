@@ -242,7 +242,7 @@ func (a *app) castTick() {
 	c := newCaster(a.log)
 	sd := os.Getenv("FMSTEP_SD")
 	c.dev = &devlink{logDir: filepath.Join(sd, "FMSTEP", "logs"), cardRoot: cardRootOf(sd), version: appVersion, logf: a.log,
-		restart: func() { a.linkRestart.Store(true) }}
+		restart: func() { a.linkRestart.Store(true) }, dspSend: func(l string) { a.dsp.send("%s", l) }}
 	if err := c.start(); err != nil && c.srv == nil {
 		castShow = "NOT AVAILABLE"
 		a.say("USB LINK: " + err.Error())

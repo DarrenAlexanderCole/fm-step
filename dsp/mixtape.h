@@ -479,6 +479,7 @@ static int MixtapeParse(const char* op, const char* a) {
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 8u << 20);  // 0.14.0: as glibc, also on musl
     if (pthread_create(&th, &at, MtWriter, nullptr) != 0) {
       g_mt_on.store(0); g_mt_busy.store(0);
       printf("MTERR thread %s\n", path.c_str());
@@ -516,6 +517,7 @@ static int MixtapeParse(const char* op, const char* a) {
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 8u << 20);  // 0.14.0: as glibc, also on musl
     if (pthread_create(&th, &at, MpReader, nullptr) != 0) { g_mp_on.store(0); g_mp_busy.store(0); }
     pthread_attr_destroy(&at);
     return 0;

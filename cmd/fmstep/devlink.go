@@ -12,6 +12,7 @@ package main
 //	                 replaces to FMSTEP/backup/, writes the new files and
 //	                 offers a restart
 //	/restart         saves and restarts (the same as SHIFT + STOP, STOP)
+//	/sys             the processor: cores, clocks, load, threads (read only)
 //
 // Only files the release itself owns are written: FMSTEP/bin/* and
 // autorun/os/fm-step/*. Projects, kits and samples are never touched. The
@@ -62,7 +63,8 @@ type devlink struct {
 	cardRoot string // the card itself (FMSTEP's real parent)
 	version  string
 	logf     func(string, ...any)
-	restart  func() // asks the UI loop to save and restart
+	restart  func()       // asks the UI loop to save and restart
+	dspSend  func(string) // 0.14.7: a line to the engine (/sys?par=)
 	mu       sync.Mutex
 	lastOff  float64
 }
@@ -84,6 +86,7 @@ func (d *devlink) routes(m *http.ServeMux) {
 	m.HandleFunc("/update", d.serveUpdate)
 	m.HandleFunc("/restart", d.serveRestart)
 	m.HandleFunc("/clock", d.serveClock) // 0.12.3
+	m.HandleFunc("/sys", d.serveSys)     // 0.14.6: the processor (syslink.go)
 	d.fileRoutes(m)                      // 0.12.7: FILES
 }
 

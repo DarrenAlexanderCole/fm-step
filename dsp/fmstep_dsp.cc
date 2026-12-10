@@ -46,7 +46,7 @@
 using clouds::FloatFrame;
 
 static const float kSR = 48000.0f;
-static const int kMaxVoices = 12;
+static const int kMaxVoices = 32;  // 0.14.9: was 12; the voices render over three cores
 static const int kTracks = 16;  // 0.9.28: 1-8 synths, 9-16 sample tracks (pad banks A-H)
 static const int kSynthTracks = 8;
 static const int kPatterns = 128;  // 0.9.48: banks A-H
@@ -71,6 +71,9 @@ enum TParam {  // per track, lockable per step
   T_TFX_MTYPE, T_TFX_MRATE, T_TFX_MDEPTH, T_TFX_MAMT, T_TFX_DDIV, T_TFX_DFB, T_TFX_DTONE, T_TFX_DAMT,
   T_TFX_RSIZE, T_TFX_RTONE, T_TFX_RAMT,
   T_TFX_FHP, T_TFX_FLP, T_TFX_FRES,  // 0.9.49 FILTER: high pass, low pass, depth
+  T_X40, T_X41, T_X42, T_X43, T_X50, T_X51, T_X52, T_X53,  // 0.14.5 osc layers 5-6 (FM's operators 5, 6; WAVY)
+  T_UNISON, T_UNI_SPREAD,  // 0.14.9 UNISON: voices per note (1-4), their detune
+  T_SPEAKER, T_ROOM_POS,  // 0.15.1 one room (room.h): the track's speaker, where it stands
   T_COUNT
 };
 static const char* kTNames[T_COUNT] = {
@@ -87,6 +90,9 @@ static const char* kTNames[T_COUNT] = {
   "tfx_mtype", "tfx_mrate", "tfx_mdepth", "tfx_mamt", "tfx_ddiv", "tfx_dfb", "tfx_dtone", "tfx_damt",
   "tfx_rsize", "tfx_rtone", "tfx_ramt",
   "tfx_fhp", "tfx_flp", "tfx_fres",
+  "x40", "x41", "x42", "x43", "x50", "x51", "x52", "x53",
+  "unison", "uni_spread",
+  "speaker", "room_pos",
 };
 static const float kTDefault[T_COUNT] = {
   8, 0.3f, 0.5f, 0.4f, 0.5f, 0.5f,
@@ -102,6 +108,9 @@ static const float kTDefault[T_COUNT] = {
   0, 0.3f, 0.5f, 0, 4, 0.35f, 0.6f, 0,
   0.5f, 0.6f, 0,
   0, 1, 0,  // 0.9.49 FILTER off
+  0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f,
+  1, 0.3f,
+  0, 0.35f,  // DIRECT, a little way back
 };
 
 enum GParam {  // global
@@ -117,6 +126,7 @@ enum GParam {  // global
   G_BUS_LEVEL,  // 0.9.41 MASTER LEVEL: the whole bus, before the comp / limiter (and what SAMPLE IN from MIX takes)
   // 0.9.55: the fader effects' second settings (DATA in the EFFECTS view); the defaults are the sound before
   G_FX_LP_RES, G_FX_HP_RES, G_FX_DLY_REP, G_FX_DLY_DIV, G_FX_RV_SIZE, G_FX_SLICE_RATE, G_FX_STUT_LEN,
+  G_ROOM_AMT, G_ROOM_SIZE,  // 0.15.1 one room: how much reaches the mix (0 = none, as before), its size
   G_COUNT
 };
 static const char* kGNames[G_COUNT] = {
@@ -131,6 +141,7 @@ static const char* kGNames[G_COUNT] = {
   "delay_amt", "reverb_amt", "warmth_amt", "tape_amt",
   "bus_level",
   "fx_lp_res", "fx_hp_res", "fx_dly_rep", "fx_dly_div", "fx_rv_size", "fx_slice_rate", "fx_stut_len",
+  "room_amt", "room_size",
 };
 static const float kGDefault[G_COUNT] = {
   5, 0.45f, 0.5f, 0.5f, 0.5f,
@@ -144,6 +155,7 @@ static const float kGDefault[G_COUNT] = {
   1, 1, 1, 1,  // full (as before 0.9.42) unless the app says otherwise
   0.8f,  // 0 dB (-24..+6)
   0, 0, 0.5f, 2, 0, 0, 0,  // resonance as before, repeats x1, dotted 1/8, reverb as set, slicer / stutter by the fader
+  0, 0.4f,  // no room
 };
 
 static std::atomic<float> g_gp[G_COUNT];
@@ -329,6 +341,10 @@ struct SynthVoice {
   int low = 0;         // blocks of trigger low before a retrigger (clean edge)
   int tail = 0;        // blocks left before a percussive voice counts as free
   int quiet = 0;       // consecutive near-silent blocks (frees finished drum hits)
+  uint32_t rng = 1;    // 0.14.7: the voice's own random stream (the drift), so voices can render on any core
+  int uni = 0;         // 0.14.9: which of its note's UNISON voices (0 .. n-1)
+  float uni_c = 0;     // its detune in cents
+  float uni_g = 1;     // and its share of the level (1 / sqrt n)
   Env env;
   plaits::Voice::Frame frames[plaits::kMaxBlockSize];
   InstVoice iv;          // 0.9.40: the instrument engines' state
@@ -544,6 +560,8 @@ static void PadOffKey(int slot, float semi);
 static const int kKeyNote0 = 52, kKeyRoot = 64;
 static inline int KeyedCode(int slot, int semi) { return -100000 - slot * 256 - (semi + 64); }
 
+static int VoiceOn(int t, int note, float vel, int k, int uni, float uni_c, bool legato, unsigned age);
+
 static int NoteOn(int t, int note, float vel) {
   if (t >= kSynthTracks && note >= kKeyNote0 && note < 128) {  // 0.11.0: 128 and up are pads of banks B-H
     const int slot = g_keyslot[t].load(std::memory_order_relaxed) - 1;
@@ -564,19 +582,36 @@ static int NoteOn(int t, int note, float vel) {
             g_chop_motion.load(std::memory_order_relaxed));
     return -100 - (note - 36);
   }
-  int limit = std::max(1, std::min(kMaxVoices, (int)lrintf(TP(t, T_VOICES))));
+  // 0.14.9 UNISON: n voices per note, detuned around it by up to SPREAD x 30
+  // cents (the outer ones), sharing one note-off stamp. VOICES counts notes.
+  bool legato = false;  // 0.9.40: another note of this track still held (glide, mono legato)
+  for (auto& o : g_voices)
+    if (o.track == t && o.gate && o.note >= 0) legato = true;
+  const int uni = std::max(1, std::min(4, (int)lrintf(TP(t, T_UNISON))));
+  const float spread = std::max(0.0f, std::min(1.0f, TP(t, T_UNI_SPREAD))) * 30.0f;
+  int lead = -1;
+  for (int k = 0; k < uni; ++k) {
+    const float c = uni > 1 ? spread * (2.0f * k / (uni - 1) - 1.0f) : 0.0f;
+    const int i = VoiceOn(t, note, vel, k, uni, c, legato, lead < 0 ? 0u : g_voices[lead].age);
+    if (lead < 0) lead = i;
+  }
+  return lead;
+}
+
+static int VoiceOn(int t, int note, float vel, int k, int uni, float uni_c, bool legato, unsigned age) {
+  int limit = std::max(1, std::min(kMaxVoices, (int)lrintf(TP(t, T_VOICES)) * uni));
   int pick = -1, used = 0;
   for (int i = 0; i < kMaxVoices; ++i) {
     SynthVoice& v = g_voices[i];
     if (v.Free() || v.track != t) continue;
     ++used;
-    if (v.note == note) pick = i;  // same note: retrigger that voice
+    if (v.note == note && v.uni == k && v.age != age) pick = i;  // same note: retrigger that voice
   }
   if (pick < 0 && used >= limit) {  // track at its polyphony: steal its oldest (released first)
     for (int pass = 0; pass < 2 && pick < 0; ++pass)
       for (int i = 0; i < kMaxVoices; ++i) {
         SynthVoice& v = g_voices[i];
-        if (v.Free() || v.track != t || (pass == 0 && v.gate)) continue;
+        if (v.Free() || v.track != t || (pass == 0 && v.gate) || (age && v.age == age)) continue;
         if (pick < 0 || v.age < g_voices[pick].age) pick = i;
       }
   }
@@ -584,12 +619,9 @@ static int NoteOn(int t, int note, float vel) {
   if (pick < 0)
     for (int pass = 0; pass < 2 && pick < 0; ++pass)
       for (int i = 0; i < kMaxVoices; ++i) {
-        if (pass == 0 && g_voices[i].gate) continue;
+        if ((pass == 0 && g_voices[i].gate) || (age && g_voices[i].age == age)) continue;
         if (pick < 0 || g_voices[i].age < g_voices[pick].age) pick = i;
       }
-  bool legato = false;  // 0.9.40: another note of this track still held (glide, mono legato)
-  for (auto& o : g_voices)
-    if (o.track == t && o.gate && o.note >= 0) legato = true;
   SynthVoice& v = g_voices[pick];
   bool was_busy = !v.Free();
   int old_track = v.track;
@@ -599,13 +631,17 @@ static int NoteOn(int t, int note, float vel) {
   v.track = t;
   v.vel = vel;
   v.gate = true;
-  v.age = ++g_age;
+  v.age = age ? age : ++g_age;
+  v.uni = k;
+  v.uni_c = uni_c;
+  v.uni_g = 1.0f / sqrtf((float)uni);
   if (!was_busy) v.env.v = 0;
   v.env.stage = Env::ATTACK;
   v.perc_hold = 4;
   v.tail = (int)(4.0f * kSR / kBlock);
   v.quiet = 0;
   v.detune = (Rand01() - 0.5f) * 2.0f;  // scaled by the drift amount at render
+  v.rng = (uint32_t)(Rand01() * 16777216.0f) * 2654435761u | 1u;
   g_trk[t].retrig = true;
   {
     int eng = (int)lrintf(TP(t, T_ENGINE));
@@ -613,7 +649,7 @@ static int NoteOn(int t, int note, float vel) {
       int kind = eng - kInstBase;
       bool keep = legato && was_busy && (kind == 2 || kind == 5);  // BASS / MONO slide into the note
       InstNoteOn(v.iv, kind, t, note, vel, legato, !keep);
-      if (keep && (kind == 2 || TP(t, T_V4) > 0.5f)) v.env.stage = Env::DECAY;  // BASS slide, MONO LEGATO: no new attack
+      if (keep) v.env.stage = Env::DECAY;  // THUD / MOD26 (0.14.0): a held note glides in, no new attack
       v.iv.lvl0 = was_busy ? v.env.v : 0.0f;
     }
   }
@@ -641,11 +677,10 @@ static void VoiceOff(int idx, unsigned stamp) {
   if (idx <= -1000) { PadOff(-1000 - idx); return; }  // a sequenced pad ends
   if (idx <= -100) { SliceOff(-100 - idx); return; }  // a sequenced slice ends
   if (idx < 0 || idx >= kMaxVoices) return;
-  SynthVoice& v = g_voices[idx];
-  if (v.age != stamp || !v.gate) return;
-  v.gate = false;
-  v.env.stage = Env::RELEASE;
-  UpdateHeldLow(v.track);
+  if (g_voices[idx].age != stamp) return;
+  for (auto& v : g_voices)  // 0.14.9: its UNISON voices share the stamp
+    if (v.age == stamp && v.gate) { v.gate = false; v.env.stage = Env::RELEASE; }
+  UpdateHeldLow(g_voices[idx].track);
 }
 
 static void AllOff() {
@@ -1451,6 +1486,7 @@ static inline float DlyBeats(int i) {
 }
 static SpaceEcho* g_space;
 static Stutter* g_stutter;
+static float g_lp_wet = 0;  // 0.15.3: the DJ low pass in (1) or out (0, fully open)
 static float g_fx_lp = 1, g_fx_hp = 0, g_fx_pan = 0.5f, g_fx_vol = 1, g_fx_space = 0;
 
 static Chorus* g_chorus;
@@ -1491,6 +1527,7 @@ static inline void LevelGlide(int t, float target, float* l0, float* l1) {
 
 #include "sampler.h"  // FLUX part 2: tape, GRAB, slices, scrub
 #include "mixtape.h"  // 0.9.22: MIXTAPE recorder, LISTEN, mixer levels
+#include "room.h"        // 0.15.1: speakers and the shared room
 #include "padsampler.h"  // 0.9.27: every pad its own sound
 #include "audioin.h"     // 0.9.31: SAMPLE IN from the rear inputs, the mic, USB-C
 #include "inanalyze.h"   // 0.9.47: SAMPLE IN: spectrum, key, tempo
@@ -1569,6 +1606,75 @@ static void TrackGainComp(int t, Track& tr) {
 
 struct TrackBlock { plaits::Patch patch; float a, d, s, r; bool perc; bool inst; InstParams ip; float pitch_c; };
 
+// 0.14.7: one voice's block into its track's buffer. Touches only the voice and
+// g_trk[v.track].buf, so the tracks can render on different cores.
+static inline float VRand(SynthVoice& v) {  // xorshift32, the voice's own
+  v.rng ^= v.rng << 13; v.rng ^= v.rng >> 17; v.rng ^= v.rng << 5;
+  return (v.rng >> 8) * (1.0f / 16777216.0f);
+}
+
+static void RenderVoice(SynthVoice& v, TrackBlock& b, float drift_amt, float softness) {
+  if (b.perc) { if (v.tail > 0) --v.tail; } else v.tail = 0;
+  float lvl = v.env.Process(b.a, b.d, b.s, b.r);
+  if (v.Free()) return;
+  if (b.inst) {  // 0.9.40: the instruments
+    v.drift = v.drift * 0.9995f + (VRand(v) - 0.5f) * 0.02f;
+    InstParams ip = b.ip;
+    ip.pitch_c += drift_amt * (v.detune * 6.0f + v.drift * 25.0f) + v.uni_c;
+    InstRender(v.iv, ip, v.note, v.vel, lvl, v.gate, v.fbuf, kBlock);
+    if (b.perc && v.iv.done) v.tail = 0;  // 0.14.0 DRUM: its own envelope ran out: the voice can go
+    float g = (0.35f + 0.65f * v.vel) * v.uni_g;
+    float fc = 20000.0f * powf(0.12f + 0.88f * v.vel * v.vel, softness * 1.6f);
+    float ka = 1.0f - expf(-6.2831853f * fc / kSR);
+    float* buf = g_trk[v.track].buf;
+    for (size_t n = 0; n < kBlock; ++n) {
+      float x = v.fbuf[n];
+      if (!(x == x)) x = 0;  // never pass a NaN on
+      v.lp += ka * (x * g - v.lp);
+      buf[n] += v.lp;
+    }
+    return;
+  }
+  plaits::Modulations m = {};
+  m.trigger_patched = true;
+  bool high = b.perc ? v.perc_hold > 0 : v.gate;
+  if (v.low > 0) { high = false; --v.low; }
+  else if (v.perc_hold > 0) --v.perc_hold;
+  m.trigger = high ? 1.0f : 0.0f;
+  m.level_patched = !b.perc;
+  m.level = lvl;
+  v.drift = v.drift * 0.9995f + (VRand(v) - 0.5f) * 0.02f;
+  float cents = drift_amt * (v.detune * 6.0f + v.drift * 25.0f) + v.uni_c;
+  plaits::Patch patch = b.patch;
+  patch.note = (float)v.note + (cents + b.pitch_c) * 0.01f;
+  v.voice.Render(patch, m, v.frames, kBlock);
+  float g = (b.perc ? kPercGain : 1.0f) * (0.35f + 0.65f * v.vel) * v.uni_g / 32768.0f;
+  // softness: harder hits are brighter, soft hits darker (like a real instrument)
+  float fc = 20000.0f * powf(0.12f + 0.88f * v.vel * v.vel, softness * 1.6f);
+  float ka = 1.0f - expf(-6.2831853f * fc / kSR);
+  float* buf = g_trk[v.track].buf;
+  int peak = 0;
+  for (size_t n = 0; n < kBlock; ++n) {
+    v.lp += ka * (v.frames[n].out * g - v.lp);
+    buf[n] += v.lp;
+    peak = std::max(peak, abs((int)v.frames[n].out));
+  }
+  // a finished drum hit stops rendering (saves CPU, frees the voice)
+  if (b.perc && !v.gate && v.perc_hold == 0) {
+    v.quiet = peak < 4 ? v.quiet + 1 : 0;
+    if (v.quiet > 200) v.tail = 0;
+  }
+}
+
+// 0.14.7: a track's voices, then (NERD) its organ effects: one job for a core
+static void RenderTrackVoices(int t, TrackBlock* tb, float drift_amt, float softness) {
+  for (auto& v : g_voices)
+    if (v.note >= 0 && v.track == t) RenderVoice(v, tb[t], drift_amt, softness);
+  if (tb[t].inst && tb[t].ip.kind == 0) OrganFxProcess(g_orgfx[t], tb[t].ip, g_trk[t].buf, kBlock);
+}
+
+#include "parallel.h"  // 0.14.7: the tracks' voices over the cores
+
 // Render one Plaits block (12 frames) of the full chain into out (stereo).
 static void RenderBlock(float* out) {
   float sc_l = 0, sc_r = 0;  // visualizer peaks this block
@@ -1579,7 +1685,7 @@ static void RenderBlock(float* out) {
   TrackBlock tb[kTracks];
   for (int t = 0; t < kTracks; ++t) {
     int engine = std::max(0, std::min(kInstBase + kInstCount - 1, (int)lrintf(TP(t, T_ENGINE))));
-    tb[t].perc = Percussive(engine);
+    tb[t].perc = Percussive(engine) || engine == kInstBase + 4;  // 0.14.0: DRUM too (no chorus, lives to its end)
     tb[t].inst = IsInst(engine);
     // 0.9.40 LFO (was the WOBBLE, cutoff only, sine): shape, target. Phase
     // and sine as before, so the old sounds stay the same.
@@ -1620,6 +1726,7 @@ static void RenderBlock(float* out) {
       ip.v[0] = TP(t, T_V1); ip.v[1] = TP(t, T_V2); ip.v[2] = TP(t, T_V3); ip.v[3] = TP(t, T_V4);
       ip.x[0][0] = TP(t, T_O1); ip.x[0][1] = TP(t, T_O2); ip.x[0][2] = TP(t, T_O3); ip.x[0][3] = TP(t, T_O4);
       for (int l = 1; l < 4; ++l) for (int k = 0; k < 4; ++k) ip.x[l][k] = TP(t, T_X10 + (l - 1) * 4 + k);
+      for (int l = 4; l < 6; ++l) for (int k = 0; k < 4; ++k) ip.x[l][k] = TP(t, T_X40 + (l - 4) * 4 + k);
       ip.pitch_c = tb[t].pitch_c;
       ip.v1_mod = ltarget == 2 ? ldepth * 0.5f * tr.lfo_bi : 0.0f;
     }
@@ -1643,65 +1750,19 @@ static void RenderBlock(float* out) {
   const float warmth = G(G_WARMTH_AMT);  // 0.9.42: WARMTH AMOUNT scales drift, softness and chorus
   float drift_amt = warmth >= 0.9999f ? G(G_DRIFT) : G(G_DRIFT) * warmth;
   float softness = warmth >= 0.9999f ? G(G_SOFTNESS) : G(G_SOFTNESS) * warmth;
-  for (auto& v : g_voices) {
-    if (v.note < 0) continue;
-    TrackBlock& b = tb[v.track];
-    if (b.perc) { if (v.tail > 0) --v.tail; } else v.tail = 0;
-    float lvl = v.env.Process(b.a, b.d, b.s, b.r);
-    if (v.Free()) continue;
-    if (b.inst) {  // 0.9.40: the instruments
-      v.drift = v.drift * 0.9995f + (Rand01() - 0.5f) * 0.02f;
-      InstParams ip = b.ip;
-      ip.pitch_c += drift_amt * (v.detune * 6.0f + v.drift * 25.0f);
-      InstRender(v.iv, ip, v.note, v.vel, lvl, v.gate, v.fbuf, kBlock);
-      float g = 0.35f + 0.65f * v.vel;
-      float fc = 20000.0f * powf(0.12f + 0.88f * v.vel * v.vel, softness * 1.6f);
-      float ka = 1.0f - expf(-6.2831853f * fc / kSR);
-      float* buf = g_trk[v.track].buf;
-      for (size_t n = 0; n < kBlock; ++n) {
-        float x = v.fbuf[n];
-        if (!(x == x)) x = 0;  // never pass a NaN on
-        v.lp += ka * (x * g - v.lp);
-        buf[n] += v.lp;
-      }
-      continue;
-    }
-    plaits::Modulations m = {};
-    m.trigger_patched = true;
-    bool high = b.perc ? v.perc_hold > 0 : v.gate;
-    if (v.low > 0) { high = false; --v.low; }
-    else if (v.perc_hold > 0) --v.perc_hold;
-    m.trigger = high ? 1.0f : 0.0f;
-    m.level_patched = !b.perc;
-    m.level = lvl;
-    v.drift = v.drift * 0.9995f + (Rand01() - 0.5f) * 0.02f;
-    float cents = drift_amt * (v.detune * 6.0f + v.drift * 25.0f);
-    plaits::Patch patch = b.patch;
-    patch.note = (float)v.note + (cents + b.pitch_c) * 0.01f;
-    v.voice.Render(patch, m, v.frames, kBlock);
-    float g = (b.perc ? kPercGain : 1.0f) * (0.35f + 0.65f * v.vel) / 32768.0f;
-    // softness: harder hits are brighter, soft hits darker (like a real instrument)
-    float fc = 20000.0f * powf(0.12f + 0.88f * v.vel * v.vel, softness * 1.6f);
-    float ka = 1.0f - expf(-6.2831853f * fc / kSR);
-    float* buf = g_trk[v.track].buf;
-    int peak = 0;
-    for (size_t n = 0; n < kBlock; ++n) {
-      v.lp += ka * (v.frames[n].out * g - v.lp);
-      buf[n] += v.lp;
-      peak = std::max(peak, abs((int)v.frames[n].out));
-    }
-    // a finished drum hit stops rendering (saves CPU, frees the voice)
-    if (b.perc && !v.gate && v.perc_hold == 0) {
-      v.quiet = peak < 4 ? v.quiet + 1 : 0;
-      if (v.quiet > 200) v.tail = 0;
-    }
-  }
+  // 0.14.7: each track's voices (and NERD's organ effects) as one job; the jobs
+  // run on this core and the helpers' (parallel.h), or here alone
+  VoicesBlock(tb, drift_amt, softness);
+  g_inst_time += (double)kBlock / kSR;
 
   // shared busses for this block
   float chl[kBlock] = {0}, chr[kBlock] = {0};  // melodic tracks -> chorus
   float pl[kBlock] = {0}, pr[kBlock] = {0};    // drum tracks (no chorus)
   float sub_bus[kBlock] = {0}, dly_in[kBlock] = {0}, sp_in[kBlock] = {0};
   float sbl[kBlock] = {0}, sbr[kBlock] = {0};  // 0.9.25: send B (A stays in dly_in, mono, as before)
+  float rml[kBlock] = {0}, rmr[kBlock] = {0};  // 0.15.1: into the room
+  const float room_amt = G(G_ROOM_AMT);
+  const bool room_on = room_amt > 1e-4f;
   FloatFrame rv[kBlock];
   for (size_t n = 0; n < kBlock; ++n) rv[n].l = rv[n].r = 0;
 
@@ -1769,14 +1830,29 @@ static void RenderBlock(float* out) {
     float* br = tb[t].perc ? pr : chr;
     float lpk = 0;  // this track's peak this block (mixer dots)
     TrackGainComp(t, tr);
+    if (t < kSynthTracks) g_spk[t].Set(std::max(0, std::min(kSpeakers - 1, (int)lrintf(TP(t, T_SPEAKER)))));
+    const bool spk = t < kSynthTracks && g_spk[t].type > 0;
+    RoomPlace rpl{0, 1, 1};
+    if (room_on) rpl = RoomPlaceFor(t, TP(t, T_ROOM_POS), room_amt);
     for (size_t n = 0; n < kBlock; ++n) {
       const float lvn = level0 == level ? level : level0 + (level - level0) * (float)(n + 1) / kBlock;
       m_lad[t] = std::max(m_lad[t], fabsf(tr.buf[n] * lvn * (1 + drive * 4)));
       float y = tr.ladder.Process(tr.buf[n] * lvn, res, drive);
       if (tr.eq_on) y = tr.eq[2].Run(tr.eq[1].Run(tr.eq[0].Run(y)));
+      float wide = 0;
+      if (spk) y = g_spk[t].Process(y, &wide);  // 0.15.1 the speaker
       lpk = std::max(lpk, fabsf(y) * std::max(gl, gr));
-      bl[n] += y * gl;
-      br[n] += y * gr;
+      if (room_on) {  // 0.15.1 where it stands: far is quieter and darker, and more of the room
+        rml[n] += y * gl * (1 - wide) * rpl.send;
+        rmr[n] += y * gr * (1 + wide) * rpl.send;
+        float d = y * rpl.direct;
+        if (rpl.dark_a < 1) d = g_room_dark[t][0] += rpl.dark_a * (d - g_room_dark[t][0]);
+        bl[n] += d * gl * (1 - wide);
+        br[n] += d * gr * (1 + wide);
+      } else {
+        bl[n] += y * gl * (1 - wide);
+        br[n] += y * gr * (1 + wide);
+      }
       dly_in[n] += y * dsend;
       sbl[n] += y * rsend * gl;
       sbr[n] += y * rsend * gr;
@@ -1798,7 +1874,7 @@ static void RenderBlock(float* out) {
     LevelPeak(t, lpk * kBusGain);
   }
   // 0.9.28: the pads play through their sample track (level, pan, sends)
-  PadRenderTracks(pl, pr, dly_in, sbl, sbr, sp_in, vol2);
+  PadRenderTracks(pl, pr, dly_in, sbl, sbr, sp_in, vol2, room_on ? rml : nullptr, rmr, room_amt);
 
   float dly_s = DivSeconds(G(G_DELAY_DIV));
   float fb = G(G_DELAY_FEEDBACK) * 1.15f;
@@ -1837,6 +1913,7 @@ static void RenderBlock(float* out) {
     dly_in[n] = din;
     sbl[n] = spn;  // reused: what goes to the space echo by send
   }
+  g_room->SetSize(G(G_ROOM_SIZE));
   for (size_t n = 0; n < kBlock; ++n) {
     float cl, cr;
     g_chorus->Process(chl[n], chr[n], chorus_amt, &cl, &cr);  // stereo width, BBD-style
@@ -1860,6 +1937,12 @@ static void RenderBlock(float* out) {
     g_fdly->Process(sp_in[n], g_fx_space, beat_s, &fdl, &fdr, dly_rep, dly_beats);
     out[2 * n] = cl + dl + sl + fdl + xfl[n];
     out[2 * n + 1] = cr + dr + sr + fdr + xfr[n];
+    if (room_on || !g_room->idle) {  // 0.15.1 the room, everyone in it
+      float ra, rb;
+      g_room->Process(rml[n], rmr[n], &ra, &rb);
+      out[2 * n] += ra * room_amt * 1.2f;
+      out[2 * n + 1] += rb * room_amt * 1.2f;
+    }
   }
   g_reverb.set_amount(1.0f);
   g_reverb.set_input_gain(0.3f);
@@ -1879,6 +1962,7 @@ static void RenderBlock(float* out) {
   // fully open they sit at 20 kHz / 12 Hz.
   float usb_gain = powf(10.0f, -40.0f * (1.0f - G(G_USB_LEVEL)) / 20.0f);  // -40..0 dB (0.9.30; was -24)
   float g_lp = Svf::G(40.0f * powf(500.0f, g_fx_lp));
+  const float lp_wet_t = g_fx_lp > 0.999f && fx_lp_t > 0.999f && G(G_FX_LP_RES) == 0 ? 0.0f : 1.0f;
   float g_hp = Svf::G(12.0f * powf(250.0f, g_fx_hp));
   // 0.9.55 RESONANCE (DATA): 0 = as before (Q 1.1 / 0.9), up to ~7x; glides
   static float s_lpr = 0, s_hpr = 0;
@@ -1912,6 +1996,7 @@ static void RenderBlock(float* out) {
     TapeBarCheck(g_clock, g_seq.playing);
     l *= sg;
     rr *= sg;
+    g_lp_wet += (lp_wet_t - g_lp_wet) * 0.002f;
     m_bus = std::max(m_bus, std::max(fabsf(l), fabsf(rr)));
     if (tape_amt >= 0.9999f) g_tape.Process(&l, &rr);  // glue, tape saturation, head bump, age, noise
     else if (tape_amt > 1e-4f) {  // 0.9.42 TAPE AMOUNT: dry / tape blend; 0 = no tape at all
@@ -1922,8 +2007,11 @@ static void RenderBlock(float* out) {
     }
     {
       float a, b;
-      g_djf[0].Run(l, g_lp, q_lp, &a, &b); l = a;
-      g_djf[1].Run(rr, g_lp, q_lp, &a, &b); rr = a;
+      // 0.15.3: fully open, the low pass is out (at 20 kHz, Q 1.1, it lifted
+      // 18 kHz by 1.6 dB: twice for a MIXTAPE take played back on a pad);
+      // it runs on, and fades in and out over ~10 ms
+      g_djf[0].Run(l, g_lp, q_lp, &a, &b); l += (a - l) * g_lp_wet;
+      g_djf[1].Run(rr, g_lp, q_lp, &a, &b); rr += (a - rr) * g_lp_wet;
       g_djh[0].Run(l, g_hp, q_hp, &a, &b); l = b;
       g_djh[1].Run(rr, g_hp, q_hp, &a, &b); rr = b;
     }
@@ -2119,7 +2207,7 @@ static void Handle(const Cmd& c) {
         g_seq.song_reps[c.i[0]] = std::max(1, std::min(64, c.i[2]));
       }
       break;
-    case OP_SONG_LEN: g_seq.song_len = std::max(0, std::min(Seq::kSongMax, c.i[0])); break;
+    case OP_SONG_LEN: g_seq.song_len = std::max(0, std::min((int)Seq::kSongMax, c.i[0])); break;
     case OP_SONG_ON: g_seq.song_on = c.i[0] != 0; g_seq.song_start = c.i[1]; break;
     case OP_PLAY: SeqPlay(); break;
     case OP_STOP: SeqStop(); break;
@@ -2171,6 +2259,17 @@ static int Parse(const char* line, Cmd* c) {
     if (sscanf(a, "%d %63s %f", &t, name, &v) != 3 || t < 0 || t >= kTracks) return 0;
     int ti = FindT(name);
     if (ti >= 0) g_tp[t][ti].store(v);
+    return 0;
+  }
+  if (!strcmp(op, "OS")) {  // 0.15.0: the instruments' filters and drives: OS 0 1x (to compare), 1 governed, 2 / 4 held
+    if (sscanf(a, "%d", &t) == 1 && (t == 0 || t == 1 || t == 2 || t == 4)) {
+      g_inst_os.store(t);
+      g_os_now.store(t == 0 ? 1 : t == 1 ? kOs : t);
+    }
+    return 0;
+  }
+  if (!strcmp(op, "PAR")) {  // 0.14.7: PAR 0 renders every voice on the audio thread (to compare)
+    if (sscanf(a, "%d", &t) == 1) g_par.store(t ? 1 : 0);
     return 0;
   }
   if (!strcmp(op, "U")) {
@@ -2312,6 +2411,22 @@ static void PcmWrite(Pcm* pcm, const int32_t* buf, unsigned frames) {
 // ------------------------------------------------------------------ threads
 
 static std::atomic<long> g_render_max_us{0};
+static std::atomic<long> g_os_down{0};  // 0.15.0: times the governor stepped the rate down (stats)
+
+// 0.15.0: the oversampling governor (instruments.h): a period over 3 ms of its
+// 5 steps the rate down at once (4x, 2x, 1x); two seconds under 2 ms steps it up.
+static void OsGovern(long us) {
+  if (g_inst_os.load(std::memory_order_relaxed) != 1) return;
+  static int quiet = 0;
+  const int r = g_os_now.load(std::memory_order_relaxed);
+  if (us > 3000) {
+    quiet = 0;
+    if (r > 1) { g_os_now.store(r / 2, std::memory_order_relaxed); g_os_down.fetch_add(1, std::memory_order_relaxed); }
+  } else if (us < 2000 && r < kOs) {
+    if (++quiet >= 400) { quiet = 0; g_os_now.store(r * 2, std::memory_order_relaxed); }
+  } else quiet = 0;
+}
+static std::atomic<long> g_render_sum_us{0}, g_render_n{0};
 static std::atomic<int> g_active{0};
 static Pcm g_pcm;
 
@@ -2496,6 +2611,8 @@ static void* UsbThread(void*) {
 static void* AudioThread(void*) {
   sched_param sp; sp.sched_priority = kPrioAudio;
   pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+  ParPin(1);  // 0.14.7: cpu1; the voice helpers on cpu2 and cpu3, cpu0 keeps the interrupts and the screen
+  if (getenv("FMSTEP_PAR") == nullptr || strcmp(getenv("FMSTEP_PAR"), "0") != 0) ParStart(kPrioAudio);
   const unsigned frames = g_pcm.period;
   float* f = new float[frames * 2];
   float* ub = new float[frames * 2];
@@ -2515,7 +2632,10 @@ static void* AudioThread(void*) {
       pcm[i] = (int32_t)(x * 2147483000.0f);
     }
     long us = NowUs() - t0;
+    OsGovern(us);
     if (us > g_render_max_us.load()) g_render_max_us.store(us);
+    g_render_sum_us.fetch_add(us, std::memory_order_relaxed);  // 0.14.7: the average too
+    g_render_n.fetch_add(1, std::memory_order_relaxed);
     g_active.store(CountActive());
     PcmWrite(&g_pcm, pcm, frames);
     UsbPush(ub, frames);
@@ -2601,8 +2721,10 @@ static void* OutThread(void*) {
       float up = g_usb_peak_10s.exchange(0);
       char ins[160];
       InStats(ins, sizeof(ins), 10.0);  // 0.9.34
-      printf("STATS render_max_us=%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d usb_limit_db=%.1f in_xruns=%ld %s\n",
-             g_render_max_us.exchange(0), g_pcm.period * 1000000u / 48000u, g_pcm.xruns, g_active.load(),
+      const long rsum = g_render_sum_us.exchange(0), rn = g_render_n.exchange(0);
+      printf("STATS render_max_us=%ld render_avg_us=%ld os=%d/%dx/down=%ld par=%d helpers=%d helped=%ld/%ld budget_us=%u xruns=%ld voices=%d usb=%s usb_frames=%ld usb_skips=%ld usb_xruns=%ld usb_peak_db=%.1f usb_reading=%d usb_limit_db=%.1f in_xruns=%ld %s\n",
+             g_render_max_us.exchange(0), rn ? rsum / rn : 0L, g_inst_os.load(), g_os_now.load(), g_os_down.exchange(0), g_par.load(), g_par_helpers.load(),
+             g_par_jobs_helped.exchange(0), g_par_jobs_total.exchange(0), g_pcm.period * 1000000u / 48000u, g_pcm.xruns, g_active.load(),
              g_usb_info, g_usb_frames.load(), g_usb_skips.load(), g_usb_xruns.load(),
              up > 1e-6f ? 20.0f * log10f(up) : -120.0f, g_usb_streaming.load() ? 1 : 0,
              20.0f * log10f(std::max(1e-6f, g_usb_gr.exchange(1.0f))), g_in_xruns.load(), ins);
@@ -2679,6 +2801,7 @@ static int RenderOffline(const char* wav, const char* script) {
       printf("SEC %3ld  delay-in %.2f  reverb-in %.3f  tape-in %.2f  out %.2f\n", i, g_sec[i].dly, g_sec[i].rvin, g_sec[i].tape, g_sec[i].out);
   printf("RENDERED %.1f s; per 12-frame block: avg %.1f us, worst %ld us (real time = 250 us); max voices %d\n",
          frames_total / kSR, total_us / std::max(1L, blocks), worst, max_voices);
+  if (g_par_helpers.load()) printf("PAR helpers=%d jobs %ld, of which the helpers took %ld\n", g_par_helpers.load(), g_par_jobs_total.load(), g_par_jobs_helped.load());
   return 0;
 }
 
@@ -2686,6 +2809,7 @@ static void InitEngine() {
   DefaultParams();
   InstInit();  // 0.9.40: sine and wavetables
   for (auto& v : g_voices) v.Init();
+  OsInit();  // 0.15.0
   for (auto& t : g_trk) { memset(t.lock_on, 0, sizeof(t.lock_on)); }
   for (int t = 0; t < kTracks; ++t) g_pan_s[t] = 0.5f;
   g_pat = new Pattern[kPatterns];
@@ -2695,6 +2819,7 @@ static void InitEngine() {
   g_delay->Clear();
   g_tapep = new Tape();
   g_space = new SpaceEcho(); g_space->Clear();
+  g_room = new Room(); g_room->SetSize(kGDefault[G_ROOM_SIZE]);
   g_fdly = new FaderDelay(); g_fdly->Clear();
   g_stutter = new Stutter(); g_stutter->Clear();
   g_reverb.Init(g_reverb_buf);
@@ -2719,21 +2844,32 @@ int main(int argc, char** argv) {
         for (auto& x : kv) if (!strcmp(tok, x.n)) *x.p = strtof(eq + 1, nullptr);
       }
     }
+    if (const char* par = getenv("FMSTEP_PAR")) if (strcmp(par, "0") != 0) ParStart(45);  // 0.14.7: to compare offline
+    if (const char* o = getenv("FMSTEP_OS")) {  // 0.15.0: 0, 2 or 4 (offline there is no governor: 1 is 4x)
+      const int t = atoi(o);
+      g_inst_os.store(t == 1 ? 4 : t);
+      g_os_now.store(t == 0 ? 1 : t == 2 ? 2 : kOs);
+    }
     return RenderOffline(argv[2], argv[3]);
   }
   const char* dev = argc > 1 ? argv[1] : "/dev/snd/pcmC2D0p";
   if (!PcmOpen(dev, &g_pcm)) return 2;
   printf("READY period=%u buffer=%u voices=%d engines=24 tracks=%d patterns=%d steps=%d\n",
          g_pcm.period, g_pcm.buffer, kMaxVoices, kTracks, kPatterns, kSteps);
+  // 0.14.0: every thread gets glibc's 8 MB stack, also when built against musl
+  // (128 KB there; the Mac build uses zig's static musl)
+  pthread_attr_t sa;
+  pthread_attr_init(&sa);
+  pthread_attr_setstacksize(&sa, 8u << 20);
   pthread_t at, ot, ut;
-  pthread_create(&at, nullptr, AudioThread, nullptr);
-  pthread_create(&ot, nullptr, OutThread, nullptr);
+  pthread_create(&at, &sa, AudioThread, nullptr);
+  pthread_create(&ot, &sa, OutThread, nullptr);
   bool usb = getenv("FMSTEP_NO_USB_AUDIO") == nullptr;
-  if (usb) pthread_create(&ut, nullptr, UsbThread, nullptr);
+  if (usb) pthread_create(&ut, &sa, UsbThread, nullptr);
   InInit();  // 0.9.31: input capture threads (idle until SAMPLE IN asks)
   pthread_t it1, it3;
-  pthread_create(&it1, nullptr, InThread, (void*)(intptr_t)1);
-  pthread_create(&it3, nullptr, InThread, (void*)(intptr_t)3);
+  pthread_create(&it1, &sa, InThread, (void*)(intptr_t)1);
+  pthread_create(&it3, &sa, InThread, (void*)(intptr_t)3);
 
   char line[256];
   while (fgets(line, sizeof(line), stdin)) {

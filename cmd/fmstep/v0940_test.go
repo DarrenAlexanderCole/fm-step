@@ -27,7 +27,7 @@ func TestInstrumentsMigrationAndPages(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(a.projectPath()), "before_0.9.40", filepath.Base(a.projectPath()))); err != nil {
 		t.Fatalf("session not kept: %v", err)
 	}
-	if a.trackName(1) != "POLY PAD" {
+	if a.trackName(1) != "99OB" { // 0.14.4: 99OB shows its own name
 		t.Fatalf("track 2 name %q", a.trackName(1))
 	}
 	before := a.proj.Tracks[0].Sound.Name

@@ -33,6 +33,7 @@ func TestGifFrames(t *testing.T) {
 		a.char[k] = v
 	}
 	a.tourDone = true
+	pressInstruments(a)
 	for i, ft := range faderTargets {
 		a.fxNow[i], a.fxGoal[i] = ft.neutral, ft.neutral
 	}

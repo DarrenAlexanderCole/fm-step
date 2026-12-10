@@ -14,21 +14,22 @@ from promo import dot_title, DOTS  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOW = "file://" + os.path.join(ROOT, "docs", "press", "now")
 HENRY = "file://" + os.path.join(ROOT, "docs", "press", "collab", "henry-skillz-dsb.png")
-VERSION = "v0.10.1"
+VERSION = "v0.14.5 preview"
+FONTS = os.environ.get("INTER_DIR", "/usr/share/fonts/opentype/inter")  # Inter-*.otf (the Linux package's place)
 
 TILES = [  # colour, title, lines, screen
-    ("--t5", "16 tracks", ["8 synth tracks, 8 instruments: FM, wavetable, granular, subtractive and more",
-                           "8 sample tracks of 16 pads each"], "tracks.png"),
+    ("--t5", "16 tracks", ["8 synth tracks, 8 instruments, each after a classic: organs, OB, Moog bass, DX7, 3rd Wave",
+                           "8 sample tracks, 8 banks of 16 pads each"], "tracks.png"),
     ("--t3", "Sequencer", ["128 patterns of up to 64 steps, parameter locks, swing, chains",
-                           "GRID piano roll and drum grid, SONG arranger"], "grid-notes.png"),
-    ("--t1", "Sampling", ["Record the inputs, USB-C or the mix, up to 5 minutes",
-                          "Chop loops, load kits, shape every pad"], "trim.png"),
+                           "GRID piano roll and drum grid, SONG arranger, MIDI IN"], "grid-notes.png"),
+    ("--t1", "Sampling", ["Record the inputs, USB-C or the mix; RTS slices as you tap the pads",
+                          "Trim and shape on the real waveform, 1,024 pads"], "rts.png"),
     ("--t8", "Perform", ["8 fader effects under your fingers, mutes and solos",
                          "MIXTAPE records the whole jam to the card"], "effects.png"),
     ("--t4", "See the sound", ["Every page draws what it does: EQ over the live spectrum, filters, waveforms",
                                "Knobs pick up the value, no jumps"], "visualizer.png"),
     ("--t7", "Safe to play", ["Runs from the SD card; nothing is flashed",
-                              "Back to stock with SHIFT + STOP, STOP; HELP on the MPC"], "help.png"),
+                              "SHIFT + STOP: back to stock, or power off; HELP on the MPC"], "exit.png"),
 ]
 
 
@@ -44,9 +45,9 @@ def page(kind):
 </div>""" for c, t, lines, img in TILES)
     head_w = "auto" if land else "100%"
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-@font-face {{ font-family: I; src: url("file:///usr/share/fonts/opentype/inter/Inter-Regular.otf"); font-weight: 400; }}
-@font-face {{ font-family: I; src: url("file:///usr/share/fonts/opentype/inter/Inter-Medium.otf"); font-weight: 500; }}
-@font-face {{ font-family: I; src: url("file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf"); font-weight: 600; }}
+@font-face {{ font-family: I; src: url("file://{FONTS}/Inter-Regular.otf"); font-weight: 400; }}
+@font-face {{ font-family: I; src: url("file://{FONTS}/Inter-Medium.otf"); font-weight: 500; }}
+@font-face {{ font-family: I; src: url("file://{FONTS}/Inter-SemiBold.otf"); font-weight: 600; }}
 :root {{ --paper:#EFECE4; --paper-2:#E4E0D5; --ink:#16150F; --ink-2:#57544A; --rule:#CFCAB9; --accent:#4F6B00;
   --t1:#FE2814; --t2:#FE8C00; --t3:#E6CC00; --t4:#5FD414; --t5:#0078FE; --t6:#A028FE; --t7:#00C8C8; --t8:#FE28A0;
   --mono:"DejaVu Sans Mono",monospace; }}
