@@ -920,17 +920,22 @@ func (a *app) recInToggle() {
 		frames = int(math.Round(a.inLenSecs() * 48000))
 	}
 	a.pads.recFrames = frames
+	trig := a.inTrig(frames) // 0.16.2: SHIFT + K3 START (AUTO: a set length on the first hit)
+	a.pads.recTrig = trig
 	a.dsp.pads.mu.Lock()
-	a.dsp.pads.recWait = frames > 0
+	a.dsp.pads.recWait = trig > 0
 	a.dsp.pads.mu.Unlock()
-	a.dsp.send("PREC %d %d %d", i, frames, b2i(frames > 0)) // 0.9.49: a set length starts on the first hit
-	if frames > 0 {
-		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS ON THE FIRST HIT, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i)))
-	} else {
+	a.dsp.send("PREC %d %d %d", i, frames, trig)
+	switch {
+	case frames > 0:
+		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS %s, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i), inTrigSay[trig]))
+	case trig > 0:
+		a.say("RECORDING ONTO " + slotName(i) + "  ·  STARTS " + inTrigSay[trig] + "  ·  HIT IT AGAIN TO STOP")
+	default:
 		a.say("RECORDING ONTO " + slotName(i) + "  ·  HIT IT AGAIN TO STOP (UP TO 5 MIN)")
 	}
 	bpm, heard := a.inBpm()
-	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d bpm=%.1f heard=%t eq=%t", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames, bpm, heard, a.inEqOn())
+	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d start=%s bpm=%.1f heard=%t eq=%t", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames, inTrigSay[trig], bpm, heard, a.inEqOn())
 	a.paintPads()
 }
 

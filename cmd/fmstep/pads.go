@@ -96,6 +96,7 @@ type padsState struct {
 	recStop   bool      // 0.9.34: the stop is on its way (ask only once)
 	stopAt    time.Time // 0.9.48: when it was asked (the file is written after)
 	recFrames int       // 0.9.48: K3 LENGTH: the take's exact length (0: FREE)
+	recTrig   int       // 0.16.2: how it starts: 0 now, 1 on the first hit, 2 on the next bar
 	recStart  time.Time
 }
 

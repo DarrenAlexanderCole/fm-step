@@ -16,7 +16,8 @@
 //                                           in / out 0..1 of the sound; mode 0 one-shot, 1 gate, 2 loop, 3 one-shot loop (0.9.48: a hit starts it looping, the next hit stops it)
 //   PN <slot> <vel> · PO <slot>             play / let go
 //   PTRK <t|-1>                             track t's notes play slots (note n = slot n)
-//   PREC <slot> · PRECSTOP <path>           record the mix onto a slot (SAMPLE IN); the stop writes it to path
+//   PREC <slot> [<frames> [<start>]] · PRECSTOP <path>   record the mix onto a slot (SAMPLE IN); the stop writes it to path
+//                                           start 0 now, 1 on the first hit, 2 on the next bar (0.16.2; stopped: when PLAY starts)
 //   PX                                      all pad voices off
 //   PFX <slot> ...                          0.9.46: the pad's effects (padfx.h)
 // Replies:
@@ -421,7 +422,10 @@ static void InRawSave(const char* path);  // audioin.h (0.9.34)
 
 static inline void PadRecWrite(float l, float r) {
   if (!g_prec_on.load(std::memory_order_relaxed)) return;
-  if (g_prec_wait.load(std::memory_order_relaxed)) {
+  if (g_prec_wait.load(std::memory_order_relaxed) == 2) {  // 0.16.2 BAR: from the frame the next bar starts (sampler.h)
+    if (!g_bar_edge) return;
+    g_prec_wait.store(0, std::memory_order_relaxed);
+  } else if (g_prec_wait.load(std::memory_order_relaxed)) {
     const float x = std::max(fabsf(l), fabsf(r));
     g_prec_fast = std::max(x, g_prec_fast * 0.999f);         // ~20 ms fall
     g_prec_slow += (g_prec_fast - g_prec_slow) * 0.00005f;  // ~0.4 s
@@ -566,7 +570,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       g_prec_max.store(fr > 0 ? std::min(fr, kPadMaxFrames) : kPadMaxFrames);
       g_prec_fast = g_prec_slow = 0; g_prec_pre_w = 0; g_prec_waited = 0;
       memset(g_prec_pre, 0, sizeof(g_prec_pre));
-      g_prec_wait.store(trig ? 1 : 0);  // 0.9.49: PREC slot frames 1: start on the first hit
+      g_prec_wait.store(trig == 2 ? 2 : trig ? 1 : 0);  // 0.9.49: PREC slot frames 1: start on the first hit; 0.16.2: 2: on the next bar
       g_prec_slot = s; g_prec_n.store(0); InRawArm(); g_prec_on.store(1);
     }
     return 0;

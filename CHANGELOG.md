@@ -2,6 +2,16 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.2 — SAMPLE IN starts on the bar or the hit; its knobs pick up (11 Dec 2026)
+
+- **START (SHIFT + K3 on SAMPLE IN): when a take begins.** **BAR** starts it on the next bar
+  line of FM-STEP's sequencer, to the frame (stopped: when PLAY starts), so a 1 BAR take is
+  exactly that bar and loops clean. **HIT** waits for the first hit it hears, now with a FREE
+  length too. **NOW** starts as you hit the pad, a set length too. **AUTO** is as it was (FREE at
+  once, a set LENGTH on the first hit). The screen says what it waits for.
+- **SAMPLE IN's knobs pick up:** GAIN, MONITOR, LENGTH, RTS SNAP and the input EQ took a step a
+  click and stalled at the knob's stops; they now take their value up as the other knobs do.
+
 ## 0.16.1 — VOICES and choke roles: MONO / POLY, MASTER / RECEIVE (11 Dec 2026)
 
 - **VOICES per pad (SHIFT + K1 on ENV):** MONO, as every pad was (a hit cuts the pad's last),
