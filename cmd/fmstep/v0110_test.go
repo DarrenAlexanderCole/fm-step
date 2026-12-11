@@ -547,8 +547,8 @@ func TestPadRtsSession(t *testing.T) {
 	}
 	ago(0.2)
 	a.in.prtsBase = 7
-	a.onPad(0, 100, true) // bank B pad 1 (pad 5 holds the source, so this is slice 16)
-	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 16 {
+	a.onPad(0, 100, true) // bank B pad 1 (0.15.7: pad 5, the source, cut one too: slice 17)
+	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 17 {
 		t.Fatalf("slice 16 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
 	}
 	// 0.11.8: SHIFT + DATA zooms riding the playhead (FOLLOW)
@@ -563,7 +563,7 @@ func TestPadRtsSession(t *testing.T) {
 	}
 	shotPNG(t, a, "v0115-pad-rts-session")
 	a.onButton(controls.BtnStop, true)
-	if len(s.Slices) != 16 || a.pslot(bankSlot(tr, 1, 0)).Path != s.Path {
+	if len(s.Slices) != 17 || a.pslot(bankSlot(tr, 1, 0)).Path != s.Path {
 		t.Fatalf("stop assigns: %d slices", len(s.Slices))
 	}
 	// ERASE + LEFT starts over

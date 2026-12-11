@@ -36,6 +36,11 @@ package main
 // 0.11.8: K1 / K3 grab START / END; DATA moves the grabbed mark a pixel of
 // the view a click, PUSH sets it. The zoom stays put (SHIFT + DATA: FOLLOW).
 // The little pads show every sound on the bank, and a strip the banks.
+//
+// 0.15.7: the pad holding the sound is a pad like the others: tapped first,
+// it is slice 1 (it was refused, and pad 2 took slice 1). While RTS is on it
+// plays the whole sound; leaving, it takes its slice (prtsFold) and keeps
+// the whole sound beside it (SliceSrc), which RTS on it plays again.
 
 import (
 	"fmt"
@@ -99,6 +104,7 @@ func (a *app) prtsToggle() {
 		a.say("SLICES CLEARED  ·  TAP A PAD: IT PLAYS FROM IN, SLICE 1 ON THAT PAD")
 		a.log("PRTS_CLEAR src=%s", slotName(a.in.prtsSrc))
 	case a.in.prts:
+		a.prtsFold()
 		a.in.prts, a.in.prtsMarks, a.in.prtsSend = false, nil, false
 		a.say("RTS OFF  ·  ITS SLICES ARE KEPT  ·  LEFT: BACK TO THEM")
 	default:
@@ -115,6 +121,8 @@ func (a *app) prtsToggle() {
 			a.say(padName(i) + " IS STILL LOADING")
 			return
 		}
+		a.prtsUnfold(i)
+		s = a.pslot(i)
 		a.in.prts, a.in.prtsTake, a.in.prtsSrc, a.in.prtsSend, a.in.prtsSel = true, false, i, false, 0
 		a.in.prtsZoom, a.in.prtsCur, a.in.prtsGrab, a.in.prtsFollow = 1, -1, 0, false
 		a.in.prtsMarks = nil
@@ -124,7 +132,7 @@ func (a *app) prtsToggle() {
 		if len(a.in.prtsMarks) > 0 {
 			a.say(fmt.Sprintf("RTS ON %s  ·  %d SLICES KEPT  ·  A SLICE'S PAD PLAYS FROM IT  ·  AN EMPTY PAD CUTS  ·  ERASE + PAD: CLEAR IT", s.Name, len(a.in.prtsMarks)))
 		} else {
-			a.say(fmt.Sprintf("RTS ON %s  ·  PAD 1 PLAYS IT FROM IN  ·  EMPTY PADS: CUT WHERE YOU TAP  ·  STOP: STOP IT", s.Name))
+			a.say(fmt.Sprintf("RTS ON %s  ·  THE PAD YOU TAP FIRST IS SLICE 1, FROM IN  ·  EMPTY PADS: CUT WHERE YOU TAP  ·  STOP: STOP IT", s.Name))
 		}
 	}
 	a.paintPads()
@@ -162,9 +170,6 @@ func (a *app) prtsPad(idx int) {
 		}
 		a.paintPads()
 		a.dirty = true
-		return
-	case slot == a.in.prtsSrc:
-		a.say("THAT PAD HOLDS THE SOUND BEING CUT  ·  TAP ANOTHER")
 		return
 	}
 	ms := a.prtsOrder()
@@ -209,10 +214,6 @@ func (a *app) prtsPad(idx int) {
 // (the slice before it runs on to the next point); the pad can then be cut
 // again. Playing or not.
 func (a *app) prtsErase(slot int) {
-	if slot == a.in.prtsSrc {
-		a.say("THAT PAD HOLDS THE SOUND BEING CUT  ·  ERASE + LEFT CLEARS ITS SLICES")
-		return
-	}
 	var out []rtsMark
 	gone := -1
 	for i, m := range a.prtsOrder() {
@@ -232,7 +233,7 @@ func (a *app) prtsErase(slot int) {
 			}
 		}
 	}
-	if !a.pslot(slot).empty() {
+	if !a.pslot(slot).empty() && slot != a.in.prtsSrc { // 0.15.7: the source's point goes, not its sound
 		a.padClear(slot)
 	}
 	if !a.in.prtsTake {
@@ -434,29 +435,37 @@ func (a *app) prtsSorted() []rtsMark {
 	return out
 }
 
-// prtsAssign: slice k (of prtsSorted) onto slot
-func (a *app) prtsAssign(k, slot int) {
-	src := *a.pslot(a.in.prtsSrc)
+// prtsSlice: where slice k (of prtsSorted) is in the source's file (seconds)
+func (a *app) prtsSlice(k int) (st, length float64, ok bool) {
 	from, _, _ := a.prtsRegion()
-	length := a.prtsEndT()
 	ms := a.prtsSorted()
-	if k < 0 || k >= len(ms) || slot < 0 || slot >= padSlots || slot == a.in.prtsSrc {
-		return
+	if k < 0 || k >= len(ms) {
+		return 0, 0, false
 	}
-	end := length
+	end := a.prtsEndT()
 	if k+1 < len(ms) {
 		end = ms[k+1].secs
 	}
-	st := from + ms[k].secs
+	st = from + ms[k].secs
 	if ms[k].secs > 0 { // on a zero crossing, so the slice doesn't click
-		if z := wavZero(src.Path, st); math.Abs(z-st) < 0.01 {
+		if z := wavZero(a.pslot(a.in.prtsSrc).Path, st); math.Abs(z-st) < 0.01 {
 			st = z
 		}
 	}
-	if d := a.pslot(slot); d.Path == src.Path && math.Abs(d.Start-st) < 1e-4 && math.Abs(d.Len-(from+end-st)) < 1e-4 {
+	return st, from + end - st, true
+}
+
+// prtsAssign: slice k (of prtsSorted) onto slot (the source's own slice: prtsFold)
+func (a *app) prtsAssign(k, slot int) {
+	src := *a.pslot(a.in.prtsSrc)
+	st, ln, ok := a.prtsSlice(k)
+	if !ok || slot < 0 || slot >= padSlots || slot == a.in.prtsSrc {
+		return
+	}
+	if d := a.pslot(slot); d.Path == src.Path && math.Abs(d.Start-st) < 1e-4 && math.Abs(d.Len-ln) < 1e-4 {
 		return // 0.11.4: already that slice
 	}
-	a.padAssign(slot, src.Path, st, from+end-st)
+	a.padAssign(slot, src.Path, st, ln)
 	s := a.pslot(slot)
 	s.Pitch, s.Fine = src.Pitch, src.Fine // it sounds as it did while you cut it
 	a.padSend(slot)
@@ -497,7 +506,7 @@ func (a *app) prtsSendAll() {
 	for k := range ms {
 		for p < trackPads {
 			sl := trackSlot(t, p)
-			if o, ok := owner[sl]; sl != a.in.prtsSrc && (!ok || o == k) {
+			if o, ok := owner[sl]; (!ok && sl != a.in.prtsSrc) || (ok && o == k) { // the source only with its own slice
 				break
 			}
 			p++
@@ -625,7 +634,15 @@ func (a *app) prtsPick(d int) {
 	on := "ON NO PAD"
 	if m.slot >= 0 {
 		on = "ON " + slotName(m.slot)
-		if a.dsp != nil && !a.pslot(m.slot).empty() {
+		switch {
+		case a.dsp == nil || a.pslot(m.slot).empty():
+		case m.slot == a.in.prtsSrc: // 0.15.7: the source's own slice, out of the whole sound
+			end := a.prtsEndT()
+			if a.in.prtsSel+1 < len(ms) {
+				end = ms[a.in.prtsSel+1].secs
+			}
+			a.dsp.send("PN %d 0.8 %.4f %.4f", m.slot, m.secs, end)
+		default:
 			a.dsp.send("PN %d 0.8", m.slot)
 		}
 	}
@@ -664,10 +681,56 @@ func (a *app) prtsDone() {
 	a.dirty = true
 }
 
+// prtsFold (0.15.7): RTS ends: the pad that holds the sound takes its own
+// slice (pad 1 is slice 1 when it was tapped first), and keeps the whole
+// sound beside it for RTS on it again
+func (a *app) prtsFold() {
+	src := a.in.prtsSrc
+	k := -1
+	for i, m := range a.prtsSorted() {
+		if m.slot == src {
+			k = i
+		}
+	}
+	st, ln, ok := a.prtsSlice(k)
+	s := a.pslot(src)
+	if !ok || s.empty() {
+		return
+	}
+	whole := padSource{s.Start, s.Len, s.In, s.Out}
+	if s.SliceSrc != nil {
+		whole = *s.SliceSrc
+	}
+	cuts, end := s.Slices, s.SliceEnd
+	a.padAssign(src, s.Path, st, ln)
+	s = a.pslot(src)
+	s.Slices, s.SliceEnd, s.SliceSrc = cuts, end, &whole
+	a.padSend(src)
+	a.log("PRTS_FOLD src=%s slice=%d start=%.3f len=%.3f", slotName(src), k+1, st, ln)
+}
+
+// prtsUnfold (0.15.7): RTS on a pad holding its own slice: the whole sound
+// it was cut from goes back on it (its slices are kept)
+func (a *app) prtsUnfold(i int) {
+	s := a.pslot(i)
+	if s.SliceSrc == nil {
+		return
+	}
+	w, cuts, end := *s.SliceSrc, s.Slices, s.SliceEnd
+	a.padAssign(i, s.Path, w.Start, w.Len)
+	s = a.pslot(i)
+	s.In, s.Out, s.Slices, s.SliceEnd = w.In, w.Out, cuts, end
+	a.padSend(i)
+	a.log("PRTS_UNFOLD src=%s start=%.3f len=%.3f", slotName(i), w.Start, w.Len)
+}
+
 // prtsEnd: leaving (the sampler, the page): a running one is cut, an armed one disarmed
 func (a *app) prtsEnd() {
 	if a.in.prtsTake {
 		a.prtsDone()
+	}
+	if a.in.prts {
+		a.prtsFold()
 	}
 	a.in.prts, a.in.prtsMarks, a.in.prtsSend, a.in.prtsGrab = false, nil, false, 0
 }
@@ -791,7 +854,7 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 			c.RoundRect(x, y, cell, cell, 2, uText, 1)
 		case a.in.prtsTake && slot == a.in.prtsCur: // 0.11.5: the slice playing
 			c.RoundRect(x, y, cell, cell, 2, shLime, 1)
-		case slot == a.in.prtsSrc:
+		case slot == a.in.prtsSrc && !have[slot]:
 			c.RoundRect(x, y, cell, cell, 2, uRed, 0.7)
 		case have[slot]:
 			c.RoundRect(x, y, cell, cell, 2, col, 1)

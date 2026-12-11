@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.7 — In RTS, the pad holding the sound is slice 1 (11 Dec 2026)
+
+- **The pad you start RTS on can be a slice, so pad 1 is slice 1.** It was refused ("THAT PAD
+  HOLDS THE SOUND BEING CUT"), and the next pad took slice 1. Now it plays like any pad: tapped
+  first, it plays from IN and is slice 1; tapped while the sound plays with no slice on it, it
+  cuts one. While RTS is on it still plays the whole sound under the slices. When RTS ends, it
+  takes its own slice and keeps the whole sound beside it, so RTS on it again brings the whole
+  sound back with its slices. SEND ALL from pad 1 puts slice 1 there too.
+
 ## 0.15.6 — An RTS slice's pad plays just that slice (11 Dec 2026)
 
 - **A slice plays to the next slice's start, not to the end of the sound.** In RTS on a pad,

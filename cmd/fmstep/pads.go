@@ -54,6 +54,9 @@ type padSlot struct {
 	// plays) and the pad each went to, kept until it is cut again
 	Slices   []padCut `json:"slices,omitempty"`
 	SliceEnd float64  `json:"slice_end,omitempty"` // 0.11.4: where the last slice ends (0: at OUT)
+	// 0.15.7: the pad holds one of its own slices; the whole sound it was
+	// cut from (RTS on it plays this again). nil: it holds the whole sound
+	SliceSrc *padSource `json:"slice_src,omitempty"`
 
 	frames  int // loaded in the engine (0: empty or still loading)
 	loading bool
@@ -734,6 +737,13 @@ func groupName(g int) string {
 }
 
 // padCut (0.11.3): one slice point of a pad's sound (RTS on a pad)
+type padSource struct {
+	Start float64 `json:"start"`
+	Len   float64 `json:"len"`
+	In    float64 `json:"in"`
+	Out   float64 `json:"out"`
+}
+
 type padCut struct {
 	T    float64 `json:"t"`    // seconds into the played part (IN .. OUT)
 	Slot int     `json:"slot"` // the pad it is on (-1: none)
