@@ -315,13 +315,15 @@ type padAudio struct {
 	peak uint16 // the largest |value|
 }
 
-// Audio: the stretch [start, start+length) s of a WAV (at most 30 s), read in
-// the background; nil until it is in memory.
+// Audio: the stretch [start, start+length) s of a WAV, read in the background;
+// nil until it is in memory. 0.15.4: the whole pad, as the engine plays it (up
+// to padMaxSecs): it was cut at 30 s and then stretched over the pad's width,
+// so on a 300 s pad the picture was 10x off the IN / OUT markers.
 func (c *cardIO) Audio(path string, start, length float64) *padAudio {
 	if path == "" || length <= 0 {
 		return nil
 	}
-	length = math.Min(length, 30)
+	length = math.Min(length, padMaxSecs)
 	key := fmt.Sprintf("%s|%.4f|%.4f", path, start, length)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -334,7 +336,11 @@ func (c *cardIO) Audio(path string, start, length float64) *padAudio {
 	c.queue("a|"+key, func() {
 		p := readPadAudio(path, start, length)
 		c.mu.Lock()
-		if len(c.audio) > 6 { // a few pads' worth (~2 MB each)
+		held := len(p.sig)
+		for _, q := range c.audio {
+			held += len(q.sig)
+		}
+		if len(c.audio) > 6 || held > 40_000_000 { // a few pads' worth (a 300 s pad is 29 MB)
 			c.audio = map[string]*padAudio{}
 		}
 		c.audio[key] = p
