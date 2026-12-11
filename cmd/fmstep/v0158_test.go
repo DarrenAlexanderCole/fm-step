@@ -146,3 +146,52 @@ func TestChopOpensCutEditor(t *testing.T) {
 		t.Fatalf("pad 1 after: len %.3f src %+v", s.Len, s.SliceSrc)
 	}
 }
+
+// 0.15.8 SAMPLE SELECT: K1 START / K3 END point into the view, K2 zooms on
+// the marker touched last (a 20 minute take: a knob click was 10 s across
+// the whole of it), and the part taken follows
+func TestBrowseCutKnobs(t *testing.T) {
+	a := newTestApp(t)
+	const total = 1200.0
+	a.pui.bfor, a.pui.bstart, a.pui.bwin = "take.wav", 400, 10
+	turn := func(k, to int) {
+		cc := controls.CCK1 + k
+		for x := a.lastCC[cc]; x != to; {
+			d := 1
+			if to < x {
+				d = -1
+			}
+			x += d
+			a.lastCC[cc] = x
+			a.browseCutKnob("take.wav", total, k, d)
+		}
+	}
+	turn(2, 64) // END (410 s) picked up on the way, on to the middle
+	if end := a.pui.bstart + a.pui.bwin; math.Abs(end-64.0/127*total) > 1 {
+		t.Fatalf("END %.1f", end)
+	}
+	turn(0, 60) // START, under END
+	if math.Abs(a.pui.bstart-60.0/127*total) > 1 {
+		t.Fatalf("START %.1f", a.pui.bstart)
+	}
+	end := a.pui.bstart + a.pui.bwin
+	frac := (a.pui.bstart - 0) / total
+	turn(1, 127) // all the way in, on START
+	v0, span := a.browseView(total)
+	if span > 0.26 || math.Abs((a.pui.bstart-v0)/span-frac) > 0.02 {
+		t.Fatalf("zoom: view %.3f+%.3f START %.3f", v0, span, a.pui.bstart)
+	}
+	s0 := a.pui.bstart
+	turn(0, 70) // close in: tens of ms, END stays
+	if d := a.pui.bstart - s0; d <= 0 || d > span || math.Abs(a.pui.bstart+a.pui.bwin-end) > 1e-6 {
+		t.Fatalf("zoomed START moved %.4f s, END %.3f -> %.3f", d, end, a.pui.bstart+a.pui.bwin)
+	}
+	turn(0, 127) // the knob's stop: the view's edge
+	if math.Abs(a.pui.bstart-(v0+span)) > 1e-6 {
+		t.Fatalf("START at the stop %.4f, view ends %.4f", a.pui.bstart, v0+span)
+	}
+	turn(1, 0) // all out again
+	if _, span := a.browseView(total); span != total {
+		t.Fatalf("zoom out: %.1f", span)
+	}
+}

@@ -241,6 +241,12 @@ func TestShots0927(t *testing.T) {
 		a.browseFile(e)
 		a.pui.bstart, a.pui.bwin = 1.2, 2.5
 	})
+	shot("5b SAMPLE SELECT ZOOM", func() { // 0.15.8: K2 zooms the file
+		a.pui.bv0, a.pui.bvz = 0.9, 1.2
+		a.draw()
+		settle(a)
+	})
+	a.pui.bvz = 0
 	shot("6 BANKS", func() { a.samplerOpen(smpBanks) })
 	shot("7 SAMPLE IN", func() {
 		a.samplerOpen(smpRecIn)

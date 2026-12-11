@@ -80,6 +80,9 @@ type padUI struct {
 	bscan           time.Time
 	bstart          float64 // seconds into the file
 	bwin            float64 // seconds taken
+	bv0, bvz        float64 // 0.15.8: the view on the file (seconds; bvz 0: all of it)
+	bend            bool    // K3 (END) touched last: K2 zooms on it
+	bpk             []float64
 	bfor            string
 	bwait           bool      // 0.9.30: the folder is still being read
 	lastLo, lastHi  []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
@@ -1080,6 +1083,7 @@ func (a *app) browseFile(e browseEnt) (float64, bool) {
 	}
 	if a.pui.bfor != e.path {
 		a.pui.bfor, a.pui.bstart, a.pui.bwin = e.path, 0, math.Min(total, padWinDflt)
+		a.pui.bv0, a.pui.bvz, a.pui.bend, a.pui.bpk = 0, 0, false, nil
 	}
 	return total, true
 }
@@ -1093,16 +1097,7 @@ func (a *app) browseKnob(k, delta int) {
 	if !known {
 		return
 	}
-	switch k {
-	case 0: // START: a 50th of the part per tick, more when fast
-		step := math.Max(0.01, a.pui.bwin/50)
-		if abs(delta) >= 3 {
-			step *= 4
-		}
-		a.pui.bstart = math.Max(0, math.Min(math.Max(0, total-0.05), a.pui.bstart+float64(delta)*step))
-	case 2: // ZOOM: how much is taken
-		a.pui.bwin = math.Max(0.05, math.Min(math.Min(padMaxSecs, total-a.pui.bstart), a.pui.bwin*math.Pow(1.04, -float64(delta))))
-	}
+	a.browseCutKnob(e.path, total, k, delta)
 	a.dirty = true
 }
 
@@ -2049,21 +2044,42 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 	if ok && !e.dir && !e.kit && !known {
 		c.Text(228, 120, "READING...", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	} else if ok && !e.dir && !e.kit {
-		ov := cio.Peaks(e.path, 0, 0, 156) // 0.9.30: drawn when it has been read
+		v0, span := a.browseView(total)        // 0.15.8: K2 zooms (it was the whole file)
+		ov := cio.Peaks(e.path, v0, span, 156) // 0.9.30: drawn when it has been read
+		if len(ov) == 156 {
+			a.pui.bpk = ov
+		} else if len(a.pui.bpk) == 156 { // until then, the last picture
+			ov = a.pui.bpk
+		}
 		for k, v := range ov {
-			t := float64(k) / 155
+			t := v0 + span*float64(k)/155
 			x := 150 + float64(k)
 			col := uint32(uDim)
-			in := t*total >= a.pui.bstart && t*total <= a.pui.bstart+a.pui.bwin
+			in := t >= a.pui.bstart && t <= a.pui.bstart+a.pui.bwin
 			if in {
-				col = cvCol(16 + t*288)
+				col = cvCol(16 + t/math.Max(total, 1e-6)*288)
 			}
 			c.Line(x, 104-v*30, x, 104+v*27, 1, col, map[bool]float64{true: 0.75, false: 0.35}[in])
 		}
-		if total > 0 {
-			xa := 150 + a.pui.bstart/total*156
-			xb := 150 + math.Min(1, (a.pui.bstart+a.pui.bwin)/total)*156
-			c.RoundRectLine(xa, 70, math.Max(2, xb-xa), 68, 3, 1, shLime, 0.85)
+		if total > 0 && span > 0 {
+			X := func(t float64) float64 { return 150 + (t-v0)/span*156 }
+			xa, xb := X(a.pui.bstart), X(a.pui.bstart+a.pui.bwin)
+			cl := func(x float64) float64 { return math.Max(150, math.Min(306, x)) }
+			if cl(xb) > cl(xa) {
+				c.RoundRectLine(cl(xa), 70, math.Max(2, cl(xb)-cl(xa)), 68, 3, 1, shLime, 0.5)
+			}
+			if xa >= 150 && xa <= 306 {
+				c.Line(xa, 68, xa, 140, map[bool]float64{true: 1.2, false: 2}[a.pui.bend], knobCols[0], 0.95)
+			}
+			if xb >= 150 && xb <= 306 {
+				c.Line(xb, 68, xb, 140, map[bool]float64{true: 2, false: 1.2}[a.pui.bend], knobCols[2], 0.95)
+			}
+			if span < total-1e-6 { // where the view is in the file
+				c.Rect(150, 183, 156, 1, uFaint, 0.5)
+				c.Rect(150+v0/total*156, 182.5, math.Max(2, span/total*156), 2, uText, 0.8)
+			}
+			cutShow(0, a.browseKey("start"), (a.pui.bstart-v0)/span, &markLine{150, 136, 306, 136, true})
+			cutShow(2, a.browseKey("end"), (a.pui.bstart+a.pui.bwin-v0)/span, &markLine{150, 72, 306, 72, true})
 		}
 		info := fmt.Sprintf("%.2f S", total)
 		if total >= 60 {
@@ -2084,8 +2100,18 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 	} else if ok && e.kit {
 		c.Text(228, 120, "A KIT: 128 PADS", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	}
-	mockKnobs(c, [3]string{"START", "", "TAKE"}, [3]string{clockFine(a.pui.bstart), "", fmt.Sprintf("%.2f S", a.pui.bwin)},
-		[3]float64{0, 0, a.pui.bwin / padMaxSecs}, a.smpHot())
+	// 0.15.8: K1 START · K2 ZOOM (SHIFT: SCROLL) · K3 END, as on TRIM
+	k2l, k2v, k2n := "ZOOM", "ALL", 0.0
+	if total, known := a.browseTotal(); known && total > 0 {
+		v0, span := a.browseView(total)
+		k2v, k2n = clockFine(span), a.browseZoomN(total)
+		if a.shift {
+			k2l, k2v, k2n = "SCROLL", clockFine(v0), v0/math.Max(1e-6, total-span)
+		}
+		cutShow(1, a.browseKey(map[bool]string{false: "zoom", true: "scroll"}[a.shift]), k2n, nil)
+	}
+	mockKnobs(c, [3]string{"START", k2l, "END"}, [3]string{clockFine(a.pui.bstart), k2v, clockFine(a.pui.bstart + a.pui.bwin)},
+		[3]float64{0, k2n, 0}, a.smpHot())
 	a.uiBottom(c, "DATA: PICK  ·  PUSH: OPEN / ONTO THE PAD  ·  PADS: WHICH PAD")
 }
 

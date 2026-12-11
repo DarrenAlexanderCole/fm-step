@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.9 — SAMPLE SELECT gets the CUT knobs (11 Dec 2026)
+
+- **K1 START · K2 ZOOM · K3 END on the part of a file you take,** as on TRIM and RTS: K1 / K3
+  point into the view on screen (picked up, no jump), K2 zooms on the marker touched last
+  (down to a quarter second across the screen; SHIFT + K2 scrolls), SHIFT + K1 / K3 move finely.
+  K1 took a 50th of the part a click and K3 set how much was taken, both stalling at the knob's
+  stops; on a 20-minute MIXTAPE take you couldn't get near a hit. The wave now shows the view,
+  with a bar for where it is in the file.
+
 ## 0.15.8 — The CUT knobs: the sampler's markers go where the knob points (11 Dec 2026)
 
 - **K1 and K3 point into the view on screen.** On TRIM (IN / OUT) and in RTS (a slice's START /

@@ -138,6 +138,106 @@ func (a *app) trimSet(out bool, v float64) {
 	a.padsChanged()
 }
 
+// ---------------------------------------------------------------- SAMPLE SELECT
+
+// browseView: the stretch of the file on screen (seconds)
+func (a *app) browseView(total float64) (v0, span float64) {
+	span = a.pui.bvz
+	if span <= 0 || span >= total {
+		return 0, total
+	}
+	return math.Max(0, math.Min(total-span, a.pui.bv0)), span
+}
+
+// browseSpanMin: the closest zoom: a quarter second (some 4 ms a pixel)
+func browseSpanMin(total float64) float64 { return math.Min(total, 0.25) }
+
+func (a *app) browseZoomN(total float64) float64 {
+	_, span := a.browseView(total)
+	lo := browseSpanMin(total)
+	if total <= lo {
+		return 0
+	}
+	return math.Max(0, math.Min(1, math.Log(span/total)/math.Log(lo/total)))
+}
+
+func (a *app) browseKey(what string) string { return "browse:" + a.pui.bfor + ":" + what }
+
+// browseTotal: the picked file's length, if it is a sound and known
+func (a *app) browseTotal() (float64, bool) {
+	e, ok := a.browseSel()
+	if !ok || e.dir || e.kit {
+		return 0, false
+	}
+	return a.browseFile(e)
+}
+
+// browseCutKnob: SAMPLE SELECT's K1 START, K2 ZOOM (SHIFT: SCROLL), K3 END,
+// as on TRIM: K1 / K3 point into the view (it took a 50th of the part a
+// click, and K3 set how much was taken: both stalled at the knob's stops)
+func (a *app) browseCutKnob(path string, total float64, k, delta int) {
+	v0, span := a.browseView(total)
+	start, end := a.pui.bstart, a.pui.bstart+a.pui.bwin
+	const least = 0.05
+	set := func(s, e float64) {
+		e = math.Min(e, s+padMaxSecs)
+		a.pui.bstart, a.pui.bwin = s, math.Max(least, e-s)
+	}
+	switch {
+	case k == 1 && a.shift: // SCROLL
+		a.util.shiftUsed = true
+		if room := total - span; room > 1e-9 {
+			if n, ok := a.cutPick(k, delta, a.browseKey("scroll"), v0/room); ok {
+				a.pui.bv0 = n * room
+			}
+		}
+	case k == 1: // ZOOM on the marker touched last, where it is on screen
+		if n, ok := a.cutPick(k, delta, a.browseKey("zoom"), a.browseZoomN(total)); ok {
+			m := start
+			if a.pui.bend {
+				m = end
+			}
+			f := (m - v0) / span
+			if f < 0 || f > 1 {
+				f = 0.5
+			}
+			ns := total * math.Pow(browseSpanMin(total)/total, n)
+			a.pui.bvz, a.pui.bv0 = ns, m-f*ns
+			if ns >= total-1e-9 {
+				a.pui.bvz, a.pui.bv0 = 0, 0
+			}
+		}
+	case a.shift: // fine: a tenth of a pixel a click
+		a.util.shiftUsed = true
+		mv := float64(delta) * span / 1560
+		if k == 2 {
+			a.pui.bend = true
+			set(start, math.Max(start+least, math.Min(total, end+mv)))
+		} else {
+			a.pui.bend = false
+			set(math.Max(0, math.Min(end-least, start+mv)), end)
+		}
+	default: // the marker where the knob points in the view
+		out := k == 2
+		a.pui.bend = out
+		m := map[bool]float64{false: start, true: end}[out]
+		if m < v0 || m > v0+span { // off screen: the view comes to it first
+			a.pui.bv0 = m - span/2
+			v0, span = a.browseView(total)
+		}
+		a.pui.bv0 = v0 // the view holds still under the knob
+		key := a.browseKey(map[bool]string{false: "start", true: "end"}[out])
+		if n, ok := a.cutPick(k, delta, key, (m-v0)/span); ok {
+			t := v0 + n*span
+			if out {
+				set(start, math.Max(start+least, math.Min(total, t)))
+			} else {
+				set(math.Max(0, math.Min(end-least, t)), end)
+			}
+		}
+	}
+}
+
 // ---------------------------------------------------------------- RTS on a pad
 
 // prtsZoomTop: the closest RTS zoom: some 300 samples across the screen
