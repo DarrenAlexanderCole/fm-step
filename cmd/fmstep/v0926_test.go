@@ -155,7 +155,8 @@ func TestPads0927(t *testing.T) {
 		t.Fatal("env")
 	}
 	a.onButton(controls.BtnChop, true) // TRIM
-	a.smpKnob(2, -1)                   // 0.9.32: K3 moves OUT
+	a.lastCC[18] = 126                 // 0.15.8: K3 points OUT into the view (picked up at the end)
+	a.smpKnob(2, -1)
 	if a.pslot(4).Out >= 1 {
 		t.Fatal("trim OUT")
 	}
@@ -172,7 +173,7 @@ func TestPads0927(t *testing.T) {
 	a.shift = true
 	a.onButton(controls.BtnDataPush, true)
 	a.shift = false
-	if a.pslot(15).Path == "" || a.pslot(15).Start <= 0 || a.smp.view != smpBanks {
+	if a.pslot(15).Path == "" || a.pslot(15).Start <= 0 || a.smp.view != smpShaper || !a.in.prts { // 0.15.8: into the CUT editor
 		t.Fatalf("chop: %+v", a.pslot(15))
 	}
 	// ERASE + pad twice empties it

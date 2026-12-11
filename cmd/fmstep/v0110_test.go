@@ -551,11 +551,10 @@ func TestPadRtsSession(t *testing.T) {
 	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 17 {
 		t.Fatalf("slice 16 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
 	}
-	// 0.11.8: SHIFT + DATA zooms riding the playhead (FOLLOW)
+	// 0.11.8: zoom riding the playhead (FOLLOW; 0.15.8: SHIFT + PUSH)
 	a.in.prtsGrab = 0
 	a.shift = true
-	a.smpData(1)
-	a.smpData(1)
+	a.smpPush()
 	a.shift = false
 	v0, v1 := a.prtsView()
 	if a.in.prtsZoom != 4 || !a.in.prtsFollow || math.Abs((v1-v0)-2) > 1e-6 || a.prtsNow() < v0 || a.prtsNow() > v1 {

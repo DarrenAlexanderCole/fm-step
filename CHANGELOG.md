@@ -2,6 +2,27 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.8 — The CUT knobs: the sampler's markers go where the knob points (11 Dec 2026)
+
+- **K1 and K3 point into the view on screen.** On TRIM (IN / OUT) and in RTS (a slice's START /
+  END), the knob's whole travel is the stretch of sound on screen: the marker goes where the
+  knob points, picked up like the other knobs (it moves once the knob reaches it, no jump). The
+  markers moved a step a click, so a knob at its end stop could take a marker no further; that
+  is what made the sampler's TRIM hard to use.
+- **K2 is ZOOM, on the marker you touched last.** That marker stays where it is on screen, so
+  its knob still holds it and the same turn now moves it finer. In close it shows some 300
+  samples across the screen. **SHIFT + K2 scrolls** along the sound.
+- **Fine moves:** SHIFT + K1 / K3 take small steps; DATA nudges the marker a pixel (SHIFT +
+  DATA on TRIM: one sample). PUSH shows the whole sound on TRIM, and sets the grabbed mark and
+  plays its slice in RTS.
+- **Moved:** TRIM's SNAP (zero crossings) is SHIFT + RIGHT. RTS's SNAP is SHIFT + DATA, and its
+  FOLLOW (the view riding the playhead) is SHIFT + PUSH, as on TRIM. TRIM's wave HEIGHT knob is
+  gone.
+- **CHOP opens the CUT editor.** SHIFT + PUSH in SAMPLE SELECT puts the part on pad 1 with 16
+  equal slices over the bank's pads and opens RTS on it: every pad plays its slice at once, and
+  K1 / K3 move the cuts before you keep them (LEFT). Pad 1 takes slice 1 when you leave. It
+  made 16 fixed pieces, each trimmed on its own.
+
 ## 0.15.7 — In RTS, the pad holding the sound is slice 1 (11 Dec 2026)
 
 - **The pad you start RTS on can be a slice, so pad 1 is slice 1.** It was refused ("THAT PAD

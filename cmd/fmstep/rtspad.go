@@ -558,17 +558,19 @@ func (a *app) prtsData(d int) {
 		a.prtsMove(a.in.prtsGrab, float64(d)*(v1-v0)/284)
 		return
 	}
-	follow := a.shift && a.in.prtsGrab == 0 // grabbed, SHIFT + DATA zooms on the mark
-	if follow {
+	if a.shift { // 0.15.8: SHIFT + DATA: SNAP (K2 zooms now; FOLLOW is SHIFT + PUSH)
 		a.util.shiftUsed = true
+		a.rtsSnapKnob(d * 6)
+		return
 	}
+	follow := a.in.prtsFollow
 	z := a.in.prtsZoom
 	if z < 1 {
 		z = 1
 	}
 	pv0, pv1 := a.prtsView() // 0.12.9: a moved view zooms around its middle
 	if d > 0 {
-		z = math.Min(prtsZoomMax, z*2)
+		z = math.Min(a.prtsZoomTop(), z*2)
 	} else {
 		z = math.Max(1, z/2)
 	}
@@ -580,8 +582,6 @@ func (a *app) prtsData(d int) {
 	a.say(fmt.Sprintf("ZOOM %.0fx%s", z, map[bool]string{true: "  ·  FOLLOW: THE VIEW RIDES THE PLAYHEAD", false: ""}[follow]))
 	a.dirty = true
 }
-
-const prtsZoomMax = 32
 
 // prtsView (0.11.5): the stretch of the sound on screen (seconds into the
 // played part), from the zoom
@@ -907,24 +907,32 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 		}
 		st, en, sv, ev = fmtSecs(marks[k].secs), fmtSecs(e), marks[k].secs/length, e/length
 	}
-	kl := [3]string{"START", "SNAP", "END"}
-	k2v, k2n := fmt.Sprintf("%s  %.0f", sn, bpm), float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1)
-	if a.in.prtsZoom > 1 && !a.shift { // 0.12.9: zoomed in: K2 moves the view (SHIFT: SNAP)
-		v0, v1 := a.prtsView()
-		kl[1], k2v, k2n = "MOVE", fmtSecs(v0), v0/math.Max(1e-6, length-(v1-v0))
+	// 0.15.8: K1 / K3 point into the view; K2 ZOOM (SHIFT: SCROLL); SNAP on SHIFT + DATA
+	kl := [3]string{"START", "ZOOM", "END"}
+	k2v, k2key, k2n := fmt.Sprintf("%.0fx  ·  SNAP %s", math.Max(1, a.in.prtsZoom), sn), fmt.Sprintf("prts%d:zoom", src), a.prtsZoomN()
+	if a.shift {
+		room := length - (v1 - v0)
+		kl[1], k2v, k2key, k2n = "SCROLL", fmtSecs(v0), fmt.Sprintf("prts%d:scroll", src), v0/math.Max(1e-6, room)
 	}
+	if span := v1 - v0; span > 0 && len(marks) > 0 {
+		sv, ev = (sv*length-v0)/span, (ev*length-v0)/span
+		k := max(0, a.prtsPickIdx(a.prtsSorted()))
+		cutShow(0, fmt.Sprintf("prts%d:1:%d", src, k), sv, &markLine{gx0, y0 + hh - 16, gx1, y0 + hh - 16, true})
+		cutShow(2, fmt.Sprintf("prts%d:2:%d", src, k), ev, &markLine{gx0, y0 + 12, gx1, y0 + 12, true})
+	}
+	cutShow(1, k2key, k2n, nil)
 	if a.in.prtsGrab == 1 {
 		kl[0] = "START  [DATA]"
 	} else if a.in.prtsGrab == 2 {
 		kl[2] = "END  [DATA]"
 	}
 	mockKnobs(c, kl, [3]string{st, k2v, en}, [3]float64{sv, k2n, ev}, a.smpHot())
-	hint := "SLICE PAD: PLAY  ·  EMPTY PAD: CUT  ·  ERASE + PAD: CLEAR  ·  K1 / K3  ·  DATA: ZOOM"
+	hint := "SLICE PAD: PLAY  ·  EMPTY PAD: CUT  ·  ERASE + PAD: CLEAR  ·  K2 ZOOM  ·  SHIFT + DATA: SNAP"
 	if !a.in.prtsTake && len(marks) > 0 {
-		hint = "PAD: PLAY FROM IT  ·  K1 START  ·  K3 END  ·  DATA: ZOOM  ·  SHIFT + DATA: FOLLOW"
+		hint = "PAD: PLAY IT  ·  K1 START  ·  K2 ZOOM  ·  K3 END  ·  SHIFT + DATA: SNAP  ·  SHIFT + PUSH: FOLLOW"
 	}
 	if a.in.prtsGrab != 0 { // 0.11.8
-		hint = "DATA: MOVE IT  ·  K1 / K3: FINE  ·  PUSH: SET IT  ·  SHIFT + DATA: ZOOM  ·  PADS: PLAY"
+		hint = "DATA: NUDGE IT  ·  SHIFT + K1 / K3: FINE  ·  PUSH: SET + PLAY  ·  PADS: PLAY"
 	}
 	a.uiBottom(c, hint)
 }
