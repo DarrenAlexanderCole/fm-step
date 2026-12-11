@@ -127,7 +127,9 @@ func TestChopOpensCutEditor(t *testing.T) {
 	wav := filepath.Join(t.TempDir(), "break.wav")
 	writeDrumWav(t, wav, 4, []float64{0.5, 1, 1.5, 2}, false)
 	a.pui.bstart, a.pui.bwin = 0, 3.2
+	a.char["cut_make"], a.char["cut_even"] = makeEven, 2 // 16 even (0.16.0: it opens in MAKE)
 	a.browseChop(wav)
+	a.smpPush() // keep
 	src := a.slotIdx(0)
 	if !a.in.prts || a.in.prtsSrc != src || len(a.in.prtsMarks) != 16 || a.pui.page != pageTrim {
 		t.Fatalf("editor: prts %t src %d marks %d page %d", a.in.prts, a.in.prtsSrc, len(a.in.prtsMarks), a.pui.page)

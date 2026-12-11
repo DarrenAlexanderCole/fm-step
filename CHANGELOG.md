@@ -2,6 +2,21 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.0 — MAKE: chop a break on its hits (11 Dec 2026)
+
+- **CHOP cuts on the hits.** SHIFT + PUSH in SAMPLE SELECT opens the CUT editor in **MAKE**,
+  with the part cut where its drum hits start, each slice just ahead of its attack on a zero
+  crossing (as SNAP HIT puts a tap). The pads play the slices at once.
+- **MAKE**, MIDDLE in the editor (RTS on a pad): **K1** picks the way, **HITS**, **EVEN** (4 / 8
+  / 16 / 32 equal slices) or **GRID** (1 bar to 1/16 at the tempo), and **K2** its amount
+  (HITS: SENSITIVITY). The slices change as you turn. MIDDLE or PUSH keeps them; then K1 / K3
+  fix any one. The way you used last is kept for next time.
+- Slices go onto the pads from the sound's own pad on (pad 1 for a CHOP), on into the next
+  banks, 64 at most. Pads a re-cut leaves are emptied. Slices take the sound's MUTE GROUP, so a
+  CHOP's slices cut each other as before.
+- On made-up breaks of kicks, snares, hats and soft hits at 70%, 93-100% of the hits were cut
+  on, and none on nothing; the misses are the quietest, which a higher SENSITIVITY takes.
+
 ## 0.15.9 — SAMPLE SELECT gets the CUT knobs (11 Dec 2026)
 
 - **K1 START · K2 ZOOM · K3 END on the part of a file you take,** as on TRIM and RTS: K1 / K3

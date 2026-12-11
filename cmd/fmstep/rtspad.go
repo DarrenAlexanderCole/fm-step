@@ -104,6 +104,9 @@ func (a *app) prtsToggle() {
 		a.say("SLICES CLEARED  ·  TAP A PAD: IT PLAYS FROM IN, SLICE 1 ON THAT PAD")
 		a.log("PRTS_CLEAR src=%s", slotName(a.in.prtsSrc))
 	case a.in.prts:
+		if a.in.prtsMake {
+			a.makeKeep()
+		}
 		a.prtsFold()
 		a.in.prts, a.in.prtsMarks, a.in.prtsSend = false, nil, false
 		a.say("RTS OFF  ·  ITS SLICES ARE KEPT  ·  LEFT: BACK TO THEM")
@@ -468,6 +471,9 @@ func (a *app) prtsAssign(k, slot int) {
 	a.padAssign(slot, src.Path, st, ln)
 	s := a.pslot(slot)
 	s.Pitch, s.Fine = src.Pitch, src.Fine // it sounds as it did while you cut it
+	if src.Group > 0 {                    // 0.16.0: and cuts the others as the sound's pad does (CHOP: MUTE GROUP 1)
+		s.Group = src.Group
+	}
 	a.padSend(slot)
 }
 
@@ -730,6 +736,12 @@ func (a *app) prtsEnd() {
 		a.prtsDone()
 	}
 	if a.in.prts {
+		if a.in.prtsMake || a.in.prtsEdit { // 0.16.0: slices not yet on their pads
+			a.in.prtsEditAt = time.Now().Add(-time.Second)
+			a.in.prtsTake = false
+			a.prtsTick()
+			a.in.prtsMake = false
+		}
 		a.prtsFold()
 	}
 	a.in.prts, a.in.prtsMarks, a.in.prtsSend, a.in.prtsGrab = false, nil, false, 0
@@ -742,7 +754,10 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	src := a.in.prtsSrc
 	s := a.pslot(src)
 	col := tcol(a.sampleTrack())
-	lg, on := [3]string{"RTS", "", ""}, 0
+	lg, on := [3]string{"RTS", "MAKE", ""}, 0
+	if a.in.prtsMake {
+		on = 1
+	}
 	if a.shift { // 0.11.3 (0.11.7: while it plays too)
 		lg = [3]string{"RTS", "SEND", "SEND ALL"}
 	}
@@ -926,13 +941,25 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	} else if a.in.prtsGrab == 2 {
 		kl[2] = "END  [DATA]"
 	}
-	mockKnobs(c, kl, [3]string{st, k2v, en}, [3]float64{sv, k2n, ev}, a.smpHot())
+	vals, ns := [3]string{st, k2v, en}, [3]float64{sv, k2n, ev}
+	if a.in.prtsMake { // 0.16.0: K1 how, K2 how much
+		kl, vals = [3]string{"MAKE", a.makeAmountName(), ""}, [3]string{makeNames[a.makeMode()], a.makeAmountText(), ""}
+		mh := float64(a.makeMode()) / float64(len(makeNames)-1)
+		ns = [3]float64{mh, a.makeAmountN(), 0}
+		knobShow[2], markAt[0], markAt[2] = knobTarget{}, markLine{}, markLine{}
+		cutShow(0, fmt.Sprintf("make%d:how", src), mh, nil)
+		cutShow(1, fmt.Sprintf("make%d:%d", src, a.makeMode()), a.makeAmountN(), nil)
+	}
+	mockKnobs(c, kl, vals, ns, a.smpHot())
 	hint := "SLICE PAD: PLAY  ·  EMPTY PAD: CUT  ·  ERASE + PAD: CLEAR  ·  K2 ZOOM  ·  SHIFT + DATA: SNAP"
 	if !a.in.prtsTake && len(marks) > 0 {
 		hint = "PAD: PLAY IT  ·  K1 START  ·  K2 ZOOM  ·  K3 END  ·  SHIFT + DATA: SNAP  ·  SHIFT + PUSH: FOLLOW"
 	}
 	if a.in.prtsGrab != 0 { // 0.11.8
 		hint = "DATA: NUDGE IT  ·  SHIFT + K1 / K3: FINE  ·  PUSH: SET + PLAY  ·  PADS: PLAY"
+	}
+	if a.in.prtsMake {
+		hint = "MAKE  ·  K1 HITS / EVEN / GRID  ·  K2 " + a.makeAmountName() + "  ·  PADS: PLAY  ·  MIDDLE: KEEP"
 	}
 	a.uiBottom(c, hint)
 }

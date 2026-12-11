@@ -129,6 +129,8 @@ type inState struct {
 	prtsSrc     int       // the pad played (slot)
 	prtsStart   time.Time // when it started
 	prtsMarks   []rtsMark // secs: into the played part, at the pad's own speed
+	prtsMake    bool      // 0.16.0: MAKE (cutmake.go): K1 / K2 cut the slices
+	makeScan    *hitScan  // HITS: the sound's level, read once
 	prtsSel     int       // 0.11.3: the slice DATA picked (in time order)
 	prtsSend    bool      // SHIFT + middle: the next pad tapped gets the picked slice
 	prtsBase    float64   // 0.11.4: where in the sound it was at prtsStart (a retrigger jumps back)

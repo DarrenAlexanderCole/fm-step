@@ -170,9 +170,11 @@ func TestPads0927(t *testing.T) {
 	// SHIFT + push: chop over bank A
 	a.samplerOpen(smpTape)
 	a.pui.bidx = 2
+	a.char["cut_make"], a.char["cut_even"] = makeEven, 2 // 0.16.0: 16 even (HITS by default), kept with PUSH
 	a.shift = true
 	a.onButton(controls.BtnDataPush, true)
 	a.shift = false
+	a.onButton(controls.BtnDataPush, true)
 	if a.pslot(15).Path == "" || a.pslot(15).Start <= 0 || a.smp.view != smpShaper || !a.in.prts { // 0.15.8: into the CUT editor
 		t.Fatalf("chop: %+v", a.pslot(15))
 	}

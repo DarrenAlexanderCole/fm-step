@@ -304,6 +304,8 @@ func (a *app) smpScreen(b int) {
 		if a.in.prts && b != 0 { // 0.11.1: in RTS on a pad only LEFT does (done / off); 0.11.3: SHIFT + middle / right send
 			if a.shift {
 				a.prtsShiftButton(b)
+			} else if b == 1 { // 0.16.0: MAKE
+				a.makeToggle()
 			}
 			return
 		}
@@ -393,6 +395,10 @@ func (a *app) smpPush() {
 	if a.in.prts && a.smp.view == smpShaper { // 0.11.8: RTS on a pad: PUSH sets the grabbed mark
 		if a.shift { // 0.15.8: SHIFT + PUSH: FOLLOW, as on TRIM
 			a.prtsFollowToggle()
+			return
+		}
+		if a.in.prtsMake { // 0.16.0: keep what MAKE cut
+			a.makeKeep()
 			return
 		}
 		a.prtsPush()
@@ -774,6 +780,10 @@ func (a *app) smpKnob(k, delta int) {
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
 	case pageTrim: // 0.15.8: K1 IN, K2 ZOOM (SHIFT: SCROLL), K3 OUT (cutknobs.go)
 		if a.in.prts { // 0.11.1 RTS on the pad: the same knobs on START / END
+			if a.in.prtsMake { // 0.16.0: MAKE: K1 how, K2 how much
+				a.makeKnob(k, delta)
+				return
+			}
 			a.prtsCutKnob(k, delta)
 			return
 		}
@@ -1175,35 +1185,24 @@ func (a *app) browseLoad(chop bool) {
 	a.samplerOpen(smpShaper)
 }
 
-// browseChop (0.15.8): SHIFT + PUSH: the part onto pad 1 and 16 equal slices
+// browseChop (0.15.8): SHIFT + PUSH: the part onto pad 1, cut into slices
 // over the bank's pads, opened in the CUT editor (RTS on pad 1, TRIM): the
 // slices play from their pads at once, and K1 / K3 move their starts and
 // ends before you keep them. Pad 1 takes slice 1 when RTS ends (it was 16
-// fixed pieces, each trimmed on its own).
+// fixed pieces, each trimmed on its own). 0.16.0: it opens in MAKE, cut on
+// the hits (or the way used last).
 func (a *app) browseChop(path string) {
 	a.prtsEnd()
 	src := a.slotIdx(0)
 	a.padAssign(src, path, a.pui.bstart, a.pui.bwin)
 	s := a.pslot(src)
-	s.Group = 1 // 0.9.43: the chops of a break cut each other (MUTE GROUP 1; SHIFT + K3 on ENV)
-	piece := a.pui.bwin / 16
-	s.Slices = make([]padCut, 16)
-	for p := range s.Slices {
-		s.Slices[p] = padCut{float64(p) * piece, a.slotIdx(p)}
-	}
+	s.Group = 1 // 0.9.43: the chops of a break cut each other (MUTE GROUP 1; SHIFT + K3 on ENV; the slices take it)
 	a.padSend(src)
 	a.smp.sel = 0
 	a.samplerOpen(smpShaper)
 	a.pui.page = pageTrim
-	a.prtsToggle() // RTS on pad 1, its 16 slices kept
-	for k := 1; k < 16; k++ {
-		sl := a.slotIdx(k)
-		a.prtsAssign(k, sl)
-		a.pslot(sl).Group = 1
-		a.padSend(sl)
-	}
-	a.paintPads()
-	a.say(fmt.Sprintf("CHOPPED INTO 16 ON BANK %s  ·  PADS PLAY THEM  ·  K1 START  ·  K2 ZOOM  ·  K3 END  ·  LEFT: KEEP", bankName(a.pads.bank)))
+	a.prtsToggle() // RTS on pad 1 ...
+	a.makeToggle() // 0.16.0: ... cut the way MAKE was set last (HITS at first)
 	a.log("CHOP_EDIT src=%s path=%s start=%.3f len=%.3f", slotName(src), path, a.pui.bstart, a.pui.bwin)
 }
 
