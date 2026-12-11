@@ -2,6 +2,14 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.6 — An RTS slice's pad plays just that slice (11 Dec 2026)
+
+- **A slice plays to the next slice's start, not to the end of the sound.** In RTS on a pad,
+  hitting a slice's pad played the sound from that slice on to the very end. Now it stops where
+  the next slice starts (the engine ends it there, with a 3 ms fade). The last slice plays to
+  the end, or to where K3 has brought its END in. Tapping an empty pad while a slice plays
+  still cuts it in two.
+
 ## 0.15.5 — RTS cuts land on the hit you heard; SNAP HIT (11 Dec 2026)
 
 - **RTS cuts where you heard the sound, not 20-40 ms after it.** A tap took its time from

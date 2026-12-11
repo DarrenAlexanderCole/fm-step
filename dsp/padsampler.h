@@ -58,6 +58,7 @@ struct PadVoice {
   bool keyed = false;  // (a keyed voice is chocked only by its own key)
   double s0 = -1, s1 = -1;  // 0.9.55: the IN / OUT it plays (trim moves reach it at the next hit / loop)
   double p0 = 0;            // 0.15.5: where it started (PN's seconds past IN, in frames)
+  double pe = 0;            // 0.15.6: where it stops (frames past IN; 0: OUT): an RTS slice ends at the next
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
@@ -366,6 +367,7 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
         else { v.on = false; break; }
       }
       if (v.rel == 0 && v.mode == 0 && p.r > 0.006f && (span - v.pos) / rate <= p.r * kSR) PadRelease(v, p.r);
+      if (v.rel == 0 && v.pe > 0 && v.pos >= v.pe - 0.003 * kSR * rate) PadRelease(v, 0.003f);  // 0.15.6: gone by the slice's end
       if (v.rel > 0) { v.env -= v.rel; if (v.env <= 0) { v.on = false; break; } }
       else {
         float tt = (float)v.t;
@@ -434,9 +436,12 @@ static bool PadHandle(const Cmd& c) {
   switch (c.op) {
     case OP_PN:
       PadOn(c.i[0], c.f[0]);
-      if (c.f[1] > 0)
+      if (c.f[1] > 0 || c.f[2] > c.f[1])
         for (auto& v : g_pv)
-          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) v.pos = v.p0 = (double)c.f[1] * kSR;  // the voice just started
+          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) {  // the voice just started
+            v.pos = v.p0 = (double)c.f[1] * kSR;
+            if (c.f[2] > c.f[1]) v.pe = (double)c.f[2] * kSR, v.mode = 0;  // a slice: once through, to its end
+          }
       return true;
     case OP_PSTAMP: {
       const unsigned w = g_stamp_w.load(std::memory_order_relaxed);
@@ -475,9 +480,9 @@ static bool PadHandle(const Cmd& c) {
 
 // command thread. -1: not ours · 0: done here · 1: queued for the audio thread
 static int PadParse(const char* op, const char* a, Cmd* c) {
-  if (!strcmp(op, "PN")) {  // PN <slot> <vel> [<seconds past IN>] (0.11.4: start inside the sound, RTS retrigger)
-    c->op = OP_PN; c->f[1] = 0;
-    return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) >= 2;
+  if (!strcmp(op, "PN")) {  // PN <slot> <vel> [<seconds past IN> [<seconds past IN it stops>]] (0.11.4: start inside the sound, RTS retrigger; 0.15.6: stop)
+    c->op = OP_PN; c->f[1] = c->f[2] = 0;
+    return sscanf(a, "%d %f %f %f", &c->i[0], &c->f[0], &c->f[1], &c->f[2]) >= 2;
   }
   if (!strcmp(op, "PSTAMP")) { c->op = OP_PSTAMP; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) == 2; }  // 0.15.5
   if (!strcmp(op, "PO")) { c->op = OP_PO; return sscanf(a, "%d", &c->i[0]) == 1; }

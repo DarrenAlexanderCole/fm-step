@@ -124,22 +124,23 @@ type inState struct {
 	stampTag   int             // the last tag asked
 	stampGot   map[int]float64 // answers not yet used (by tag)
 	// 0.11.1 RTS on a pad (rtspad.go): the pad's own sound plays, taps cut it
-	prts       bool      // armed (TRIM's left button)
-	prtsTake   bool      // the sound is playing and taps cut it
-	prtsSrc    int       // the pad played (slot)
-	prtsStart  time.Time // when it started
-	prtsMarks  []rtsMark // secs: into the played part, at the pad's own speed
-	prtsSel    int       // 0.11.3: the slice DATA picked (in time order)
-	prtsSend   bool      // SHIFT + middle: the next pad tapped gets the picked slice
-	prtsBase   float64   // 0.11.4: where in the sound it was at prtsStart (a retrigger jumps back)
-	prtsCur    int       // the slot of the slice playing now (its pad again: retrigger)
-	prtsEditAt time.Time // K1 / K3 moved a point: the pads follow once it settles
-	prtsEdit   bool
-	prtsZoom   float64 // 0.11.5: DATA zooms the wave (1 = all of it)
-	prtsPan    float64 // 0.12.9: where K2 moved the zoomed view (seconds) ...
-	prtsPanOn  bool    // ... until a mark is grabbed
-	prtsGrab   int     // 0.11.8: the mark DATA moves: 0 none, 1 START (K1), 2 END (K3)
-	prtsFollow bool    // 0.11.8: the view rides the playhead (SHIFT + DATA)
+	prts        bool      // armed (TRIM's left button)
+	prtsTake    bool      // the sound is playing and taps cut it
+	prtsSrc     int       // the pad played (slot)
+	prtsStart   time.Time // when it started
+	prtsMarks   []rtsMark // secs: into the played part, at the pad's own speed
+	prtsSel     int       // 0.11.3: the slice DATA picked (in time order)
+	prtsSend    bool      // SHIFT + middle: the next pad tapped gets the picked slice
+	prtsBase    float64   // 0.11.4: where in the sound it was at prtsStart (a retrigger jumps back)
+	prtsPlayEnd float64   // 0.15.6: where the slice playing stops (seconds into the played part)
+	prtsCur     int       // the slot of the slice playing now (its pad again: retrigger)
+	prtsEditAt  time.Time // K1 / K3 moved a point: the pads follow once it settles
+	prtsEdit    bool
+	prtsZoom    float64 // 0.11.5: DATA zooms the wave (1 = all of it)
+	prtsPan     float64 // 0.12.9: where K2 moved the zoomed view (seconds) ...
+	prtsPanOn   bool    // ... until a mark is grabbed
+	prtsGrab    int     // 0.11.8: the mark DATA moves: 0 none, 1 START (K1), 2 END (K3)
+	prtsFollow  bool    // 0.11.8: the view rides the playhead (SHIFT + DATA)
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }

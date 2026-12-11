@@ -273,18 +273,30 @@ func (a *app) prtsOrder() []rtsMark {
 	return ms
 }
 
-// prtsPlayFrom (0.11.5): the sound plays from slice k's start to the end
+// prtsPlayFrom (0.11.5): the sound plays from slice k's start. 0.15.6: to
+// its end only, the next slice's start (it played on to the end of the
+// sound); the last slice to the end, or where K3 brought its END in. An
+// empty pad tapped as it plays still cuts it in two.
 func (a *app) prtsPlayFrom(k int) {
 	ms := a.prtsOrder()
 	if k < 0 || k >= len(ms) {
 		return
 	}
 	m := ms[k]
+	_, end, _ := a.prtsRegion()
+	if e := a.pslot(a.in.prtsSrc).SliceEnd; e > m.secs && e < end { // the last slice's END (prtsEndT skips it mid-pass)
+		end = e
+	}
+	if k+1 < len(ms) {
+		end = ms[k+1].secs
+	}
 	was := a.in.prtsTake
-	a.in.prtsTake, a.in.prtsStart, a.in.prtsBase = true, time.Now(), m.secs
+	a.in.prtsTake, a.in.prtsStart, a.in.prtsBase, a.in.prtsPlayEnd = true, time.Now(), m.secs, end
 	a.in.prtsCur, a.in.prtsSel = m.slot, k
 	if a.dsp != nil {
-		if m.secs > 0 {
+		if _, length, _ := a.prtsRegion(); end < length-0.001 {
+			a.dsp.send("PN %d 1 %.4f %.4f", a.in.prtsSrc, m.secs, end)
+		} else if m.secs > 0 {
 			a.dsp.send("PN %d 1 %.4f", a.in.prtsSrc, m.secs)
 		} else {
 			a.dsp.send("PN %d 1", a.in.prtsSrc)
@@ -385,6 +397,9 @@ func (a *app) prtsTick() {
 		return
 	}
 	_, length, rate := a.prtsRegion()
+	if end := a.in.prtsPlayEnd; end > 0 && end < length { // 0.15.6: the slice playing has ended
+		length = end
+	}
 	if a.in.prtsBase+time.Since(a.in.prtsStart).Seconds()*rate >= length+0.02 {
 		a.prtsDone()
 	}
