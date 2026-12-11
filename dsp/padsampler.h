@@ -10,7 +10,9 @@
 // Commands:
 //   PLOAD <slot> <start_s> <len_s> <path>   load part of a WAV (len 0 = to the end, max 20 s)
 //   PCLR <slot>                             empty the slot
-//   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group> [<trim>]]
+//   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group> [<trim> [<voices> [<role>]]]]
+//                                           0.16.1: voices 1 (MONO: a hit cuts the pad's last) .. 8 (POLY: they ring on);
+//                                           role in its MUTE GROUP: 0 both, 1 MASTER (cuts, isn't cut), 2 RECEIVE (is cut, doesn't cut)
 //                                           in / out 0..1 of the sound; mode 0 one-shot, 1 gate, 2 loop, 3 one-shot loop (0.9.48: a hit starts it looping, the next hit stops it)
 //   PN <slot> <vel> · PO <slot>             play / let go
 //   PTRK <t|-1>                             track t's notes play slots (note n = slot n)
@@ -25,6 +27,7 @@
 #include <thread>
 
 #include "padfx.h"  // 0.9.46: MOD, DELAY, REVERB per pad and per sample track
+#include "padchoke.h"  // 0.16.1: which voices a hit lets go
 
 static const int kSlots = kPadSlots, kPadVoices = 16;  // 0.11.0: slot = track * 128 + bank * 16 + pad
 static const long kPadMaxFrames = 300L * 48000;  // 0.9.48: 5 minutes (was 20 s); pages are only used as written
@@ -36,6 +39,8 @@ struct PadSet {
   int rev = 0;
   float trim = 1;  // 0.15.3: a MIXTAPE take's make-up (it comes back at the level it was recorded)
   int group = 0;  // 0.9.43 MUTE GROUP: 0 off, 1-8: a pad cuts the others of its group on its track (0.11.0: across its 8 banks)
+  int voices = 1;  // 0.16.1: 1 MONO; 2-8 POLY: hits ring on, the oldest let go past that many
+  int role = 0;    // 0.16.1: in the MUTE GROUP: 0 both, 1 MASTER (cuts the others, isn't cut), 2 RECEIVE (is cut, doesn't cut)
 };
 static PadSet g_pset[kSlots];  // written by the command thread, read by audio (floats: a torn read is harmless)
 
@@ -201,10 +206,20 @@ static void PadOn(int slot, float vel) {
     for (auto& v : g_pv) if (v.on && v.slot == slot && v.mode == 3 && v.held && v.rel == 0) { v.held = false; PadRelease(v, g_pset[slot].r); was = true; }
     if (was) return;
   }
-  for (auto& v : g_pv) if (v.on && v.slot == slot) PadRelease(v, 0.005f);  // choke
-  if (const int grp = g_pset[slot].group) {  // 0.9.43 MUTE GROUP: the others of the group, same track (0.11.0: all its banks)
+  const PadSet& ps = g_pset[slot];
+  // 0.16.1 (padchoke.h): MONO cuts the pad's last; its MUTE GROUP's others by their roles
+  for (auto& v : g_pv)
+    if (v.on && PadCuts(slot, ps.group, ps.role, ps.voices, v.slot, g_pset[v.slot].group, g_pset[v.slot].role))
+      PadRelease(v, v.slot == slot ? 0.005f : 0.004f);
+  if (ps.voices > 1) {  // POLY: they ring on; past its count the oldest goes
+    int n = 0;
+    PadVoice* old = nullptr;
     for (auto& v : g_pv)
-      if (v.on && v.slot != slot && v.slot / 128 == slot / 128 && g_pset[v.slot].group == grp) PadRelease(v, 0.004f);
+      if (v.on && v.slot == slot && v.rel == 0 && !v.keyed) {
+        ++n;
+        if (!old || v.age < old->age) old = &v;
+      }
+    if (old && n >= ps.voices) PadRelease(*old, 0.005f);
   }
   PadVoice* best = nullptr;
   for (auto& v : g_pv) if (!v.on) { best = &v; break; }
@@ -511,9 +526,9 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PWATCH")) { int s2 = -1; sscanf(a, "%d", &s2); g_pwatch.store(s2 >= 0 && s2 < kSlots ? s2 : -1); g_ppos.store(-1.0f); return 0; }  // 0.13.1
   if (!strcmp(op, "PMUTE")) { int s2 = -1, m = 0; if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) g_pmute[s2].store(m != 0); return 0; }
   if (!strcmp(op, "PSET")) {
-    int s, mode, rev, grp = 0;
+    int s, mode, rev, grp = 0, vo = 1, ro = 0;
     float in, out, at, dt, su, rt, pi, fi, lv, pn, tr = 1;
-    if (sscanf(a, "%d %f %f %f %f %f %f %d %f %f %f %f %d %d %f", &s, &in, &out, &at, &dt, &su, &rt, &mode, &pi, &fi, &lv, &pn, &rev, &grp, &tr) >= 13 && s >= 0 && s < kSlots) {
+    if (sscanf(a, "%d %f %f %f %f %f %f %d %f %f %f %f %d %d %f %d %d", &s, &in, &out, &at, &dt, &su, &rt, &mode, &pi, &fi, &lv, &pn, &rev, &grp, &tr, &vo, &ro) >= 13 && s >= 0 && s < kSlots) {
       PadSet& p = g_pset[s];
       p.in = std::max(0.0f, std::min(0.999f, in)); p.out = std::max(p.in + 0.001f, std::min(1.0f, out));
       p.a = std::max(0.0005f, std::min(4.0f, at * 0.001f)); p.d = std::max(0.0f, std::min(8.0f, dt * 0.001f));
@@ -522,6 +537,8 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       p.level = std::max(0.0f, std::min(2.0f, lv)); p.pan = std::max(0.0f, std::min(1.0f, pn)); p.rev = rev != 0;
       p.group = std::max(0, std::min(8, grp));
       p.trim = std::max(0.0f, std::min(16.0f, tr));
+      p.voices = std::max(1, std::min(8, vo));
+      p.role = std::max(0, std::min(2, ro));
     }
     return 0;
   }

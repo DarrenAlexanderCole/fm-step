@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.1 — VOICES and choke roles: MONO / POLY, MASTER / RECEIVE (11 Dec 2026)
+
+- **VOICES per pad (SHIFT + K1 on ENV):** MONO, as every pad was (a hit cuts the pad's last),
+  or POLY 2 / 4 / 8: its hits ring on over each other (cymbals, long one-shots, rolls), the
+  oldest let go past that many.
+- **A pad's role in its MUTE GROUP (SHIFT + LEFT on ENV):** BOTH, as before (it cuts the others
+  and they cut it); **MASTER**, it cuts the others and nothing cuts it; **RECEIVE**, the others
+  cut it and it cuts none. Hi-hats: the closed hat MASTER, the open hat RECEIVE, and the open
+  hat stops when the closed one plays, never the other way round.
+- Both stay with the kit and with the pad when it gets a new sound. The engine's rules are in
+  dsp/padchoke.h, and a test builds and checks them on the Mac and in CI.
+
 ## 0.16.0 — MAKE: chop a break on its hits (11 Dec 2026)
 
 - **CHOP cuts on the hits.** SHIFT + PUSH in SAMPLE SELECT opens the CUT editor in **MAKE**,

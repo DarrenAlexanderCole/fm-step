@@ -338,6 +338,18 @@ func (a *app) smpScreen(b int) {
 		case pageEnv:
 			switch b {
 			case 0:
+				if a.shift { // 0.16.1: its role in the MUTE GROUP
+					a.util.shiftUsed = true
+					if s.Group == 0 {
+						a.say("NO MUTE GROUP  ·  SHIFT + K3 PUTS THE PAD IN ONE FIRST")
+						break
+					}
+					s.Role = (s.Role + 1) % len(roleNames)
+					a.padSend(i)
+					a.padsChanged()
+					a.say(fmt.Sprintf("%s IN MUTE GROUP %s: %s  ·  %s", slotName(i), groupName(s.Group), roleNames[s.Role], roleHint[s.Role]))
+					break
+				}
 				s.Env.Mode = (s.Env.Mode + 1) % len(smpMotions)
 				a.padSend(i)
 				a.padsChanged()
@@ -761,6 +773,19 @@ func (a *app) smpKnob(k, delta int) {
 			}
 		}
 		switch {
+		case k == 0 && a.shift: // 0.16.1 VOICES: MONO, POLY 2 / 4 / 8
+			vi := 0
+			for j, n := range padVoices {
+				if max(1, s.Poly) >= n {
+					vi = j
+				}
+			}
+			v := float64(vi) / float64(len(padVoices)-1)
+			pick("V", &v)
+			if n := padVoices[int(math.Round(v*float64(len(padVoices)-1)))]; n != max(1, s.Poly) {
+				s.Poly = n
+				a.say(slotName(i) + " " + voicesName(n) + map[bool]string{true: "  ·  A HIT CUTS ITS LAST", false: "  ·  ITS HITS RING ON"}[n == 1])
+			}
 		case k == 0:
 			pick("A", &e.A)
 		case k == 1 && a.shift:
@@ -1514,14 +1539,25 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 	vals := [3]string{msText(envAms(e.A)), msText(envDms(e.D)), msText(envRms(e.R))}
 	norms := [3]float64{e.A, e.D, e.R}
 	if a.shift {
+		vi := 0
+		for j, n := range padVoices {
+			if max(1, s.Poly) >= n {
+				vi = j
+			}
+		}
+		labels[0], vals[0], norms[0] = "VOICES", voicesName(max(1, s.Poly)), float64(vi)/float64(len(padVoices)-1)
 		labels[1], vals[1], norms[1] = "SUSTAIN", fmt.Sprint(int(e.S*99+0.5)), e.S
-		labels[2], vals[2], norms[2] = "MUTE GROUP", groupName(s.Group), float64(s.Group)/8
+		g := groupName(s.Group)
+		if s.Group > 0 && s.Role > 0 {
+			g += " " + roleNames[s.Role]
+		}
+		labels[2], vals[2], norms[2] = "MUTE GROUP", g, float64(s.Group)/8
 	}
 	mockKnobs(c, labels, vals, norms, a.smpHot())
 	if s.Group > 0 {
-		a.uiBottom(c, "MUTE GROUP "+groupName(s.Group)+": CUTS THE OTHER PADS OF GROUP "+groupName(s.Group)+"  ·  SHIFT + K3")
+		a.uiBottom(c, "MUTE GROUP "+groupName(s.Group)+" "+roleNames[s.Role]+": "+roleHint[s.Role]+"  ·  SHIFT + LEFT: ROLE")
 	} else {
-		a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K2 SUSTAIN  ·  SHIFT + K3 MUTE GROUP")
+		a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K1 VOICES  ·  SHIFT + K3 MUTE GROUP")
 	}
 }
 

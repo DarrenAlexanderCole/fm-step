@@ -48,6 +48,8 @@ type padSlot struct {
 	Pan   float64 `json:"pan"`
 	Rev   bool    `json:"rev,omitempty"`
 	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group on a track cut each other, across its banks)
+	Role  int     `json:"role,omitempty"`  // 0.16.1: in its group: 0 both, 1 MASTER (cuts, isn't cut), 2 RECEIVE (is cut, doesn't cut)
+	Poly  int     `json:"poly,omitempty"`  // 0.16.1 VOICES: 0 / 1 MONO (a hit cuts its last), 2-8 POLY (they ring on)
 	Trim  float64 `json:"trim,omitempty"`  // 0.15.3: a MIXTAPE take's make-up, so it plays back at the level it was recorded (0: none)
 	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
 	// 0.11.3 RTS on a pad: its slice points (seconds into the part that
@@ -368,8 +370,8 @@ func (a *app) padSend(i int) {
 	if trim <= 0 {
 		trim = 1
 	}
-	a.dsp.send("PSET %d %.7f %.7f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f", i, s.In, s.Out,
-		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group, trim)
+	a.dsp.send("PSET %d %.7f %.7f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f %d %d", i, s.In, s.Out,
+		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group, trim, max(1, s.Poly), s.Role)
 	a.padSendFx(i)
 }
 
@@ -381,6 +383,7 @@ func (a *app) padAssign(i int, path string, start, length float64) {
 	s.Group = a.padGroupStart() // 0.10.3: a new sound starts in GLOBAL's MUTE GROUP
 	if !keep.empty() {          // a pad keeps its sound settings when it gets a new sound
 		s.Env, s.Level, s.Pan, s.Pitch, s.Fine, s.Fx, s.Group = keep.Env, keep.Level, keep.Pan, keep.Pitch, keep.Fine, keep.Fx, keep.Group
+		s.Poly, s.Role = keep.Poly, keep.Role // 0.16.1
 	}
 	s.Path, s.Start, s.Len = path, math.Max(0, start), math.Min(padMaxSecs, math.Max(0, length))
 	s.Name = strings.ToUpper(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
@@ -729,6 +732,18 @@ func (a *app) padTaken(i int) float64 {
 }
 
 // groupName: a MUTE GROUP for the screen (0.9.43)
+// 0.16.1 VOICES and a MUTE GROUP pad's role
+var padVoices = []int{1, 2, 4, 8}
+var roleNames = []string{"BOTH", "MASTER", "RECEIVE"}
+var roleHint = []string{"CUTS THE OTHERS, THEY CUT IT", "CUTS THE OTHERS, NOTHING CUTS IT", "THE OTHERS CUT IT, IT CUTS NONE"}
+
+func voicesName(n int) string {
+	if n <= 1 {
+		return "MONO"
+	}
+	return fmt.Sprintf("POLY %d", n)
+}
+
 func groupName(g int) string {
 	if g <= 0 {
 		return "OFF"
