@@ -352,7 +352,7 @@ func (a *app) padSend(i int) {
 	if trim <= 0 {
 		trim = 1
 	}
-	a.dsp.send("PSET %d %.5f %.5f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f", i, s.In, s.Out,
+	a.dsp.send("PSET %d %.7f %.7f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f", i, s.In, s.Out,
 		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group, trim)
 	a.padSendFx(i)
 }

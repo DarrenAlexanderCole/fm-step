@@ -1,3 +1,5 @@
+//go:build linux
+
 // fmstep-lab: second on-device session. Started by the supervisor in place of
 // the app (stock software stopped). Steps, each shown on the MPC screen:
 //

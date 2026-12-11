@@ -379,7 +379,7 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
     if (v.on && v.slot == watch && v.age >= wage && span > 1) {  // 0.13.1
       wage = v.age;
       const float f = (float)std::max(0.0, std::min(1.0, v.pos / span));
-      wpos = p.rev ? 1.0f - f : f;
+      wpos = f;  // 0.15.4: progress, as the UI's clock; TRIM turns it round for REVERSE (it was turned twice)
     }
   }
   if (watch >= 0) g_ppos.store(wpos, std::memory_order_relaxed);

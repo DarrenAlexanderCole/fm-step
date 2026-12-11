@@ -6,7 +6,7 @@ GOFLAGS_REPRO := -trimpath -buildvcs=false -ldflags="-s -w -buildid="
 export SOURCE_DATE_EPOCH CGO_ENABLED=0
 
 .PHONY: all arm64 host test package probe lab synth club dsp release release-plain hsboot-src clean
-APP_VERSION := 0.15.3
+APP_VERSION := 0.15.4
 # HS Boot, Henry Skillz's boot menu (MIT), built from source at this commit for the release card (art trimmed: tools/hsboot_release.py).
 HSBOOT_REPO := https://github.com/Holla-Back-Entertainment/hs-boot-loader
 # HS Boot main, 1 Dec 2026: firmware 1.3 power-off fix
@@ -25,10 +25,16 @@ host:
 	go build $(GOFLAGS_REPRO) -o build/host/fmstep-supervisor ./cmd/fmstep-supervisor
 	go build $(GOFLAGS_REPRO) -o build/host/fmstep-stub ./cmd/fmstep-stub
 
+# The recovery simulation needs Linux (/proc) and root: it runs in CI
+# (.github/workflows/test.yml) and in the Docker build, not on a Mac.
 test: host
 	go vet ./...
 	go test ./...
+ifeq ($(shell uname -s),Linux)
 	python3 tests/test_recovery.py
+else
+	@echo "SKIPPED tests/test_recovery.py: needs Linux and root (runs in CI)"
+endif
 
 # Phase-2 package: the "app" is the stub until the FM engine exists.
 package: arm64

@@ -1835,8 +1835,8 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		c.RoundRect(x0+w-62, y0+6, 54, 13, 6.5, shLime, 0.9)
 		c.Text(x0+w-35, y0+12.5, "FOLLOW", gfx.Small, uBG, gfx.Center|gfx.Mid)
 	}
-	c.Text(x0+10, y0+h-6, "IN "+clockFine(s.In*taken), gfx.Small, uDim, gfx.Left|gfx.Mid)
-	c.Text(x0+w-10, y0+h-6, "OUT "+clockFine(s.Out*taken), gfx.Small, uDim, gfx.Right|gfx.Mid)
+	c.Text(x0+10, y0+h-6, "IN "+clockMs(s.In*taken), gfx.Small, uDim, gfx.Left|gfx.Mid)
+	c.Text(x0+w-10, y0+h-6, "OUT "+clockMs(s.Out*taken), gfx.Small, uDim, gfx.Right|gfx.Mid)
 	c.Text(160, y0+h-6, fmt.Sprintf("%.3f S", (s.Out-s.In)*taken), gfx.Small, uText, gfx.Center|gfx.Mid)
 	zs := fmt.Sprintf("%.2f S", z*taken)
 	if z*taken < 1 {
@@ -1849,7 +1849,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	if a.shift {
 		k2l, k2v, k2n = "SNAP", map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap], b2f(a.pui.snap)
 	}
-	mockKnobs(c, [3]string{"IN", k2l, "OUT"}, [3]string{clockFine(s.In * taken), k2v, clockFine(s.Out * taken)},
+	mockKnobs(c, [3]string{"IN", k2l, "OUT"}, [3]string{clockMs(s.In * taken), k2v, clockMs(s.Out * taken)},
 		[3]float64{s.In, k2n, s.Out}, a.smpHot())
 	on := map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]
 	if a.pui.follow && time.Since(a.pui.markAt) > trimMarkHold {

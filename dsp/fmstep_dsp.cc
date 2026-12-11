@@ -2620,7 +2620,12 @@ static void* AudioThread(void*) {
   while (!g_quit.load()) {
     long t0 = NowUs();
     Cmd c;
-    while (g_cmds.Pop(&c)) Handle(c);
+    // 0.15.4: about 1 ms of commands a period at most; a burst (a whole
+    // project, a kit) goes on in the next periods, in order, not in one 10 ms one
+    for (int n = 0; g_cmds.Pop(&c);) {
+      Handle(c);
+      if ((++n & 15) == 0 && NowUs() - t0 > 1000) break;
+    }
     while (g_grab_swaps.Pop(&c)) Handle(c);
     for (unsigned off = 0; off + kBlock <= frames; off += kBlock) {
       g_usb_dst = ub + off * 2;

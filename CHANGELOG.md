@@ -2,6 +2,22 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.4 — UNDO no longer stalls the music; TRIM and ENV pictures match what plays (10 Dec 2026)
+
+- **UNDO during a jam no longer stalls the sound.** Each UNDO sent the engine the whole project
+  (about 2,900 lines, with a clear of all 128 patterns), and the audio thread took it all before
+  the next 5 ms of sound: periods of 9-11 ms while recording and undoing with MIXTAPE running.
+  UNDO now sends only the patterns, tracks and globals that changed (one step: one pattern, about
+  70 lines). The engine also takes at most about 1 ms of commands a period; a larger burst goes on
+  in the next periods, in order.
+- **TRIM and ENV draw the whole pad.** The picture held only the pad's first 30 s and stretched
+  them over the width, while IN / OUT and the engine use the whole pad (up to 5 minutes): on a
+  300 s pad the picture was 10 times off the markers. It now holds the whole pad.
+- **IN / OUT reach the engine to the frame** (they went in steps of 1/100,000 of the pad, 144
+  frames on a 300 s pad) and TRIM shows them to the millisecond (it showed tenths of a second, so
+  a fine move looked like nothing happened).
+- **A REVERSE pad's playhead runs the right way** on TRIM and ENV (it was turned round twice).
+
 ## 0.15.3 — MIXTAPE takes play back at the level they were recorded; GLOBAL ROOM has each track's SPEAKER (10 Dec 2026)
 
 - **A MIXTAPE take on a pad sounds as it was recorded.** A take is the mix after MASTER LEVEL and
