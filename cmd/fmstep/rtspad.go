@@ -316,10 +316,16 @@ func prtsSnapCut(now, curT, step float64) float64 {
 }
 
 // prtsCut (0.11.5; 0.11.7 insert only): a new slice on slot from where the
-// sound is now. The points already set stay where they are.
+// sound is now. The points already set stay where they are. 0.15.5: where
+// you heard it: the engine says (cutstamp.go) and prtsCutAt cuts there.
 func (a *app) prtsCut(slot int) {
-	_, length, _ := a.prtsRegion()
-	now := a.prtsNow()
+	a.stampAsk(stampReq{slot: slot, guess: a.prtsNow()})
+}
+
+// prtsCutAt: the cut of a tap that heard the sound at now (seconds into the
+// played part); SNAP HIT moves it onto the hit it meant
+func (a *app) prtsCutAt(slot int, now float64) {
+	from, length, _ := a.prtsRegion()
 	ms := a.prtsOrder()
 	curT := -1.0 // the point the sound has passed last
 	for _, m := range ms {
@@ -328,6 +334,11 @@ func (a *app) prtsCut(slot int) {
 		}
 	}
 	t := prtsSnapCut(now, curT, a.rtsStep(a.prtsBpm()))
+	if a.snapHit() {
+		if h, ok := wavHit(a.pslot(a.in.prtsSrc).Path, from+now); ok && h-from > curT+0.01 {
+			t = h - from
+		}
+	}
 	if t >= length-0.01 {
 		a.say("THE SOUND HAS ENDED  ·  HIT A SLICE'S PAD TO PLAY IT AGAIN")
 		return
@@ -370,7 +381,7 @@ func (a *app) prtsTick() {
 		}
 		a.prtsSave()
 	}
-	if !a.in.prtsTake {
+	if !a.in.prtsTake || len(a.in.stamps) > 0 { // 0.15.5: the last taps' cuts first
 		return
 	}
 	_, length, rate := a.prtsRegion()

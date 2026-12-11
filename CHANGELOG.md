@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.15.5 — RTS cuts land on the hit you heard; SNAP HIT (11 Dec 2026)
+
+- **RTS cuts where you heard the sound, not 20-40 ms after it.** A tap took its time from
+  FM-STEP's own clock, which runs ahead of what comes out of the speakers (the engine's output
+  buffer, 20 ms, and the wait for the sound to start), a different amount each tap. Slices
+  started just after their hits and lost the attack. Now the engine says where the sound you
+  heard was at the tap, on a pad's sound and on SAMPLE IN.
+- **SNAP HIT, the new default.** Each cut goes just ahead of the hit you tapped: the loudest
+  attack from 60 ms before the tap to 25 ms after, onto a zero crossing. A tap where nothing
+  reads as a hit (a held note) stays where it was. **ZERO** (OFF before) cuts where you tapped;
+  the beat-grid snaps are as they were. The setting is new, so it starts on HIT.
+
 ## 0.15.4 — UNDO no longer stalls the music; TRIM and ENV pictures match what plays (10 Dec 2026)
 
 - **UNDO during a jam no longer stalls the sound.** Each UNDO sent the engine the whole project

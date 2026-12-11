@@ -107,6 +107,7 @@ type padData struct {
 	ppSlot int
 	ppPos  float64
 	ppAt   time.Time
+	stamps map[int]float64 // 0.15.5: PSTAMP answers by tag (cutstamp.go)
 }
 
 func (d *padData) parse(line string) bool {
@@ -117,6 +118,18 @@ func (d *padData) parse(line string) bool {
 		if n, _ := fmt.Sscanf(line, "PPOS %d %f", &sl, &pos); n == 2 {
 			d.mu.Lock()
 			d.ppSlot, d.ppPos, d.ppAt = sl, pos, time.Now()
+			d.mu.Unlock()
+		}
+		return true
+	case strings.HasPrefix(line, "PSTAMP "): // 0.15.5
+		var tag int
+		var secs float64
+		if n, _ := fmt.Sscanf(line, "PSTAMP %d %f", &tag, &secs); n == 2 {
+			d.mu.Lock()
+			if d.stamps == nil {
+				d.stamps = map[int]float64{}
+			}
+			d.stamps[tag] = secs
 			d.mu.Unlock()
 		}
 		return true
@@ -396,6 +409,7 @@ func (a *app) padClear(i int) {
 
 // padsTick: engine news (loads done, recordings done)
 func (a *app) padsTick() {
+	a.stampTick() // 0.15.5: RTS cuts, before a take's end uses them
 	if a.dsp == nil || !a.pads.inited {
 		return
 	}

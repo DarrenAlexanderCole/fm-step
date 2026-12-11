@@ -2859,6 +2859,7 @@ int main(int argc, char** argv) {
   }
   const char* dev = argc > 1 ? argv[1] : "/dev/snd/pcmC2D0p";
   if (!PcmOpen(dev, &g_pcm)) return 2;
+  g_out_lat.store((int)g_pcm.buffer);  // 0.15.5: PSTAMP: what is queued is not heard yet
   printf("READY period=%u buffer=%u voices=%d engines=24 tracks=%d patterns=%d steps=%d\n",
          g_pcm.period, g_pcm.buffer, kMaxVoices, kTracks, kPatterns, kSteps);
   // 0.14.0: every thread gets glibc's 8 MB stack, also when built against musl

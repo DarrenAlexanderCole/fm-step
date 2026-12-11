@@ -120,6 +120,9 @@ type inState struct {
 	rtsFlashAt time.Time
 	rtsBpm     float64 // 0.11.1: the tempo SNAP counts in, caught at the first tap
 	rtsHeard   bool
+	stamps     []stampReq      // 0.15.5: taps waiting for the engine's PSTAMP (cutstamp.go)
+	stampTag   int             // the last tag asked
+	stampGot   map[int]float64 // answers not yet used (by tag)
 	// 0.11.1 RTS on a pad (rtspad.go): the pad's own sound plays, taps cut it
 	prts       bool      // armed (TRIM's left button)
 	prtsTake   bool      // the sound is playing and taps cut it

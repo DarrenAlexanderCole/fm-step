@@ -57,6 +57,7 @@ struct PadVoice {
   float semi = 0;      // 0.9.49 KEY: played up / down the keys
   bool keyed = false;  // (a keyed voice is chocked only by its own key)
   double s0 = -1, s1 = -1;  // 0.9.55: the IN / OUT it plays (trim moves reach it at the next hit / loop)
+  double p0 = 0;            // 0.15.5: where it started (PN's seconds past IN, in frames)
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
@@ -82,7 +83,19 @@ static int16_t g_prec_pre[kPreRoll * 2];
 static int g_prec_pre_w = 0;
 static long g_prec_waited = 0;  // 0.9.48: PREC <slot> <frames>: stops writing at exactly that length
 
-enum { OP_PN = 200, OP_PO, OP_PX, OP_PNK, OP_PNKO };
+enum { OP_PN = 200, OP_PO, OP_PX, OP_PNK, OP_PNKO, OP_PSTAMP };
+
+// 0.15.5 PSTAMP <tag> <slot>: where the sound you hear is, for an RTS cut.
+// The app's clock ran ahead of the sound (the output buffer, and the wait
+// for the voice to start), so taps cut 20-40 ms after the hit. The audio
+// thread takes the slot's newest voice (file seconds past IN, as PN takes
+// them) or, slot -1, the SAMPLE IN take's length, less what is queued in the
+// output buffer and not heard yet; the report thread prints
+// PSTAMP <tag> <secs> (-1: not sounding).
+static std::atomic<int> g_out_lat{0};  // frames queued after the block being made (0 offline)
+struct PadStamp { int tag; double secs; };
+static PadStamp g_stamp[16];
+static std::atomic<unsigned> g_stamp_w{0}, g_stamp_r{0};
 
 // ---- loader thread
 struct PadJob { int slot; double start, len; std::string path; };
@@ -423,8 +436,31 @@ static bool PadHandle(const Cmd& c) {
       PadOn(c.i[0], c.f[0]);
       if (c.f[1] > 0)
         for (auto& v : g_pv)
-          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) v.pos = (double)c.f[1] * kSR;  // the voice just started
+          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) v.pos = v.p0 = (double)c.f[1] * kSR;  // the voice just started
       return true;
+    case OP_PSTAMP: {
+      const unsigned w = g_stamp_w.load(std::memory_order_relaxed);
+      if (w - g_stamp_r.load(std::memory_order_acquire) >= 16) return true;  // nobody reading
+      const int slot = c.i[1], lat = g_out_lat.load(std::memory_order_relaxed);
+      double secs = -1;
+      if (slot < 0) {
+        if (g_prec_on.load(std::memory_order_relaxed) && !g_prec_wait.load(std::memory_order_relaxed))
+          secs = std::max(0L, g_prec_n.load(std::memory_order_relaxed) - lat) / (double)kSR;
+      } else if (slot < kSlots) {
+        const PadVoice* nv = nullptr;
+        for (const auto& v : g_pv)
+          if (v.on && v.slot == slot && !v.keyed && (!nv || v.age > nv->age)) nv = &v;
+        if (nv) {
+          const PadSet& p = g_pset[slot];
+          const double rate = pow(2.0, (p.pitch + p.fine * 0.01) / 12.0);
+          // just retriggered: what you hear is still the voice before (from the new start on)
+          secs = std::max(nv->p0, nv->pos - lat * rate) / kSR;
+        }
+      }
+      g_stamp[w % 16] = {c.i[0], secs};
+      g_stamp_w.store(w + 1, std::memory_order_release);
+      return true;
+    }
     case OP_PO: PadOff(c.i[0]); return true;
     case OP_PNK: PadOnKey(c.i[0], c.f[0], c.f[1]); return true;
     case OP_PNKO: PadOffKey(c.i[0], c.f[1]); return true;
@@ -443,6 +479,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
     c->op = OP_PN; c->f[1] = 0;
     return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) >= 2;
   }
+  if (!strcmp(op, "PSTAMP")) { c->op = OP_PSTAMP; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) == 2; }  // 0.15.5
   if (!strcmp(op, "PO")) { c->op = OP_PO; return sscanf(a, "%d", &c->i[0]) == 1; }
   if (!strcmp(op, "PNK")) { c->op = OP_PNK; return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) == 3; }  // 0.9.49 KEY
   if (!strcmp(op, "PNKO")) { c->op = OP_PNKO; return sscanf(a, "%d %f", &c->i[0], &c->f[1]) == 2; }
@@ -557,4 +594,9 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
 static void PadReport(int tick) {
   for (auto& g : g_gring) if (int16_t* p = g.exchange(nullptr)) free(p);
   if (tick % 25 == 0 && g_prec_on.load()) { printf("PRECLEN %ld %d\n", g_prec_n.load(), g_prec_wait.load()); }
+  for (unsigned r = g_stamp_r.load(std::memory_order_relaxed); r != g_stamp_w.load(std::memory_order_acquire); ++r) {  // 0.15.5
+    const PadStamp& st = g_stamp[r % 16];
+    printf("PSTAMP %d %.5f\n", st.tag, st.secs);
+    g_stamp_r.store(r + 1, std::memory_order_release);
+  }
 }
