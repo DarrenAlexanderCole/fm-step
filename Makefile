@@ -25,10 +25,16 @@ host:
 	go build $(GOFLAGS_REPRO) -o build/host/fmstep-supervisor ./cmd/fmstep-supervisor
 	go build $(GOFLAGS_REPRO) -o build/host/fmstep-stub ./cmd/fmstep-stub
 
+# The recovery simulation needs Linux (/proc) and root: it runs in CI
+# (.github/workflows/test.yml) and in the Docker build, not on a Mac.
 test: host
 	go vet ./...
 	go test ./...
+ifeq ($(shell uname -s),Linux)
 	python3 tests/test_recovery.py
+else
+	@echo "SKIPPED tests/test_recovery.py: needs Linux and root (runs in CI)"
+endif
 
 # Phase-2 package: the "app" is the stub until the FM engine exists.
 package: arm64
