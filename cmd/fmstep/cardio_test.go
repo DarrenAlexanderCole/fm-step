@@ -10,7 +10,10 @@ import (
 // settle lets the card goroutines answer (the UI loop would on later frames):
 // the browser's folder, and the selected file's length.
 func settle(a *app) {
-	for i := 0; i < 400; i++ {
+	// up to 5 s (it was 0.8 s, short of a busy CI runner: TestMixtape's PUSH
+	// came before the take was read, and its load waited); it returns as soon
+	// as the card reader is done
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
 		a.puiTick()
 		if e, ok := a.browseSel(); ok && !e.dir && !e.kit {
 			cio.Seconds(e.path)

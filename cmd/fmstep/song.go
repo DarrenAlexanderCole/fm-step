@@ -24,11 +24,10 @@ import (
 //	PLAY        the song, from the picked section (PLAY elsewhere: patterns as before)
 
 type songUI struct {
-	sel      int    // the picked section
-	on       bool   // the engine is playing the song
-	sec, rep int    // where it is (-1: not in the song)
-	acc      [3]int // knob turns toward the next step
-	ended    bool   // the song came to its end
+	sel      int  // the picked section
+	on       bool // the engine is playing the song
+	sec, rep int  // where it is (-1: not in the song)
+	ended    bool // the song came to its end
 }
 
 func (a *app) songFace() bool { return a.mode == modeStep && a.sq.face == faceSong }
@@ -98,30 +97,49 @@ func (a *app) songData(dir int) {
 	a.dirty = true
 }
 
-// songKnob: the knobs step their value every few ticks (turned either way)
+// songKnobAt: what knob k sets on the picked section (its pick-up key) and
+// where that is, 0..1: K1 PATTERN, K2 REPEATS 1..16, K3 its place in the song
+func (a *app) songKnobAt(k int) (string, float64) {
+	s := a.proj.Song[a.sng.sel]
+	switch k {
+	case 0:
+		return fmt.Sprintf("song%d:pat", a.sng.sel), float64(s.Pat) / float64(seq.Patterns-1)
+	case 1:
+		return fmt.Sprintf("song%d:reps", a.sng.sel), float64(s.Reps-1) / 15
+	}
+	return "song:move", float64(a.sng.sel) / math.Max(1, float64(len(a.proj.Song)-1))
+}
+
+// songKnob: 0.16.3: pick-up (a step every few clicks stalled at the knob's stops)
 func (a *app) songKnob(k, delta int) {
 	if len(a.proj.Song) == 0 {
 		a.say("PADS: DROP PATTERNS IN FIRST")
 		return
 	}
 	a.songClampSel()
-	a.sng.acc[k] += delta
-	const per = 3
-	n := a.sng.acc[k] / per
-	if n == 0 {
+	key, n0 := a.songKnobAt(k)
+	v, ok := a.knobPick(k, delta, key, n0)
+	if !ok {
 		return
 	}
-	a.sng.acc[k] -= n * per
 	s := &a.proj.Song[a.sng.sel]
 	switch k {
 	case 0:
-		s.Pat = max(0, min(seq.Patterns-1, s.Pat+n))
+		p := int(math.Round(v * float64(seq.Patterns-1)))
+		if p == s.Pat {
+			return
+		}
+		s.Pat = p
 		a.say(fmt.Sprintf("SECTION %d: %s", a.sng.sel+1, patName(s.Pat)))
 	case 1:
-		s.Reps = max(1, min(16, s.Reps+n))
+		r := 1 + int(math.Round(v*15))
+		if r == s.Reps {
+			return
+		}
+		s.Reps = r
 		a.say(fmt.Sprintf("SECTION %d: %s X%d", a.sng.sel+1, patName(s.Pat), s.Reps))
 	case 2:
-		to := max(0, min(len(a.proj.Song)-1, a.sng.sel+n))
+		to := int(math.Round(v * float64(len(a.proj.Song)-1)))
 		if to == a.sng.sel {
 			return
 		}
@@ -317,6 +335,10 @@ func (a *app) drawSong(c *gfx.Canvas) {
 	c.Text(8, 181, left, gfx.Small, uDim, gfx.Left|gfx.Mid)
 	pl := math.Max(0, play)
 	c.Text(ax1, 181, fmt.Sprintf("%s / %s  ·  %d SECTIONS", secs(pl), secs(total), len(song)), gfx.Small, uDim, gfx.Right|gfx.Mid)
+	for k := 0; k < 3; k++ { // 0.16.3: the pick-up shows on the knob bars
+		key, n := a.songKnobAt(k)
+		cutShow(k, key, n, nil)
+	}
 	s := song[a.sng.sel]
 	mockKnobs(c, [3]string{"PATTERN", "REPEATS", "MOVE"},
 		[3]string{patName(s.Pat), fmt.Sprintf("X%d", s.Reps), fmt.Sprintf("%d OF %d", a.sng.sel+1, len(song))},

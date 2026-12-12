@@ -148,8 +148,13 @@ static inline void TapeWrite(float l, float r) {
   }
 }
 
+// 0.16.2: true on the frame a bar starts (PLAY's first frame too): SAMPLE IN
+// set to BAR starts there (padsampler.h)
+static bool g_bar_edge = false;
+
 // audio thread: called with the sequencer clock (1/16 steps) for every frame
 static inline void TapeBarCheck(double clock16, bool playing) {
+  g_bar_edge = false;
   if (!playing) {
     if (g_last_bar != -1) g_bar_n.store(0, std::memory_order_release);  // new PLAY = new bar lines
     g_last_bar = -1;
@@ -158,6 +163,7 @@ static inline void TapeBarCheck(double clock16, bool playing) {
   long bar = (long)floor(clock16 / 16.0);
   if (bar != g_last_bar) {
     g_last_bar = bar;
+    g_bar_edge = true;
     int n = g_bar_n.load(std::memory_order_relaxed);
     g_bar_at[n % kBarHist].store(g_tape_w.load(std::memory_order_relaxed), std::memory_order_relaxed);
     g_bar_n.store(n + 1, std::memory_order_release);

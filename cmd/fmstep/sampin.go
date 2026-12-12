@@ -39,7 +39,8 @@ func init() {
 	charDefaults["in_gain"] = 0 // dB
 	charDefaults["in_mon"] = 1  // REAR / USB: hear it; MIC starts at 0 (feedback)
 	charDefaults["usb_fix_0932"] = 0
-	charDefaults["in_len"] = 0 // 0.9.48: K3 LENGTH (inLens)
+	charDefaults["in_len"] = 0             // 0.9.48: K3 LENGTH (inLens)
+	charDefaults["in_start"] = inStartAuto // 0.16.2: SHIFT + K3 START (inStarts)
 	// 0.9.49: the input EQ (the instruments' EQ values: 0.5 flat)
 	for k, v := range map[string]float64{"in_eq_low": 0.5, "in_eq_mid": 0.5, "in_eq_high": 0.5, "in_eq_low_freq": 0.574, "in_eq_mid_freq": 0.5, "in_eq_high_freq": 0.5283} {
 		charDefaults[k] = v
@@ -54,6 +55,36 @@ var inLens = []struct {
 }{{"FREE", 0}, {"1 BEAT", 1}, {"2 BEATS", 2}, {"1 BAR", 4}, {"2 BARS", 8}, {"4 BARS", 16}, {"8 BARS", 32}, {"16 BARS", 64}}
 
 const inFreeMax = 300.0 // seconds: a FREE take (and the longest of any)
+
+// inStarts (0.16.2): SHIFT + K3 START: when a take starts. AUTO is as it
+// was (FREE at once, a set LENGTH on the first hit); BAR starts on the next
+// bar line of FM-STEP's sequencer, to the frame (stopped: when PLAY starts),
+// so a 1 BAR take is that bar exactly.
+const (
+	inStartAuto = iota
+	inStartNow
+	inStartHit
+	inStartBar
+)
+
+var inStarts = []string{"AUTO", "NOW", "HIT", "BAR"}
+var inStartSay = []string{"AUTO  ·  FREE AT ONCE, A SET LENGTH ON THE FIRST HIT", "NOW  ·  AS SOON AS YOU HIT THE PAD", "HIT  ·  ON THE FIRST HIT IT HEARS", "BAR  ·  ON THE NEXT BAR (STOPPED: WHEN PLAY STARTS)"}
+var inTrigSay = []string{"AT ONCE", "ON THE FIRST HIT", "ON THE NEXT BAR"}
+
+func (a *app) inStart() int { return max(0, min(len(inStarts)-1, int(a.char["in_start"]))) }
+
+// inTrig: PREC's start for a take of frames (0: FREE): 0 now, 1 hit, 2 bar
+func (a *app) inTrig(frames int) int {
+	switch a.inStart() {
+	case inStartNow:
+		return 0
+	case inStartHit:
+		return 1
+	case inStartBar:
+		return 2
+	}
+	return b2i(frames > 0)
+}
 
 func (a *app) inLen() int { return max(0, min(len(inLens)-1, int(a.char["in_len"]))) }
 
@@ -120,23 +151,29 @@ type inState struct {
 	rtsFlashAt time.Time
 	rtsBpm     float64 // 0.11.1: the tempo SNAP counts in, caught at the first tap
 	rtsHeard   bool
+	stamps     []stampReq      // 0.15.5: taps waiting for the engine's PSTAMP (cutstamp.go)
+	stampTag   int             // the last tag asked
+	stampGot   map[int]float64 // answers not yet used (by tag)
 	// 0.11.1 RTS on a pad (rtspad.go): the pad's own sound plays, taps cut it
-	prts       bool      // armed (TRIM's left button)
-	prtsTake   bool      // the sound is playing and taps cut it
-	prtsSrc    int       // the pad played (slot)
-	prtsStart  time.Time // when it started
-	prtsMarks  []rtsMark // secs: into the played part, at the pad's own speed
-	prtsSel    int       // 0.11.3: the slice DATA picked (in time order)
-	prtsSend   bool      // SHIFT + middle: the next pad tapped gets the picked slice
-	prtsBase   float64   // 0.11.4: where in the sound it was at prtsStart (a retrigger jumps back)
-	prtsCur    int       // the slot of the slice playing now (its pad again: retrigger)
-	prtsEditAt time.Time // K1 / K3 moved a point: the pads follow once it settles
-	prtsEdit   bool
-	prtsZoom   float64 // 0.11.5: DATA zooms the wave (1 = all of it)
-	prtsPan    float64 // 0.12.9: where K2 moved the zoomed view (seconds) ...
-	prtsPanOn  bool    // ... until a mark is grabbed
-	prtsGrab   int     // 0.11.8: the mark DATA moves: 0 none, 1 START (K1), 2 END (K3)
-	prtsFollow bool    // 0.11.8: the view rides the playhead (SHIFT + DATA)
+	prts        bool      // armed (TRIM's left button)
+	prtsTake    bool      // the sound is playing and taps cut it
+	prtsSrc     int       // the pad played (slot)
+	prtsStart   time.Time // when it started
+	prtsMarks   []rtsMark // secs: into the played part, at the pad's own speed
+	prtsMake    bool      // 0.16.0: MAKE (cutmake.go): K1 / K2 cut the slices
+	makeScan    *hitScan  // HITS: the sound's level, read once
+	prtsSel     int       // 0.11.3: the slice DATA picked (in time order)
+	prtsSend    bool      // SHIFT + middle: the next pad tapped gets the picked slice
+	prtsBase    float64   // 0.11.4: where in the sound it was at prtsStart (a retrigger jumps back)
+	prtsPlayEnd float64   // 0.15.6: where the slice playing stops (seconds into the played part)
+	prtsCur     int       // the slot of the slice playing now (its pad again: retrigger)
+	prtsEditAt  time.Time // K1 / K3 moved a point: the pads follow once it settles
+	prtsEdit    bool
+	prtsZoom    float64 // 0.11.5: DATA zooms the wave (1 = all of it)
+	prtsPan     float64 // 0.12.9: where K2 moved the zoomed view (seconds) ...
+	prtsPanOn   bool    // ... until a mark is grabbed
+	prtsGrab    int     // 0.11.8: the mark DATA moves: 0 none, 1 START (K1), 2 END (K3)
+	prtsFollow  bool    // 0.11.8: the view rides the playhead (SHIFT + DATA)
 }
 
 func (a *app) inSrc() int { return max(0, min(3, int(a.char["in_src"]))) }
@@ -218,8 +255,11 @@ func (a *app) inKnob(k, delta int) {
 		if a.shift {
 			key += "_freq"
 		}
-		v := math.Max(0, math.Min(1, a.char[key]+float64(delta)/127))
-		if !a.shift && math.Abs(v-0.5) < 0.012 && math.Abs(a.char[key]-0.5) >= 0.012 { // a soft stop at flat
+		v, ok := a.knobPick(k, delta, "in:"+key, a.char[key]) // 0.16.2: pick-up (a step a click stalled at the knob's stops)
+		if !ok {
+			return
+		}
+		if !a.shift && math.Abs(v-0.5) < 0.012 { // a soft stop at flat
 			v = 0.5
 		}
 		a.char[key] = v
@@ -239,14 +279,29 @@ func (a *app) inKnob(k, delta int) {
 		a.dirty = true
 		return
 	}
-	switch k {
-	case 0:
-		g := math.Max(-24, math.Min(36, a.char["in_gain"]+0.5*float64(delta)))
-		a.char["in_gain"] = math.Round(g*2) / 2
+	// 0.16.2: pick-up on every knob here (they took a step a click, and
+	// stalled at the knob's stops)
+	switch {
+	case k == 2 && a.shift && !a.in.rts: // START
+		a.util.shiftUsed = true
+		v, ok := a.knobPick(k, delta, "in:start", float64(a.inStart())/float64(len(inStarts)-1))
+		if st := int(math.Round(v * float64(len(inStarts)-1))); ok && st != a.inStart() {
+			a.char["in_start"] = float64(st)
+			a.say("START: " + inStartSay[st])
+		}
+	case k == 0:
+		v, ok := a.knobPick(k, delta, "in:gain", (a.char["in_gain"]+24)/60)
+		if !ok {
+			return
+		}
+		a.char["in_gain"] = math.Round((v*60-24)*2) / 2
 		a.dsp.send("INGAIN %.1f", a.char["in_gain"])
 		a.say(fmt.Sprintf("GAIN %+.1f DB", a.char["in_gain"]))
-	case 1:
-		m := math.Max(0, math.Min(1, a.char["in_mon"]+0.02*float64(delta)))
+	case k == 1:
+		m, ok := a.knobPick(k, delta, "in:mon", a.char["in_mon"])
+		if !ok {
+			return
+		}
 		a.char["in_mon"] = m
 		a.inMonSend()
 		if a.in.monOn {
@@ -254,28 +309,29 @@ func (a *app) inKnob(k, delta int) {
 		} else {
 			a.say(fmt.Sprintf("MONITOR %d%% (OFF)  ·  PUSH: LISTEN", int(math.Round(m*100))))
 		}
-	case 2: // 0.9.48: LENGTH
+	case k == 2: // 0.9.48: LENGTH
 		if a.in.rts { // 0.11.1: K3 is SNAP in RTS (the take runs until LEFT or STOP)
-			a.rtsSnapKnob(delta)
+			v, ok := a.knobPick(k, delta, "in:snap", float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1))
+			if st := int(math.Round(v*float64(len(rtsSnaps)-1))) - a.rtsSnapIdx(); ok && st != 0 {
+				a.rtsSnapKnob(st * 6)
+			}
 			return
 		}
 		if a.pads.recOn {
 			a.say("STOP RECORDING TO CHANGE THE LENGTH")
 			return
 		}
-		a.in.lenAcc += delta
-		st := a.in.lenAcc / 6
-		a.in.lenAcc -= st * 6
-		if st == 0 {
+		v, ok := a.knobPick(k, delta, "in:len", float64(a.inLen())/float64(len(inLens)-1))
+		l := int(math.Round(v * float64(len(inLens)-1)))
+		if !ok || l == a.inLen() {
 			return
 		}
-		l := max(0, min(len(inLens)-1, a.inLen()+st))
 		a.char["in_len"] = float64(l)
 		if l == 0 {
 			a.say("LENGTH: FREE  ·  UP TO 5 MINUTES  ·  MIDDLE: STOP")
 		} else {
 			bpm, heard := a.inBpm()
-			a.say(fmt.Sprintf("LENGTH: %s  ·  %.2f S AT %.0f BPM%s  ·  STARTS ON THE FIRST HIT", inLens[l].name, a.inLenSecs(), bpm, map[bool]string{true: " (HEARD)", false: ""}[heard]))
+			a.say(fmt.Sprintf("LENGTH: %s  ·  %.2f S AT %.0f BPM%s  ·  STARTS %s", inLens[l].name, a.inLenSecs(), bpm, map[bool]string{true: " (HEARD)", false: ""}[heard], inTrigSay[a.inTrig(1)]))
 		}
 	default:
 		return
@@ -477,6 +533,12 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 		if time.Since(a.ui.touchAt) < 2*time.Second && strings.HasPrefix(a.ui.touchKey, "smp") {
 			active = int(a.ui.touchKey[3] - '0')
 		}
+		for k, key := range []string{"low", "mid", "high"} { // 0.16.2: the pick-up
+			if a.shift {
+				key += "_freq"
+			}
+			cutShow(k, "in:in_eq_"+key, a.char["in_eq_"+key], nil)
+		}
 		if a.shift {
 			mockKnobs(c, [3]string{"LOW FREQ", "MID FREQ", "HIGH FREQ"},
 				[3]string{hzShow(eqLowHz(a.char["in_eq_low_freq"])), hzShow(eqMidHz(a.char["in_eq_mid_freq"])), hzShow(eqHighHz(a.char["in_eq_high_freq"]))},
@@ -629,6 +691,8 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	a.dsp.pads.mu.Unlock()
 	status := ""
 	switch {
+	case a.pads.recOn && !a.pads.recStop && waiting && a.pads.recTrig == 2: // 0.16.2
+		status = map[bool]string{true: "WAITING FOR THE NEXT BAR  ·  THE TAKE STARTS ON IT", false: "PRESS PLAY  ·  THE TAKE STARTS ON THE FIRST BAR"}[a.sq.playing]
 	case a.pads.recOn && !a.pads.recStop && waiting:
 		status = "WAITING FOR THE FIRST HIT  ·  THE LOOP STARTS ON IT"
 	case src == inUSB && a.dsp != nil && a.dsp.inGapRecent():
@@ -703,10 +767,13 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	} else {
 		lenTxt += "  5 MIN"
 	}
-	k3l, k3n := "LENGTH", float64(a.inLen()+1)/float64(len(inLens))
+	k3l, k3n, k3key := "LENGTH", float64(a.inLen())/float64(len(inLens)-1), "in:len"
+	if a.shift && !a.in.rts { // 0.16.2
+		k3l, k3n, k3key, lenTxt = "START", float64(a.inStart())/float64(len(inStarts)-1), "in:start", inStarts[a.inStart()]
+	}
 	if a.in.rts { // 0.11.1: SNAP
 		bpm, heard := a.rtsBpmNow()
-		k3l, k3n = "SNAP", float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1)
+		k3l, k3n, k3key = "SNAP", float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1), "in:snap"
 		lenTxt = rtsSnaps[a.rtsSnapIdx()].name + fmt.Sprintf("  %.0f", bpm)
 		if heard {
 			lenTxt += " HEARD"
@@ -715,6 +782,9 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	mockKnobs(c, [3]string{"GAIN", "MONITOR", k3l},
 		[3]string{fmt.Sprintf("%+.1f DB", a.char["in_gain"]), monTxt, lenTxt},
 		[3]float64{(a.char["in_gain"] + 24) / 60, a.char["in_mon"] * b2f(a.in.monOn), k3n}, -1)
+	cutShow(0, "in:gain", (a.char["in_gain"]+24)/60, nil) // 0.16.2: the pick-up shows on the knob bars
+	cutShow(1, "in:mon", a.char["in_mon"], nil)
+	cutShow(2, k3key, k3n, nil)
 
 	if time.Since(a.in.menuAt) < 2500*time.Millisecond {
 		mx0, my := 196.0, 58.0

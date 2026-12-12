@@ -132,6 +132,7 @@ func TestMixtape(t *testing.T) {
 	a.smpKnob(0, 4) // START
 	a.draw()
 	a.onButton(controls.BtnDataPush, true)
+	settle(a) // a load that waited for the file goes now
 	if !strings.Contains(out.String(), "PLOAD 0 ") || !strings.Contains(out.String(), path) {
 		t.Fatalf("pload: %q", out.String()[len(out.String())-200:])
 	}

@@ -42,7 +42,6 @@ type gridState struct {
 	held     int  // step+1 held on a pad
 	wasThere bool // the held pad's note was there before the press (a tap takes it off)
 	edited   bool
-	acc      [3]float64
 	lastK    int // the knob last turned (lit)
 }
 
@@ -188,7 +187,6 @@ func (a *app) gridPad(idx int, vel byte, on bool) {
 			a.sq.tStepToggled = true
 		}
 		a.grid.pickS, a.grid.pickN = s, n
-		a.grid.acc = [3]float64{}
 		a.previewNote(t, n, st.NoteVel(n))
 	} else if a.grid.held == s+1 {
 		if a.grid.wasThere && !a.grid.edited {
@@ -226,42 +224,67 @@ func (a *app) gridKnob(k, delta int) {
 	if drum {
 		kind = []int{1, 3, 2}[k]
 	}
+	// 0.16.3: pick-up, as everywhere else (a step a click stalled at the
+	// knob's stops); NOTE is keyed on the step, so it stays picked up as
+	// the note moves
+	key, n0 := a.gridKnobAt(k)
+	v, ok := a.knobPick(k, delta, key, n0)
+	if !ok {
+		return
+	}
 	switch kind {
 	case 0: // NOTE: move it (the row follows)
-		a.grid.acc[0] += float64(delta) * 0.5
-		if d := int(a.grid.acc[0]); d != 0 {
-			a.grid.acc[0] -= float64(d)
-			m := max(0, min(127, n+d))
-			if st.MoveNote(n, m) {
-				a.grid.pickN, a.grid.row = m, m
-				a.gridFit()
-				a.previewNote(t, m, st.NoteVel(m))
-			}
+		if m := int(math.Round(v * 127)); m != n && st.MoveNote(n, m) {
+			a.grid.pickN, a.grid.row = m, m
+			a.gridFit()
+			a.previewNote(t, m, st.NoteVel(m))
 		}
 		a.say(fmt.Sprintf("STEP %d  ·  NOTE %s", s+1, noteName(a.grid.pickN)))
 	case 1:
-		v := math.Max(0.05, math.Min(1, st.NoteVel(n)+float64(delta)/127))
+		v = math.Max(0.05, v)
 		st.SetNoteVel(n, v)
 		a.say(fmt.Sprintf("STEP %d  ·  VELOCITY %d", s+1, int(v*127+0.5)))
 	case 2:
-		a.grid.acc[2] += float64(delta) / 6
-		if d := int(a.grid.acc[2]); d != 0 {
-			a.grid.acc[2] -= float64(d)
-			gi := 0
-			for i, g := range gateChoices {
-				if math.Abs(g-st.Gate) < math.Abs(gateChoices[gi]-st.Gate) {
-					gi = i
-				}
-			}
-			st.Gate = gateChoices[max(0, min(len(gateChoices)-1, gi+d))]
-		}
+		st.Gate = gateChoices[int(math.Round(v*float64(len(gateChoices)-1)))]
 		a.say(fmt.Sprintf("STEP %d  ·  LENGTH %s", s+1, gateName(st.Gate)))
 	case 3:
-		st.Micro = math.Max(-0.45, math.Min(0.45, math.Round((st.Micro+float64(delta)*0.01)*100)/100))
+		st.Micro = math.Round((v*0.9-0.45)*100) / 100
 		a.say(fmt.Sprintf("STEP %d  ·  TIMING %+d%%", s+1, int(math.Round(st.Micro*100))))
 	}
 	a.sq.tStepEdit = true
 	a.sendStep(s)
+}
+
+// gridKnobAt: what knob k sets on the picked note (its pick-up key) and
+// where that is, 0..1: NOTE 0..127, VELOCITY, LENGTH (gateChoices), TIMING
+// -45..+45%; an empty key with no note picked
+func (a *app) gridKnobAt(k int) (string, float64) {
+	p := a.pat()
+	t, s, n := a.proj.Track, a.grid.pickS, a.grid.pickN
+	if s < 0 || s >= p.Len || p.S[t][s].HasNote(n) < 0 {
+		return "", 0
+	}
+	st := &p.S[t][s]
+	kind := k
+	if a.gridDrum() {
+		kind = []int{1, 3, 2}[k]
+	}
+	at := fmt.Sprintf("grid%d:%d:%d:", a.sq.viewPat, t, s)
+	switch kind {
+	case 0:
+		return at + "note", float64(n) / 127
+	case 1:
+		return fmt.Sprintf("%svel%d", at, n), st.NoteVel(n)
+	case 2:
+		gi := 0
+		for i, g := range gateChoices {
+			if math.Abs(g-st.Gate) < math.Abs(gateChoices[gi]-st.Gate) {
+				gi = i
+			}
+		}
+		return at + "len", float64(gi) / float64(len(gateChoices)-1)
+	}
+	return at + "time", (st.Micro + 0.45) / 0.9
 }
 
 func (a *app) paintGridPads() {
@@ -502,7 +525,9 @@ func (a *app) drawGrid(c *gfx.Canvas) {
 		if st != nil {
 			vv := st.NoteVel(a.grid.pickN)
 			v, tm, ln = fmt.Sprint(int(vv*127+0.5)), fmt.Sprintf("%+d%%", int(math.Round(st.Micro*100))), gateName(st.Gate)
-			nv, nt, nl = vv, 0.5+st.Micro/0.9, math.Min(1, st.Gate/4)
+			_, nv = a.gridKnobAt(0)
+			_, nt = a.gridKnobAt(1)
+			_, nl = a.gridKnobAt(2)
 		}
 		mockKnobs(c, [3]string{"VELOCITY", "TIMING", "LENGTH"}, [3]string{v, tm, ln}, [3]float64{nv, nt, nl}, active)
 	} else {
@@ -511,9 +536,16 @@ func (a *app) drawGrid(c *gfx.Canvas) {
 		if st != nil {
 			vv := st.NoteVel(a.grid.pickN)
 			nn, v, ln = noteName(a.grid.pickN), fmt.Sprint(int(vv*127+0.5)), gateName(st.Gate)
-			x0, x1, x2 = float64(a.grid.pickN)/127, vv, math.Min(1, st.Gate/4)
+			_, x0 = a.gridKnobAt(0)
+			_, x1 = a.gridKnobAt(1)
+			_, x2 = a.gridKnobAt(2)
 		}
 		mockKnobs(c, [3]string{"NOTE", "VELOCITY", "LENGTH"}, [3]string{nn, v, ln}, [3]float64{x0, x1, x2}, active)
+	}
+	for k := 0; k < 3; k++ { // 0.16.3: the pick-up shows on the knob bars
+		if key, n := a.gridKnobAt(k); key != "" {
+			cutShow(k, key, n, nil)
+		}
 	}
 	if a.sq.playing {
 		a.animate(time.Now().Add(120 * time.Millisecond))

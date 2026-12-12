@@ -58,9 +58,8 @@ func TestSampleInInputs(t *testing.T) {
 	a.in.holdAt = time.Time{}
 	a.dsp.parseIL("IL 0.99 0.97 3 1")
 	shotPNG(t, a, "v0931-samplein-hot")
-	for i := 0; i < 10; i++ {
-		a.inKnob(0, -1)
-	}
+	knobSweep(a, 0, 60) // 0.16.2: pick-up: through 0 dB (51), then down to -5 dB
+	knobSweep(a, 0, 40)
 	if a.char["in_gain"] != -5 {
 		t.Fatalf("gain %.1f", a.char["in_gain"])
 	}

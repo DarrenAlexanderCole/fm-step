@@ -36,6 +36,11 @@ package main
 // 0.11.8: K1 / K3 grab START / END; DATA moves the grabbed mark a pixel of
 // the view a click, PUSH sets it. The zoom stays put (SHIFT + DATA: FOLLOW).
 // The little pads show every sound on the bank, and a strip the banks.
+//
+// 0.15.7: the pad holding the sound is a pad like the others: tapped first,
+// it is slice 1 (it was refused, and pad 2 took slice 1). While RTS is on it
+// plays the whole sound; leaving, it takes its slice (prtsFold) and keeps
+// the whole sound beside it (SliceSrc), which RTS on it plays again.
 
 import (
 	"fmt"
@@ -99,6 +104,10 @@ func (a *app) prtsToggle() {
 		a.say("SLICES CLEARED  ·  TAP A PAD: IT PLAYS FROM IN, SLICE 1 ON THAT PAD")
 		a.log("PRTS_CLEAR src=%s", slotName(a.in.prtsSrc))
 	case a.in.prts:
+		if a.in.prtsMake {
+			a.makeKeep()
+		}
+		a.prtsFold()
 		a.in.prts, a.in.prtsMarks, a.in.prtsSend = false, nil, false
 		a.say("RTS OFF  ·  ITS SLICES ARE KEPT  ·  LEFT: BACK TO THEM")
 	default:
@@ -115,6 +124,8 @@ func (a *app) prtsToggle() {
 			a.say(padName(i) + " IS STILL LOADING")
 			return
 		}
+		a.prtsUnfold(i)
+		s = a.pslot(i)
 		a.in.prts, a.in.prtsTake, a.in.prtsSrc, a.in.prtsSend, a.in.prtsSel = true, false, i, false, 0
 		a.in.prtsZoom, a.in.prtsCur, a.in.prtsGrab, a.in.prtsFollow = 1, -1, 0, false
 		a.in.prtsMarks = nil
@@ -124,7 +135,7 @@ func (a *app) prtsToggle() {
 		if len(a.in.prtsMarks) > 0 {
 			a.say(fmt.Sprintf("RTS ON %s  ·  %d SLICES KEPT  ·  A SLICE'S PAD PLAYS FROM IT  ·  AN EMPTY PAD CUTS  ·  ERASE + PAD: CLEAR IT", s.Name, len(a.in.prtsMarks)))
 		} else {
-			a.say(fmt.Sprintf("RTS ON %s  ·  PAD 1 PLAYS IT FROM IN  ·  EMPTY PADS: CUT WHERE YOU TAP  ·  STOP: STOP IT", s.Name))
+			a.say(fmt.Sprintf("RTS ON %s  ·  THE PAD YOU TAP FIRST IS SLICE 1, FROM IN  ·  EMPTY PADS: CUT WHERE YOU TAP  ·  STOP: STOP IT", s.Name))
 		}
 	}
 	a.paintPads()
@@ -162,9 +173,6 @@ func (a *app) prtsPad(idx int) {
 		}
 		a.paintPads()
 		a.dirty = true
-		return
-	case slot == a.in.prtsSrc:
-		a.say("THAT PAD HOLDS THE SOUND BEING CUT  ·  TAP ANOTHER")
 		return
 	}
 	ms := a.prtsOrder()
@@ -209,10 +217,6 @@ func (a *app) prtsPad(idx int) {
 // (the slice before it runs on to the next point); the pad can then be cut
 // again. Playing or not.
 func (a *app) prtsErase(slot int) {
-	if slot == a.in.prtsSrc {
-		a.say("THAT PAD HOLDS THE SOUND BEING CUT  ·  ERASE + LEFT CLEARS ITS SLICES")
-		return
-	}
 	var out []rtsMark
 	gone := -1
 	for i, m := range a.prtsOrder() {
@@ -232,7 +236,7 @@ func (a *app) prtsErase(slot int) {
 			}
 		}
 	}
-	if !a.pslot(slot).empty() {
+	if !a.pslot(slot).empty() && slot != a.in.prtsSrc { // 0.15.7: the source's point goes, not its sound
 		a.padClear(slot)
 	}
 	if !a.in.prtsTake {
@@ -273,18 +277,30 @@ func (a *app) prtsOrder() []rtsMark {
 	return ms
 }
 
-// prtsPlayFrom (0.11.5): the sound plays from slice k's start to the end
+// prtsPlayFrom (0.11.5): the sound plays from slice k's start. 0.15.6: to
+// its end only, the next slice's start (it played on to the end of the
+// sound); the last slice to the end, or where K3 brought its END in. An
+// empty pad tapped as it plays still cuts it in two.
 func (a *app) prtsPlayFrom(k int) {
 	ms := a.prtsOrder()
 	if k < 0 || k >= len(ms) {
 		return
 	}
 	m := ms[k]
+	_, end, _ := a.prtsRegion()
+	if e := a.pslot(a.in.prtsSrc).SliceEnd; e > m.secs && e < end { // the last slice's END (prtsEndT skips it mid-pass)
+		end = e
+	}
+	if k+1 < len(ms) {
+		end = ms[k+1].secs
+	}
 	was := a.in.prtsTake
-	a.in.prtsTake, a.in.prtsStart, a.in.prtsBase = true, time.Now(), m.secs
+	a.in.prtsTake, a.in.prtsStart, a.in.prtsBase, a.in.prtsPlayEnd = true, time.Now(), m.secs, end
 	a.in.prtsCur, a.in.prtsSel = m.slot, k
 	if a.dsp != nil {
-		if m.secs > 0 {
+		if _, length, _ := a.prtsRegion(); end < length-0.001 {
+			a.dsp.send("PN %d 1 %.4f %.4f", a.in.prtsSrc, m.secs, end)
+		} else if m.secs > 0 {
 			a.dsp.send("PN %d 1 %.4f", a.in.prtsSrc, m.secs)
 		} else {
 			a.dsp.send("PN %d 1", a.in.prtsSrc)
@@ -316,10 +332,16 @@ func prtsSnapCut(now, curT, step float64) float64 {
 }
 
 // prtsCut (0.11.5; 0.11.7 insert only): a new slice on slot from where the
-// sound is now. The points already set stay where they are.
+// sound is now. The points already set stay where they are. 0.15.5: where
+// you heard it: the engine says (cutstamp.go) and prtsCutAt cuts there.
 func (a *app) prtsCut(slot int) {
-	_, length, _ := a.prtsRegion()
-	now := a.prtsNow()
+	a.stampAsk(stampReq{slot: slot, guess: a.prtsNow()})
+}
+
+// prtsCutAt: the cut of a tap that heard the sound at now (seconds into the
+// played part); SNAP HIT moves it onto the hit it meant
+func (a *app) prtsCutAt(slot int, now float64) {
+	from, length, _ := a.prtsRegion()
 	ms := a.prtsOrder()
 	curT := -1.0 // the point the sound has passed last
 	for _, m := range ms {
@@ -328,6 +350,11 @@ func (a *app) prtsCut(slot int) {
 		}
 	}
 	t := prtsSnapCut(now, curT, a.rtsStep(a.prtsBpm()))
+	if a.snapHit() {
+		if h, ok := wavHit(a.pslot(a.in.prtsSrc).Path, from+now); ok && h-from > curT+0.01 {
+			t = h - from
+		}
+	}
 	if t >= length-0.01 {
 		a.say("THE SOUND HAS ENDED  ·  HIT A SLICE'S PAD TO PLAY IT AGAIN")
 		return
@@ -370,10 +397,13 @@ func (a *app) prtsTick() {
 		}
 		a.prtsSave()
 	}
-	if !a.in.prtsTake {
+	if !a.in.prtsTake || len(a.in.stamps) > 0 { // 0.15.5: the last taps' cuts first
 		return
 	}
 	_, length, rate := a.prtsRegion()
+	if end := a.in.prtsPlayEnd; end > 0 && end < length { // 0.15.6: the slice playing has ended
+		length = end
+	}
 	if a.in.prtsBase+time.Since(a.in.prtsStart).Seconds()*rate >= length+0.02 {
 		a.prtsDone()
 	}
@@ -408,31 +438,42 @@ func (a *app) prtsSorted() []rtsMark {
 	return out
 }
 
-// prtsAssign: slice k (of prtsSorted) onto slot
-func (a *app) prtsAssign(k, slot int) {
-	src := *a.pslot(a.in.prtsSrc)
+// prtsSlice: where slice k (of prtsSorted) is in the source's file (seconds)
+func (a *app) prtsSlice(k int) (st, length float64, ok bool) {
 	from, _, _ := a.prtsRegion()
-	length := a.prtsEndT()
 	ms := a.prtsSorted()
-	if k < 0 || k >= len(ms) || slot < 0 || slot >= padSlots || slot == a.in.prtsSrc {
-		return
+	if k < 0 || k >= len(ms) {
+		return 0, 0, false
 	}
-	end := length
+	end := a.prtsEndT()
 	if k+1 < len(ms) {
 		end = ms[k+1].secs
 	}
-	st := from + ms[k].secs
+	st = from + ms[k].secs
 	if ms[k].secs > 0 { // on a zero crossing, so the slice doesn't click
-		if z := wavZero(src.Path, st); math.Abs(z-st) < 0.01 {
+		if z := wavZero(a.pslot(a.in.prtsSrc).Path, st); math.Abs(z-st) < 0.01 {
 			st = z
 		}
 	}
-	if d := a.pslot(slot); d.Path == src.Path && math.Abs(d.Start-st) < 1e-4 && math.Abs(d.Len-(from+end-st)) < 1e-4 {
+	return st, from + end - st, true
+}
+
+// prtsAssign: slice k (of prtsSorted) onto slot (the source's own slice: prtsFold)
+func (a *app) prtsAssign(k, slot int) {
+	src := *a.pslot(a.in.prtsSrc)
+	st, ln, ok := a.prtsSlice(k)
+	if !ok || slot < 0 || slot >= padSlots || slot == a.in.prtsSrc {
+		return
+	}
+	if d := a.pslot(slot); d.Path == src.Path && math.Abs(d.Start-st) < 1e-4 && math.Abs(d.Len-ln) < 1e-4 {
 		return // 0.11.4: already that slice
 	}
-	a.padAssign(slot, src.Path, st, from+end-st)
+	a.padAssign(slot, src.Path, st, ln)
 	s := a.pslot(slot)
 	s.Pitch, s.Fine = src.Pitch, src.Fine // it sounds as it did while you cut it
+	if src.Group > 0 {                    // 0.16.0: and cuts the others as the sound's pad does (CHOP: MUTE GROUP 1)
+		s.Group = src.Group
+	}
 	a.padSend(slot)
 }
 
@@ -471,7 +512,7 @@ func (a *app) prtsSendAll() {
 	for k := range ms {
 		for p < trackPads {
 			sl := trackSlot(t, p)
-			if o, ok := owner[sl]; sl != a.in.prtsSrc && (!ok || o == k) {
+			if o, ok := owner[sl]; (!ok && sl != a.in.prtsSrc) || (ok && o == k) { // the source only with its own slice
 				break
 			}
 			p++
@@ -523,17 +564,19 @@ func (a *app) prtsData(d int) {
 		a.prtsMove(a.in.prtsGrab, float64(d)*(v1-v0)/284)
 		return
 	}
-	follow := a.shift && a.in.prtsGrab == 0 // grabbed, SHIFT + DATA zooms on the mark
-	if follow {
+	if a.shift { // 0.15.8: SHIFT + DATA: SNAP (K2 zooms now; FOLLOW is SHIFT + PUSH)
 		a.util.shiftUsed = true
+		a.rtsSnapKnob(d * 6)
+		return
 	}
+	follow := a.in.prtsFollow
 	z := a.in.prtsZoom
 	if z < 1 {
 		z = 1
 	}
 	pv0, pv1 := a.prtsView() // 0.12.9: a moved view zooms around its middle
 	if d > 0 {
-		z = math.Min(prtsZoomMax, z*2)
+		z = math.Min(a.prtsZoomTop(), z*2)
 	} else {
 		z = math.Max(1, z/2)
 	}
@@ -545,8 +588,6 @@ func (a *app) prtsData(d int) {
 	a.say(fmt.Sprintf("ZOOM %.0fx%s", z, map[bool]string{true: "  ·  FOLLOW: THE VIEW RIDES THE PLAYHEAD", false: ""}[follow]))
 	a.dirty = true
 }
-
-const prtsZoomMax = 32
 
 // prtsView (0.11.5): the stretch of the sound on screen (seconds into the
 // played part), from the zoom
@@ -599,7 +640,15 @@ func (a *app) prtsPick(d int) {
 	on := "ON NO PAD"
 	if m.slot >= 0 {
 		on = "ON " + slotName(m.slot)
-		if a.dsp != nil && !a.pslot(m.slot).empty() {
+		switch {
+		case a.dsp == nil || a.pslot(m.slot).empty():
+		case m.slot == a.in.prtsSrc: // 0.15.7: the source's own slice, out of the whole sound
+			end := a.prtsEndT()
+			if a.in.prtsSel+1 < len(ms) {
+				end = ms[a.in.prtsSel+1].secs
+			}
+			a.dsp.send("PN %d 0.8 %.4f %.4f", m.slot, m.secs, end)
+		default:
 			a.dsp.send("PN %d 0.8", m.slot)
 		}
 	}
@@ -638,10 +687,62 @@ func (a *app) prtsDone() {
 	a.dirty = true
 }
 
+// prtsFold (0.15.7): RTS ends: the pad that holds the sound takes its own
+// slice (pad 1 is slice 1 when it was tapped first), and keeps the whole
+// sound beside it for RTS on it again
+func (a *app) prtsFold() {
+	src := a.in.prtsSrc
+	k := -1
+	for i, m := range a.prtsSorted() {
+		if m.slot == src {
+			k = i
+		}
+	}
+	st, ln, ok := a.prtsSlice(k)
+	s := a.pslot(src)
+	if !ok || s.empty() {
+		return
+	}
+	whole := padSource{s.Start, s.Len, s.In, s.Out}
+	if s.SliceSrc != nil {
+		whole = *s.SliceSrc
+	}
+	cuts, end := s.Slices, s.SliceEnd
+	a.padAssign(src, s.Path, st, ln)
+	s = a.pslot(src)
+	s.Slices, s.SliceEnd, s.SliceSrc = cuts, end, &whole
+	a.padSend(src)
+	a.log("PRTS_FOLD src=%s slice=%d start=%.3f len=%.3f", slotName(src), k+1, st, ln)
+}
+
+// prtsUnfold (0.15.7): RTS on a pad holding its own slice: the whole sound
+// it was cut from goes back on it (its slices are kept)
+func (a *app) prtsUnfold(i int) {
+	s := a.pslot(i)
+	if s.SliceSrc == nil {
+		return
+	}
+	w, cuts, end := *s.SliceSrc, s.Slices, s.SliceEnd
+	a.padAssign(i, s.Path, w.Start, w.Len)
+	s = a.pslot(i)
+	s.In, s.Out, s.Slices, s.SliceEnd = w.In, w.Out, cuts, end
+	a.padSend(i)
+	a.log("PRTS_UNFOLD src=%s start=%.3f len=%.3f", slotName(i), w.Start, w.Len)
+}
+
 // prtsEnd: leaving (the sampler, the page): a running one is cut, an armed one disarmed
 func (a *app) prtsEnd() {
 	if a.in.prtsTake {
 		a.prtsDone()
+	}
+	if a.in.prts {
+		if a.in.prtsMake || a.in.prtsEdit { // 0.16.0: slices not yet on their pads
+			a.in.prtsEditAt = time.Now().Add(-time.Second)
+			a.in.prtsTake = false
+			a.prtsTick()
+			a.in.prtsMake = false
+		}
+		a.prtsFold()
 	}
 	a.in.prts, a.in.prtsMarks, a.in.prtsSend, a.in.prtsGrab = false, nil, false, 0
 }
@@ -653,7 +754,10 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 	src := a.in.prtsSrc
 	s := a.pslot(src)
 	col := tcol(a.sampleTrack())
-	lg, on := [3]string{"RTS", "", ""}, 0
+	lg, on := [3]string{"RTS", "MAKE", ""}, 0
+	if a.in.prtsMake {
+		on = 1
+	}
 	if a.shift { // 0.11.3 (0.11.7: while it plays too)
 		lg = [3]string{"RTS", "SEND", "SEND ALL"}
 	}
@@ -765,7 +869,7 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 			c.RoundRect(x, y, cell, cell, 2, uText, 1)
 		case a.in.prtsTake && slot == a.in.prtsCur: // 0.11.5: the slice playing
 			c.RoundRect(x, y, cell, cell, 2, shLime, 1)
-		case slot == a.in.prtsSrc:
+		case slot == a.in.prtsSrc && !have[slot]:
 			c.RoundRect(x, y, cell, cell, 2, uRed, 0.7)
 		case have[slot]:
 			c.RoundRect(x, y, cell, cell, 2, col, 1)
@@ -818,24 +922,44 @@ func (a *app) drawPadRTS(c *gfx.Canvas) {
 		}
 		st, en, sv, ev = fmtSecs(marks[k].secs), fmtSecs(e), marks[k].secs/length, e/length
 	}
-	kl := [3]string{"START", "SNAP", "END"}
-	k2v, k2n := fmt.Sprintf("%s  %.0f", sn, bpm), float64(a.rtsSnapIdx())/float64(len(rtsSnaps)-1)
-	if a.in.prtsZoom > 1 && !a.shift { // 0.12.9: zoomed in: K2 moves the view (SHIFT: SNAP)
-		v0, v1 := a.prtsView()
-		kl[1], k2v, k2n = "MOVE", fmtSecs(v0), v0/math.Max(1e-6, length-(v1-v0))
+	// 0.15.8: K1 / K3 point into the view; K2 ZOOM (SHIFT: SCROLL); SNAP on SHIFT + DATA
+	kl := [3]string{"START", "ZOOM", "END"}
+	k2v, k2key, k2n := fmt.Sprintf("%.0fx  ·  SNAP %s", math.Max(1, a.in.prtsZoom), sn), fmt.Sprintf("prts%d:zoom", src), a.prtsZoomN()
+	if a.shift {
+		room := length - (v1 - v0)
+		kl[1], k2v, k2key, k2n = "SCROLL", fmtSecs(v0), fmt.Sprintf("prts%d:scroll", src), v0/math.Max(1e-6, room)
 	}
+	if span := v1 - v0; span > 0 && len(marks) > 0 {
+		sv, ev = (sv*length-v0)/span, (ev*length-v0)/span
+		k := max(0, a.prtsPickIdx(a.prtsSorted()))
+		cutShow(0, fmt.Sprintf("prts%d:1:%d", src, k), sv, &markLine{gx0, y0 + hh - 16, gx1, y0 + hh - 16, true})
+		cutShow(2, fmt.Sprintf("prts%d:2:%d", src, k), ev, &markLine{gx0, y0 + 12, gx1, y0 + 12, true})
+	}
+	cutShow(1, k2key, k2n, nil)
 	if a.in.prtsGrab == 1 {
 		kl[0] = "START  [DATA]"
 	} else if a.in.prtsGrab == 2 {
 		kl[2] = "END  [DATA]"
 	}
-	mockKnobs(c, kl, [3]string{st, k2v, en}, [3]float64{sv, k2n, ev}, a.smpHot())
-	hint := "SLICE PAD: PLAY  ·  EMPTY PAD: CUT  ·  ERASE + PAD: CLEAR  ·  K1 / K3  ·  DATA: ZOOM"
+	vals, ns := [3]string{st, k2v, en}, [3]float64{sv, k2n, ev}
+	if a.in.prtsMake { // 0.16.0: K1 how, K2 how much
+		kl, vals = [3]string{"MAKE", a.makeAmountName(), ""}, [3]string{makeNames[a.makeMode()], a.makeAmountText(), ""}
+		mh := float64(a.makeMode()) / float64(len(makeNames)-1)
+		ns = [3]float64{mh, a.makeAmountN(), 0}
+		knobShow[2], markAt[0], markAt[2] = knobTarget{}, markLine{}, markLine{}
+		cutShow(0, fmt.Sprintf("make%d:how", src), mh, nil)
+		cutShow(1, fmt.Sprintf("make%d:%d", src, a.makeMode()), a.makeAmountN(), nil)
+	}
+	mockKnobs(c, kl, vals, ns, a.smpHot())
+	hint := "SLICE PAD: PLAY  ·  EMPTY PAD: CUT  ·  ERASE + PAD: CLEAR  ·  K2 ZOOM  ·  SHIFT + DATA: SNAP"
 	if !a.in.prtsTake && len(marks) > 0 {
-		hint = "PAD: PLAY FROM IT  ·  K1 START  ·  K3 END  ·  DATA: ZOOM  ·  SHIFT + DATA: FOLLOW"
+		hint = "PAD: PLAY IT  ·  K1 START  ·  K2 ZOOM  ·  K3 END  ·  SHIFT + DATA: SNAP  ·  SHIFT + PUSH: FOLLOW"
 	}
 	if a.in.prtsGrab != 0 { // 0.11.8
-		hint = "DATA: MOVE IT  ·  K1 / K3: FINE  ·  PUSH: SET IT  ·  SHIFT + DATA: ZOOM  ·  PADS: PLAY"
+		hint = "DATA: NUDGE IT  ·  SHIFT + K1 / K3: FINE  ·  PUSH: SET + PLAY  ·  PADS: PLAY"
+	}
+	if a.in.prtsMake {
+		hint = "MAKE  ·  K1 HITS / EVEN / GRID  ·  K2 " + a.makeAmountName() + "  ·  PADS: PLAY  ·  MIDDLE: KEEP"
 	}
 	a.uiBottom(c, hint)
 }

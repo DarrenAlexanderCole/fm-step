@@ -97,7 +97,9 @@ exit_mode = restore
         t = time.time() + timeout
         while time.time() < t:
             if os.path.exists(p):
-                return int(open(p).read())
+                s = open(p).read().strip()
+                if s:  # created a moment before it is written: read it again
+                    return int(s)
             time.sleep(0.1)
         raise AssertionError("supervisor unit did not finish")
 

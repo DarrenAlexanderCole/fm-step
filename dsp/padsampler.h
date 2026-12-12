@@ -10,11 +10,14 @@
 // Commands:
 //   PLOAD <slot> <start_s> <len_s> <path>   load part of a WAV (len 0 = to the end, max 20 s)
 //   PCLR <slot>                             empty the slot
-//   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group> [<trim>]]
+//   PSET <slot> <in> <out> <a_ms> <d_ms> <s> <r_ms> <mode> <pitch> <fine> <level> <pan> <rev> [<group> [<trim> [<voices> [<role>]]]]
+//                                           0.16.1: voices 1 (MONO: a hit cuts the pad's last) .. 8 (POLY: they ring on);
+//                                           role in its MUTE GROUP: 0 both, 1 MASTER (cuts, isn't cut), 2 RECEIVE (is cut, doesn't cut)
 //                                           in / out 0..1 of the sound; mode 0 one-shot, 1 gate, 2 loop, 3 one-shot loop (0.9.48: a hit starts it looping, the next hit stops it)
 //   PN <slot> <vel> · PO <slot>             play / let go
 //   PTRK <t|-1>                             track t's notes play slots (note n = slot n)
-//   PREC <slot> · PRECSTOP <path>           record the mix onto a slot (SAMPLE IN); the stop writes it to path
+//   PREC <slot> [<frames> [<start>]] · PRECSTOP <path>   record the mix onto a slot (SAMPLE IN); the stop writes it to path
+//                                           start 0 now, 1 on the first hit, 2 on the next bar (0.16.2; stopped: when PLAY starts)
 //   PX                                      all pad voices off
 //   PFX <slot> ...                          0.9.46: the pad's effects (padfx.h)
 // Replies:
@@ -25,6 +28,7 @@
 #include <thread>
 
 #include "padfx.h"  // 0.9.46: MOD, DELAY, REVERB per pad and per sample track
+#include "padchoke.h"  // 0.16.1: which voices a hit lets go
 
 static const int kSlots = kPadSlots, kPadVoices = 16;  // 0.11.0: slot = track * 128 + bank * 16 + pad
 static const long kPadMaxFrames = 300L * 48000;  // 0.9.48: 5 minutes (was 20 s); pages are only used as written
@@ -36,6 +40,8 @@ struct PadSet {
   int rev = 0;
   float trim = 1;  // 0.15.3: a MIXTAPE take's make-up (it comes back at the level it was recorded)
   int group = 0;  // 0.9.43 MUTE GROUP: 0 off, 1-8: a pad cuts the others of its group on its track (0.11.0: across its 8 banks)
+  int voices = 1;  // 0.16.1: 1 MONO; 2-8 POLY: hits ring on, the oldest let go past that many
+  int role = 0;    // 0.16.1: in the MUTE GROUP: 0 both, 1 MASTER (cuts the others, isn't cut), 2 RECEIVE (is cut, doesn't cut)
 };
 static PadSet g_pset[kSlots];  // written by the command thread, read by audio (floats: a torn read is harmless)
 
@@ -57,6 +63,8 @@ struct PadVoice {
   float semi = 0;      // 0.9.49 KEY: played up / down the keys
   bool keyed = false;  // (a keyed voice is chocked only by its own key)
   double s0 = -1, s1 = -1;  // 0.9.55: the IN / OUT it plays (trim moves reach it at the next hit / loop)
+  double p0 = 0;            // 0.15.5: where it started (PN's seconds past IN, in frames)
+  double pe = 0;            // 0.15.6: where it stops (frames past IN; 0: OUT): an RTS slice ends at the next
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
@@ -82,7 +90,19 @@ static int16_t g_prec_pre[kPreRoll * 2];
 static int g_prec_pre_w = 0;
 static long g_prec_waited = 0;  // 0.9.48: PREC <slot> <frames>: stops writing at exactly that length
 
-enum { OP_PN = 200, OP_PO, OP_PX, OP_PNK, OP_PNKO };
+enum { OP_PN = 200, OP_PO, OP_PX, OP_PNK, OP_PNKO, OP_PSTAMP };
+
+// 0.15.5 PSTAMP <tag> <slot>: where the sound you hear is, for an RTS cut.
+// The app's clock ran ahead of the sound (the output buffer, and the wait
+// for the voice to start), so taps cut 20-40 ms after the hit. The audio
+// thread takes the slot's newest voice (file seconds past IN, as PN takes
+// them) or, slot -1, the SAMPLE IN take's length, less what is queued in the
+// output buffer and not heard yet; the report thread prints
+// PSTAMP <tag> <secs> (-1: not sounding).
+static std::atomic<int> g_out_lat{0};  // frames queued after the block being made (0 offline)
+struct PadStamp { int tag; double secs; };
+static PadStamp g_stamp[16];
+static std::atomic<unsigned> g_stamp_w{0}, g_stamp_r{0};
 
 // ---- loader thread
 struct PadJob { int slot; double start, len; std::string path; };
@@ -187,10 +207,20 @@ static void PadOn(int slot, float vel) {
     for (auto& v : g_pv) if (v.on && v.slot == slot && v.mode == 3 && v.held && v.rel == 0) { v.held = false; PadRelease(v, g_pset[slot].r); was = true; }
     if (was) return;
   }
-  for (auto& v : g_pv) if (v.on && v.slot == slot) PadRelease(v, 0.005f);  // choke
-  if (const int grp = g_pset[slot].group) {  // 0.9.43 MUTE GROUP: the others of the group, same track (0.11.0: all its banks)
+  const PadSet& ps = g_pset[slot];
+  // 0.16.1 (padchoke.h): MONO cuts the pad's last; its MUTE GROUP's others by their roles
+  for (auto& v : g_pv)
+    if (v.on && PadCuts(slot, ps.group, ps.role, ps.voices, v.slot, g_pset[v.slot].group, g_pset[v.slot].role))
+      PadRelease(v, v.slot == slot ? 0.005f : 0.004f);
+  if (ps.voices > 1) {  // POLY: they ring on; past its count the oldest goes
+    int n = 0;
+    PadVoice* old = nullptr;
     for (auto& v : g_pv)
-      if (v.on && v.slot != slot && v.slot / 128 == slot / 128 && g_pset[v.slot].group == grp) PadRelease(v, 0.004f);
+      if (v.on && v.slot == slot && v.rel == 0 && !v.keyed) {
+        ++n;
+        if (!old || v.age < old->age) old = &v;
+      }
+    if (old && n >= ps.voices) PadRelease(*old, 0.005f);
   }
   PadVoice* best = nullptr;
   for (auto& v : g_pv) if (!v.on) { best = &v; break; }
@@ -353,6 +383,7 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
         else { v.on = false; break; }
       }
       if (v.rel == 0 && v.mode == 0 && p.r > 0.006f && (span - v.pos) / rate <= p.r * kSR) PadRelease(v, p.r);
+      if (v.rel == 0 && v.pe > 0 && v.pos >= v.pe - 0.003 * kSR * rate) PadRelease(v, 0.003f);  // 0.15.6: gone by the slice's end
       if (v.rel > 0) { v.env -= v.rel; if (v.env <= 0) { v.on = false; break; } }
       else {
         float tt = (float)v.t;
@@ -391,7 +422,10 @@ static void InRawSave(const char* path);  // audioin.h (0.9.34)
 
 static inline void PadRecWrite(float l, float r) {
   if (!g_prec_on.load(std::memory_order_relaxed)) return;
-  if (g_prec_wait.load(std::memory_order_relaxed)) {
+  if (g_prec_wait.load(std::memory_order_relaxed) == 2) {  // 0.16.2 BAR: from the frame the next bar starts (sampler.h)
+    if (!g_bar_edge) return;
+    g_prec_wait.store(0, std::memory_order_relaxed);
+  } else if (g_prec_wait.load(std::memory_order_relaxed)) {
     const float x = std::max(fabsf(l), fabsf(r));
     g_prec_fast = std::max(x, g_prec_fast * 0.999f);         // ~20 ms fall
     g_prec_slow += (g_prec_fast - g_prec_slow) * 0.00005f;  // ~0.4 s
@@ -421,10 +455,36 @@ static bool PadHandle(const Cmd& c) {
   switch (c.op) {
     case OP_PN:
       PadOn(c.i[0], c.f[0]);
-      if (c.f[1] > 0)
+      if (c.f[1] > 0 || c.f[2] > c.f[1])
         for (auto& v : g_pv)
-          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) v.pos = (double)c.f[1] * kSR;  // the voice just started
+          if (v.on && v.slot == c.i[0] && v.age == g_pv_age) {  // the voice just started
+            v.pos = v.p0 = (double)c.f[1] * kSR;
+            if (c.f[2] > c.f[1]) v.pe = (double)c.f[2] * kSR, v.mode = 0;  // a slice: once through, to its end
+          }
       return true;
+    case OP_PSTAMP: {
+      const unsigned w = g_stamp_w.load(std::memory_order_relaxed);
+      if (w - g_stamp_r.load(std::memory_order_acquire) >= 16) return true;  // nobody reading
+      const int slot = c.i[1], lat = g_out_lat.load(std::memory_order_relaxed);
+      double secs = -1;
+      if (slot < 0) {
+        if (g_prec_on.load(std::memory_order_relaxed) && !g_prec_wait.load(std::memory_order_relaxed))
+          secs = std::max(0L, g_prec_n.load(std::memory_order_relaxed) - lat) / (double)kSR;
+      } else if (slot < kSlots) {
+        const PadVoice* nv = nullptr;
+        for (const auto& v : g_pv)
+          if (v.on && v.slot == slot && !v.keyed && (!nv || v.age > nv->age)) nv = &v;
+        if (nv) {
+          const PadSet& p = g_pset[slot];
+          const double rate = pow(2.0, (p.pitch + p.fine * 0.01) / 12.0);
+          // just retriggered: what you hear is still the voice before (from the new start on)
+          secs = std::max(nv->p0, nv->pos - lat * rate) / kSR;
+        }
+      }
+      g_stamp[w % 16] = {c.i[0], secs};
+      g_stamp_w.store(w + 1, std::memory_order_release);
+      return true;
+    }
     case OP_PO: PadOff(c.i[0]); return true;
     case OP_PNK: PadOnKey(c.i[0], c.f[0], c.f[1]); return true;
     case OP_PNKO: PadOffKey(c.i[0], c.f[1]); return true;
@@ -439,10 +499,11 @@ static bool PadHandle(const Cmd& c) {
 
 // command thread. -1: not ours · 0: done here · 1: queued for the audio thread
 static int PadParse(const char* op, const char* a, Cmd* c) {
-  if (!strcmp(op, "PN")) {  // PN <slot> <vel> [<seconds past IN>] (0.11.4: start inside the sound, RTS retrigger)
-    c->op = OP_PN; c->f[1] = 0;
-    return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) >= 2;
+  if (!strcmp(op, "PN")) {  // PN <slot> <vel> [<seconds past IN> [<seconds past IN it stops>]] (0.11.4: start inside the sound, RTS retrigger; 0.15.6: stop)
+    c->op = OP_PN; c->f[1] = c->f[2] = 0;
+    return sscanf(a, "%d %f %f %f", &c->i[0], &c->f[0], &c->f[1], &c->f[2]) >= 2;
   }
+  if (!strcmp(op, "PSTAMP")) { c->op = OP_PSTAMP; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) == 2; }  // 0.15.5
   if (!strcmp(op, "PO")) { c->op = OP_PO; return sscanf(a, "%d", &c->i[0]) == 1; }
   if (!strcmp(op, "PNK")) { c->op = OP_PNK; return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) == 3; }  // 0.9.49 KEY
   if (!strcmp(op, "PNKO")) { c->op = OP_PNKO; return sscanf(a, "%d %f", &c->i[0], &c->f[1]) == 2; }
@@ -469,9 +530,9 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
   if (!strcmp(op, "PWATCH")) { int s2 = -1; sscanf(a, "%d", &s2); g_pwatch.store(s2 >= 0 && s2 < kSlots ? s2 : -1); g_ppos.store(-1.0f); return 0; }  // 0.13.1
   if (!strcmp(op, "PMUTE")) { int s2 = -1, m = 0; if (sscanf(a, "%d %d", &s2, &m) == 2 && s2 >= 0 && s2 < kSlots) g_pmute[s2].store(m != 0); return 0; }
   if (!strcmp(op, "PSET")) {
-    int s, mode, rev, grp = 0;
+    int s, mode, rev, grp = 0, vo = 1, ro = 0;
     float in, out, at, dt, su, rt, pi, fi, lv, pn, tr = 1;
-    if (sscanf(a, "%d %f %f %f %f %f %f %d %f %f %f %f %d %d %f", &s, &in, &out, &at, &dt, &su, &rt, &mode, &pi, &fi, &lv, &pn, &rev, &grp, &tr) >= 13 && s >= 0 && s < kSlots) {
+    if (sscanf(a, "%d %f %f %f %f %f %f %d %f %f %f %f %d %d %f %d %d", &s, &in, &out, &at, &dt, &su, &rt, &mode, &pi, &fi, &lv, &pn, &rev, &grp, &tr, &vo, &ro) >= 13 && s >= 0 && s < kSlots) {
       PadSet& p = g_pset[s];
       p.in = std::max(0.0f, std::min(0.999f, in)); p.out = std::max(p.in + 0.001f, std::min(1.0f, out));
       p.a = std::max(0.0005f, std::min(4.0f, at * 0.001f)); p.d = std::max(0.0f, std::min(8.0f, dt * 0.001f));
@@ -480,6 +541,8 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       p.level = std::max(0.0f, std::min(2.0f, lv)); p.pan = std::max(0.0f, std::min(1.0f, pn)); p.rev = rev != 0;
       p.group = std::max(0, std::min(8, grp));
       p.trim = std::max(0.0f, std::min(16.0f, tr));
+      p.voices = std::max(1, std::min(8, vo));
+      p.role = std::max(0, std::min(2, ro));
     }
     return 0;
   }
@@ -507,7 +570,7 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
       g_prec_max.store(fr > 0 ? std::min(fr, kPadMaxFrames) : kPadMaxFrames);
       g_prec_fast = g_prec_slow = 0; g_prec_pre_w = 0; g_prec_waited = 0;
       memset(g_prec_pre, 0, sizeof(g_prec_pre));
-      g_prec_wait.store(trig ? 1 : 0);  // 0.9.49: PREC slot frames 1: start on the first hit
+      g_prec_wait.store(trig == 2 ? 2 : trig ? 1 : 0);  // 0.9.49: PREC slot frames 1: start on the first hit; 0.16.2: 2: on the next bar
       g_prec_slot = s; g_prec_n.store(0); InRawArm(); g_prec_on.store(1);
     }
     return 0;
@@ -557,4 +620,9 @@ static int PadParse(const char* op, const char* a, Cmd* c) {
 static void PadReport(int tick) {
   for (auto& g : g_gring) if (int16_t* p = g.exchange(nullptr)) free(p);
   if (tick % 25 == 0 && g_prec_on.load()) { printf("PRECLEN %ld %d\n", g_prec_n.load(), g_prec_wait.load()); }
+  for (unsigned r = g_stamp_r.load(std::memory_order_relaxed); r != g_stamp_w.load(std::memory_order_acquire); ++r) {  // 0.15.5
+    const PadStamp& st = g_stamp[r % 16];
+    printf("PSTAMP %d %.5f\n", st.tag, st.secs);
+    g_stamp_r.store(r + 1, std::memory_order_release);
+  }
 }

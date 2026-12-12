@@ -80,6 +80,9 @@ type padUI struct {
 	bscan           time.Time
 	bstart          float64 // seconds into the file
 	bwin            float64 // seconds taken
+	bv0, bvz        float64 // 0.15.8: the view on the file (seconds; bvz 0: all of it)
+	bend            bool    // K3 (END) touched last: K2 zooms on it
+	bpk             []float64
 	bfor            string
 	bwait           bool      // 0.9.30: the folder is still being read
 	lastLo, lastHi  []float64 // 0.9.33: TRIM's last waveform (shown while a new pad loads)
@@ -88,7 +91,6 @@ type padUI struct {
 	bjump           bool      // 0.12.4: a take was just kept: open on MIXTAPE, newest first
 	bpend           string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
 	bpath           string    // the file bpend is for
-	acc             [3]float64
 	recPath         string
 }
 
@@ -301,6 +303,8 @@ func (a *app) smpScreen(b int) {
 		if a.in.prts && b != 0 { // 0.11.1: in RTS on a pad only LEFT does (done / off); 0.11.3: SHIFT + middle / right send
 			if a.shift {
 				a.prtsShiftButton(b)
+			} else if b == 1 { // 0.16.0: MAKE
+				a.makeToggle()
 			}
 			return
 		}
@@ -333,13 +337,25 @@ func (a *app) smpScreen(b int) {
 		case pageEnv:
 			switch b {
 			case 0:
+				if a.shift { // 0.16.1: its role in the MUTE GROUP
+					a.util.shiftUsed = true
+					if s.Group == 0 {
+						a.say("NO MUTE GROUP  ·  SHIFT + K3 PUTS THE PAD IN ONE FIRST")
+						break
+					}
+					s.Role = (s.Role + 1) % len(roleNames)
+					a.padSend(i)
+					a.padsChanged()
+					a.say(fmt.Sprintf("%s IN MUTE GROUP %s: %s  ·  %s", slotName(i), groupName(s.Group), roleNames[s.Role], roleHint[s.Role]))
+					break
+				}
 				s.Env.Mode = (s.Env.Mode + 1) % len(smpMotions)
 				a.padSend(i)
 				a.padsChanged()
 				a.say(fmt.Sprintf("%s: %s", slotName(i), smpMotions[s.Env.Mode]))
 			case 2:
 				a.pui.page = pageTrim
-				a.say("TRIM  ·  K1: IN  ·  K3: OUT  ·  DATA: ZOOM")
+				a.say("TRIM  ·  K1: IN  ·  K2: ZOOM  ·  K3: OUT  ·  DATA: NUDGE")
 			}
 		case pageTrim: // 0.9.32: the buttons only change pages; K1 / K3 move IN / OUT
 			switch b {
@@ -352,6 +368,12 @@ func (a *app) smpScreen(b int) {
 				}
 				a.prtsToggle()
 			case 2:
+				if a.shift && !a.in.prts { // 0.15.8: SNAP (was SHIFT + K2, now SCROLL)
+					a.util.shiftUsed = true
+					a.pui.snap = !a.pui.snap
+					a.say(map[bool]string{true: "SNAP: ZERO CROSSINGS (NO CLICKS)", false: "SNAP OFF"}[a.pui.snap])
+					break
+				}
 				a.pui.page = pageTune
 				a.say("TUNE")
 			}
@@ -382,6 +404,14 @@ func (a *app) smpScreen(b int) {
 
 func (a *app) smpPush() {
 	if a.in.prts && a.smp.view == smpShaper { // 0.11.8: RTS on a pad: PUSH sets the grabbed mark
+		if a.shift { // 0.15.8: SHIFT + PUSH: FOLLOW, as on TRIM
+			a.prtsFollowToggle()
+			return
+		}
+		if a.in.prtsMake { // 0.16.0: keep what MAKE cut
+			a.makeKeep()
+			return
+		}
 		a.prtsPush()
 		return
 	}
@@ -468,12 +498,11 @@ func (a *app) smpData(d2 byte) {
 			break
 		}
 		if a.pui.page == pageTrim && a.smp.ask < 0 {
-			if a.shift { // 0.9.32: SHIFT + DATA moves the last marker touched, finely
-				a.trimMarker(a.pui.trimOut, d*a.padAccel(), true)
-			} else { // DATA zooms in on the last marker touched (0.12.9: or on the middle of a view K2 moved)
-				c := a.trimV0() + a.trimZoom()/2
-				a.pui.zoom = math.Max(0.002, math.Min(1, a.trimZoom()*math.Pow(1.08, -float64(d*a.padAccel()))))
-				a.pui.pan = c - a.pui.zoom/2
+			if a.shift { // 0.15.8: SHIFT + DATA: a sample
+				a.util.shiftUsed = true
+				a.trimNudge(a.pui.trimOut, float64(d)/math.Max(1, a.padTaken(a.padSel())*48000))
+			} else { // 0.15.8: DATA nudges the marker touched last a pixel (K2 zooms now)
+				a.trimNudge(a.pui.trimOut, float64(d*a.padAccel())*a.trimZoom()/288)
 			}
 			break
 		}
@@ -743,6 +772,19 @@ func (a *app) smpKnob(k, delta int) {
 			}
 		}
 		switch {
+		case k == 0 && a.shift: // 0.16.1 VOICES: MONO, POLY 2 / 4 / 8
+			vi := 0
+			for j, n := range padVoices {
+				if max(1, s.Poly) >= n {
+					vi = j
+				}
+			}
+			v := float64(vi) / float64(len(padVoices)-1)
+			pick("V", &v)
+			if n := padVoices[int(math.Round(v*float64(len(padVoices)-1)))]; n != max(1, s.Poly) {
+				s.Poly = n
+				a.say(slotName(i) + " " + voicesName(n) + map[bool]string{true: "  ·  A HIT CUTS ITS LAST", false: "  ·  ITS HITS RING ON"}[n == 1])
+			}
 		case k == 0:
 			pick("A", &e.A)
 		case k == 1 && a.shift:
@@ -760,47 +802,16 @@ func (a *app) smpKnob(k, delta int) {
 			pick("R", &e.R)
 		}
 		a.smp.envKnob, a.smp.envSus = k, k == 1 && a.shift
-	case pageTrim: // 0.9.32: K1 IN, K2 HEIGHT (SHIFT: SNAP), K3 OUT
-		if a.in.prts { // 0.11.1 RTS on the pad (0.11.4: K1 START, K2 SNAP, K3 END)
-			if k == 1 && a.in.prtsZoom > 1 && !a.shift { // 0.12.9: zoomed in: K2 moves the view (SHIFT: SNAP)
-				a.prtsPanKnob(delta)
-			} else if k == 1 {
-				if a.shift {
-					a.util.shiftUsed = true
-				}
-				a.rtsSnapKnob(delta)
-			} else {
-				a.prtsKnob(k, delta)
+	case pageTrim: // 0.15.8: K1 IN, K2 ZOOM (SHIFT: SCROLL), K3 OUT (cutknobs.go)
+		if a.in.prts { // 0.11.1 RTS on the pad: the same knobs on START / END
+			if a.in.prtsMake { // 0.16.0: MAKE: K1 how, K2 how much
+				a.makeKnob(k, delta)
+				return
 			}
+			a.prtsCutKnob(k, delta)
 			return
 		}
-		switch k {
-		case 0:
-			a.trimMarker(false, delta, false)
-		case 1:
-			if a.shift {
-				a.pui.acc[1] += float64(delta)
-				if math.Abs(a.pui.acc[1]) >= 8 {
-					a.pui.acc[1] = 0
-					a.pui.snap = !a.pui.snap
-					a.say(map[bool]string{true: "SNAP: ZERO CROSSINGS (NO CLICKS)", false: "SNAP OFF"}[a.pui.snap])
-				}
-			} else if a.trimZoom() < 0.999 { // 0.12.9: zoomed in, K2 moves the view along the sound
-				if !a.pui.panOn {
-					a.pui.pan, a.pui.panOn = a.trimV0(), true
-				}
-				z := a.trimZoom()
-				step := z / 60
-				if abs(delta) >= 3 {
-					step *= 3
-				}
-				a.pui.pan = math.Max(0, math.Min(1-z, a.pui.pan+float64(delta)*step))
-			} else {
-				a.pui.height = math.Max(1, math.Min(8, a.trimHeight()*math.Pow(1.04, float64(delta))))
-			}
-		case 2:
-			a.trimMarker(true, delta, false)
-		}
+		a.trimKnob(k, delta)
 	case pageKey:
 		a.keyKnob(k, delta)
 		return
@@ -908,17 +919,22 @@ func (a *app) recInToggle() {
 		frames = int(math.Round(a.inLenSecs() * 48000))
 	}
 	a.pads.recFrames = frames
+	trig := a.inTrig(frames) // 0.16.2: SHIFT + K3 START (AUTO: a set length on the first hit)
+	a.pads.recTrig = trig
 	a.dsp.pads.mu.Lock()
-	a.dsp.pads.recWait = frames > 0
+	a.dsp.pads.recWait = trig > 0
 	a.dsp.pads.mu.Unlock()
-	a.dsp.send("PREC %d %d %d", i, frames, b2i(frames > 0)) // 0.9.49: a set length starts on the first hit
-	if frames > 0 {
-		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS ON THE FIRST HIT, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i)))
-	} else {
+	a.dsp.send("PREC %d %d %d", i, frames, trig)
+	switch {
+	case frames > 0:
+		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS %s, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i), inTrigSay[trig]))
+	case trig > 0:
+		a.say("RECORDING ONTO " + slotName(i) + "  ·  STARTS " + inTrigSay[trig] + "  ·  HIT IT AGAIN TO STOP")
+	default:
 		a.say("RECORDING ONTO " + slotName(i) + "  ·  HIT IT AGAIN TO STOP (UP TO 5 MIN)")
 	}
 	bpm, heard := a.inBpm()
-	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d bpm=%.1f heard=%t eq=%t", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames, bpm, heard, a.inEqOn())
+	a.log("PAD_REC_START %s input=%s gain_db=%.1f length=%s frames=%d start=%s bpm=%.1f heard=%t eq=%t", slotName(i), inNames[a.inSrc()], a.char["in_gain"], inLens[a.inLen()].name, frames, inTrigSay[trig], bpm, heard, a.inEqOn())
 	a.paintPads()
 }
 
@@ -1106,6 +1122,7 @@ func (a *app) browseFile(e browseEnt) (float64, bool) {
 	}
 	if a.pui.bfor != e.path {
 		a.pui.bfor, a.pui.bstart, a.pui.bwin = e.path, 0, math.Min(total, padWinDflt)
+		a.pui.bv0, a.pui.bvz, a.pui.bend, a.pui.bpk = 0, 0, false, nil
 	}
 	return total, true
 }
@@ -1119,16 +1136,7 @@ func (a *app) browseKnob(k, delta int) {
 	if !known {
 		return
 	}
-	switch k {
-	case 0: // START: a 50th of the part per tick, more when fast
-		step := math.Max(0.01, a.pui.bwin/50)
-		if abs(delta) >= 3 {
-			step *= 4
-		}
-		a.pui.bstart = math.Max(0, math.Min(math.Max(0, total-0.05), a.pui.bstart+float64(delta)*step))
-	case 2: // ZOOM: how much is taken
-		a.pui.bwin = math.Max(0.05, math.Min(math.Min(padMaxSecs, total-a.pui.bstart), a.pui.bwin*math.Pow(1.04, -float64(delta))))
-	}
+	a.browseCutKnob(e.path, total, k, delta)
 	a.dirty = true
 }
 
@@ -1196,15 +1204,7 @@ func (a *app) browseLoad(chop bool) {
 		return
 	}
 	if chop { // CHOP: 16 equal pieces of the part, one per pad of the bank
-		piece := a.pui.bwin / 16
-		for p := 0; p < 16; p++ {
-			a.padAssign(a.slotIdx(p), e.path, a.pui.bstart+float64(p)*piece, piece)
-			a.pslot(a.slotIdx(p)).Group = 1 // 0.9.43: the chops of a break cut each other (MUTE GROUP 1; SHIFT + K3 on ENV)
-			a.padSend(a.slotIdx(p))
-		}
-		a.smp.sel = 0
-		a.say(fmt.Sprintf("CHOPPED OVER TRACK %d BANK %s  ·  16 PADS OF %.2f S", a.sampleTrack()+1, bankName(a.pads.bank), piece))
-		a.samplerOpen(smpBanks)
+		a.browseChop(e.path)
 		return
 	}
 	i := a.padSel()
@@ -1212,6 +1212,27 @@ func (a *app) browseLoad(chop bool) {
 	a.say(fmt.Sprintf("%s ONTO %s", strings.ToUpper(strings.TrimSuffix(e.name, filepath.Ext(e.name))), slotName(i)))
 	a.pui.page = pageEnv
 	a.samplerOpen(smpShaper)
+}
+
+// browseChop (0.15.8): SHIFT + PUSH: the part onto pad 1, cut into slices
+// over the bank's pads, opened in the CUT editor (RTS on pad 1, TRIM): the
+// slices play from their pads at once, and K1 / K3 move their starts and
+// ends before you keep them. Pad 1 takes slice 1 when RTS ends (it was 16
+// fixed pieces, each trimmed on its own). 0.16.0: it opens in MAKE, cut on
+// the hits (or the way used last).
+func (a *app) browseChop(path string) {
+	a.prtsEnd()
+	src := a.slotIdx(0)
+	a.padAssign(src, path, a.pui.bstart, a.pui.bwin)
+	s := a.pslot(src)
+	s.Group = 1 // 0.9.43: the chops of a break cut each other (MUTE GROUP 1; SHIFT + K3 on ENV; the slices take it)
+	a.padSend(src)
+	a.smp.sel = 0
+	a.samplerOpen(smpShaper)
+	a.pui.page = pageTrim
+	a.prtsToggle() // RTS on pad 1 ...
+	a.makeToggle() // 0.16.0: ... cut the way MAKE was set last (HITS at first)
+	a.log("CHOP_EDIT src=%s path=%s start=%.3f len=%.3f", slotName(src), path, a.pui.bstart, a.pui.bwin)
 }
 
 // ---------------------------------------------------------------- drawing
@@ -1522,14 +1543,25 @@ func (a *app) drawShaper(c *gfx.Canvas) {
 	vals := [3]string{msText(envAms(e.A)), msText(envDms(e.D)), msText(envRms(e.R))}
 	norms := [3]float64{e.A, e.D, e.R}
 	if a.shift {
+		vi := 0
+		for j, n := range padVoices {
+			if max(1, s.Poly) >= n {
+				vi = j
+			}
+		}
+		labels[0], vals[0], norms[0] = "VOICES", voicesName(max(1, s.Poly)), float64(vi)/float64(len(padVoices)-1)
 		labels[1], vals[1], norms[1] = "SUSTAIN", fmt.Sprint(int(e.S*99+0.5)), e.S
-		labels[2], vals[2], norms[2] = "MUTE GROUP", groupName(s.Group), float64(s.Group)/8
+		g := groupName(s.Group)
+		if s.Group > 0 && s.Role > 0 {
+			g += " " + roleNames[s.Role]
+		}
+		labels[2], vals[2], norms[2] = "MUTE GROUP", g, float64(s.Group)/8
 	}
 	mockKnobs(c, labels, vals, norms, a.smpHot())
 	if s.Group > 0 {
-		a.uiBottom(c, "MUTE GROUP "+groupName(s.Group)+": CUTS THE OTHER PADS OF GROUP "+groupName(s.Group)+"  ·  SHIFT + K3")
+		a.uiBottom(c, "MUTE GROUP "+groupName(s.Group)+" "+roleNames[s.Role]+": "+roleHint[s.Role]+"  ·  SHIFT + LEFT: ROLE")
 	} else {
-		a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K2 SUSTAIN  ·  SHIFT + K3 MUTE GROUP")
+		a.uiBottom(c, "LEFT: ONE SHOT / GATE / LOOP  ·  SHIFT + K1 VOICES  ·  SHIFT + K3 MUTE GROUP")
 	}
 }
 
@@ -1842,20 +1874,21 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 	if z*taken < 1 {
 		zs = fmt.Sprintf("%.0f MS", z*taken*1000)
 	}
-	k2l, k2v, k2n := "HEIGHT", fmt.Sprintf("x%.1f", a.trimHeight()), (a.trimHeight()-1)/7
-	if z < 0.999 { // 0.12.9: zoomed in: K2 moves the view
-		k2l, k2v, k2n = "MOVE", clockFine(a.trimV0()*taken), a.trimV0()/math.Max(1e-6, 1-z)
-	}
+	// 0.15.8: K2 ZOOM (SHIFT: SCROLL); K1 / K3 point into the view
+	k2l, k2v, k2key, k2n := "ZOOM", zs, a.trimKey(i, "zoom"), a.trimZoomN(i)
 	if a.shift {
-		k2l, k2v, k2n = "SNAP", map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap], b2f(a.pui.snap)
+		k2l, k2v, k2key, k2n = "SCROLL", clockFine(v0*taken), a.trimKey(i, "scroll"), v0/math.Max(1e-6, 1-z)
 	}
 	mockKnobs(c, [3]string{"IN", k2l, "OUT"}, [3]string{clockMs(s.In * taken), k2v, clockMs(s.Out * taken)},
-		[3]float64{s.In, k2n, s.Out}, a.smpHot())
-	on := map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]
-	if a.pui.follow && time.Since(a.pui.markAt) > trimMarkHold {
-		on = "PLAYHEAD"
+		[3]float64{(s.In - v0) / z, k2n, (s.Out - v0) / z}, a.smpHot())
+	if !s.empty() {
+		cutShow(0, a.trimKey(i, "in"), (s.In-v0)/z, &markLine{x0 + 8, y0 + h - 16, x0 + w - 8, y0 + h - 16, true})
+		cutShow(1, k2key, k2n, nil)
+		cutShow(2, a.trimKey(i, "out"), (s.Out-v0)/z, &markLine{x0 + 8, y0 + 16, x0 + w - 8, y0 + 16, true})
 	}
-	a.uiBottom(c, "DATA: ZOOM "+zs+" ("+on+")  ·  SHIFT + PUSH: FOLLOW  ·  LEFT: RTS")
+	on := map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]
+	snap := map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap]
+	a.uiBottom(c, "DATA: NUDGE "+on+"  ·  SHIFT + RIGHT: SNAP "+snap+"  ·  SHIFT + PUSH: FOLLOW  ·  LEFT: RTS")
 }
 
 // a moved marker holds a following view this long
@@ -2050,21 +2083,42 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 	if ok && !e.dir && !e.kit && !known {
 		c.Text(228, 120, "READING...", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	} else if ok && !e.dir && !e.kit {
-		ov := cio.Peaks(e.path, 0, 0, 156) // 0.9.30: drawn when it has been read
+		v0, span := a.browseView(total)        // 0.15.8: K2 zooms (it was the whole file)
+		ov := cio.Peaks(e.path, v0, span, 156) // 0.9.30: drawn when it has been read
+		if len(ov) == 156 {
+			a.pui.bpk = ov
+		} else if len(a.pui.bpk) == 156 { // until then, the last picture
+			ov = a.pui.bpk
+		}
 		for k, v := range ov {
-			t := float64(k) / 155
+			t := v0 + span*float64(k)/155
 			x := 150 + float64(k)
 			col := uint32(uDim)
-			in := t*total >= a.pui.bstart && t*total <= a.pui.bstart+a.pui.bwin
+			in := t >= a.pui.bstart && t <= a.pui.bstart+a.pui.bwin
 			if in {
-				col = cvCol(16 + t*288)
+				col = cvCol(16 + t/math.Max(total, 1e-6)*288)
 			}
 			c.Line(x, 104-v*30, x, 104+v*27, 1, col, map[bool]float64{true: 0.75, false: 0.35}[in])
 		}
-		if total > 0 {
-			xa := 150 + a.pui.bstart/total*156
-			xb := 150 + math.Min(1, (a.pui.bstart+a.pui.bwin)/total)*156
-			c.RoundRectLine(xa, 70, math.Max(2, xb-xa), 68, 3, 1, shLime, 0.85)
+		if total > 0 && span > 0 {
+			X := func(t float64) float64 { return 150 + (t-v0)/span*156 }
+			xa, xb := X(a.pui.bstart), X(a.pui.bstart+a.pui.bwin)
+			cl := func(x float64) float64 { return math.Max(150, math.Min(306, x)) }
+			if cl(xb) > cl(xa) {
+				c.RoundRectLine(cl(xa), 70, math.Max(2, cl(xb)-cl(xa)), 68, 3, 1, shLime, 0.5)
+			}
+			if xa >= 150 && xa <= 306 {
+				c.Line(xa, 68, xa, 140, map[bool]float64{true: 1.2, false: 2}[a.pui.bend], knobCols[0], 0.95)
+			}
+			if xb >= 150 && xb <= 306 {
+				c.Line(xb, 68, xb, 140, map[bool]float64{true: 2, false: 1.2}[a.pui.bend], knobCols[2], 0.95)
+			}
+			if span < total-1e-6 { // where the view is in the file
+				c.Rect(150, 183, 156, 1, uFaint, 0.5)
+				c.Rect(150+v0/total*156, 182.5, math.Max(2, span/total*156), 2, uText, 0.8)
+			}
+			cutShow(0, a.browseKey("start"), (a.pui.bstart-v0)/span, &markLine{150, 136, 306, 136, true})
+			cutShow(2, a.browseKey("end"), (a.pui.bstart+a.pui.bwin-v0)/span, &markLine{150, 72, 306, 72, true})
 		}
 		info := fmt.Sprintf("%.2f S", total)
 		if total >= 60 {
@@ -2085,8 +2139,18 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 	} else if ok && e.kit {
 		c.Text(228, 120, "A KIT: 128 PADS", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	}
-	mockKnobs(c, [3]string{"START", "", "TAKE"}, [3]string{clockFine(a.pui.bstart), "", fmt.Sprintf("%.2f S", a.pui.bwin)},
-		[3]float64{0, 0, a.pui.bwin / padMaxSecs}, a.smpHot())
+	// 0.15.8: K1 START · K2 ZOOM (SHIFT: SCROLL) · K3 END, as on TRIM
+	k2l, k2v, k2n := "ZOOM", "ALL", 0.0
+	if total, known := a.browseTotal(); known && total > 0 {
+		v0, span := a.browseView(total)
+		k2v, k2n = clockFine(span), a.browseZoomN(total)
+		if a.shift {
+			k2l, k2v, k2n = "SCROLL", clockFine(v0), v0/math.Max(1e-6, total-span)
+		}
+		cutShow(1, a.browseKey(map[bool]string{false: "zoom", true: "scroll"}[a.shift]), k2n, nil)
+	}
+	mockKnobs(c, [3]string{"START", k2l, "END"}, [3]string{clockFine(a.pui.bstart), k2v, clockFine(a.pui.bstart + a.pui.bwin)},
+		[3]float64{0, k2n, 0}, a.smpHot())
 	a.uiBottom(c, "DATA: PICK  ·  PUSH: OPEN / ONTO THE PAD  ·  PADS: WHICH PAD")
 }
 
