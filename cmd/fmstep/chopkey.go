@@ -156,27 +156,49 @@ func (a *app) keyedNote(idx int) (int, bool) {
 	return keyNote(a.keySemis(idx)), true
 }
 
-func (a *app) keyKnob(k, delta int) {
-	a.pui.acc[k] += float64(delta)
-	st := int(a.pui.acc[k] / 6)
-	if st == 0 {
-		return
-	}
-	a.pui.acc[k] -= float64(st * 6)
+// keyKnobN: KEY's knob k as 0..1 (K1 OCTAVE -1..3, K2 CHROMATIC / SCALE, K3 ROOT)
+func (a *app) keyKnobN(k int) float64 {
 	switch k {
 	case 0:
-		a.char["pkey_oct"] = math.Max(-1, math.Min(3, math.Round(a.char["pkey_oct"])+float64(st)))
-		a.say(fmt.Sprintf("KEY  ·  OCTAVE %+d", int(a.char["pkey_oct"])))
+		return (math.Round(a.char["pkey_oct"]) + 1) / 4
 	case 1:
-		a.char["pkey_scale"] = math.Max(0, math.Min(1, a.char["pkey_scale"]+float64(st)))
-		if a.char["pkey_scale"] > 0.5 {
+		return math.Round(a.char["pkey_scale"])
+	}
+	return math.Round(a.char["pkey_root"]) / 11
+}
+
+// keyKnob: 0.16.3: pick-up (a step every 6 clicks stalled at the knob's stops)
+func (a *app) keyKnob(k, delta int) {
+	v, ok := a.knobPick(k, delta, fmt.Sprintf("pkey:%d", k), a.keyKnobN(k))
+	if !ok {
+		return
+	}
+	switch k {
+	case 0:
+		o := math.Round(v*4) - 1
+		if o == math.Round(a.char["pkey_oct"]) {
+			return
+		}
+		a.char["pkey_oct"] = o
+		a.say(fmt.Sprintf("KEY  ·  OCTAVE %+d", int(o)))
+	case 1:
+		sc := math.Round(v)
+		if sc == math.Round(a.char["pkey_scale"]) {
+			return
+		}
+		a.char["pkey_scale"] = sc
+		if sc > 0.5 {
 			a.say("KEY  ·  THE PADS PLAY " + a.keyName())
 		} else {
 			a.say("KEY  ·  CHROMATIC: A SEMITONE A PAD")
 		}
 	case 2:
-		a.char["pkey_root"] = float64(((int(math.Round(a.char["pkey_root"]))+st)%12 + 12) % 12)
-		a.say("KEY  ·  THE SOUND IS A " + noteNames12[int(a.char["pkey_root"])])
+		r := math.Round(v * 11)
+		if r == math.Round(a.char["pkey_root"]) {
+			return
+		}
+		a.char["pkey_root"] = r
+		a.say("KEY  ·  THE SOUND IS A " + noteNames12[int(r)])
 	}
 	a.saveCharacter()
 	a.paintPads()
@@ -211,6 +233,9 @@ func (a *app) drawKeyPage(c *gfx.Canvas) {
 	col := tcol(a.sampleTrack())
 	btnLegend(c, [3]string{"TUNE", "TRACK", "EQ"}, -1)
 	a.padTitle(c, i)
+	for k := 0; k < 3; k++ { // 0.16.3: the pick-up shows on the knob bars
+		cutShow(k, fmt.Sprintf("pkey:%d", k), a.keyKnobN(k), nil)
+	}
 	glass(c, 8, 58, 304, 116, 10, col)
 	// the sound, faint, behind
 	wave := a.padWave(i, 288)

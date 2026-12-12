@@ -248,7 +248,7 @@ var projectMenu = []menuItem{
 	}},
 	{"UNDO", false, (*app).utilUndo},
 	{"OUTPUT CHECK  ·  7 STEPS OF 90 S", false, (*app).ioCheckStart},
-	{"EXPORT  ·  COMING NEXT", false, func(a *app) { a.say("EXPORT: COMING NEXT (MIXTAPE RECORDS THE MIX)") }},
+	{"EXPORT  ·  PROJECT FOLDER", false, (*app).utilExport}, // 0.16.4 (export.go)
 }
 
 // utilMenuData: DATA turn in the menu

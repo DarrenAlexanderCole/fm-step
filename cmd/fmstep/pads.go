@@ -48,12 +48,17 @@ type padSlot struct {
 	Pan   float64 `json:"pan"`
 	Rev   bool    `json:"rev,omitempty"`
 	Group int     `json:"group,omitempty"` // 0.9.43 MUTE GROUP: 0 off, 1-8 (pads of a group on a track cut each other, across its banks)
+	Role  int     `json:"role,omitempty"`  // 0.16.1: in its group: 0 both, 1 MASTER (cuts, isn't cut), 2 RECEIVE (is cut, doesn't cut)
+	Poly  int     `json:"poly,omitempty"`  // 0.16.1 VOICES: 0 / 1 MONO (a hit cuts its last), 2-8 POLY (they ring on)
 	Trim  float64 `json:"trim,omitempty"`  // 0.15.3: a MIXTAPE take's make-up, so it plays back at the level it was recorded (0: none)
 	Fx    *padFx  `json:"fx,omitempty"`    // 0.9.46 PAD DESIGN: MOD, DELAY, REVERB (padfx.go); nil = none yet
 	// 0.11.3 RTS on a pad: its slice points (seconds into the part that
 	// plays) and the pad each went to, kept until it is cut again
 	Slices   []padCut `json:"slices,omitempty"`
 	SliceEnd float64  `json:"slice_end,omitempty"` // 0.11.4: where the last slice ends (0: at OUT)
+	// 0.15.7: the pad holds one of its own slices; the whole sound it was
+	// cut from (RTS on it plays this again). nil: it holds the whole sound
+	SliceSrc *padSource `json:"slice_src,omitempty"`
 
 	frames  int // loaded in the engine (0: empty or still loading)
 	loading bool
@@ -91,6 +96,7 @@ type padsState struct {
 	recStop   bool      // 0.9.34: the stop is on its way (ask only once)
 	stopAt    time.Time // 0.9.48: when it was asked (the file is written after)
 	recFrames int       // 0.9.48: K3 LENGTH: the take's exact length (0: FREE)
+	recTrig   int       // 0.16.2: how it starts: 0 now, 1 on the first hit, 2 on the next bar
 	recStart  time.Time
 }
 
@@ -107,6 +113,7 @@ type padData struct {
 	ppSlot int
 	ppPos  float64
 	ppAt   time.Time
+	stamps map[int]float64 // 0.15.5: PSTAMP answers by tag (cutstamp.go)
 }
 
 func (d *padData) parse(line string) bool {
@@ -117,6 +124,18 @@ func (d *padData) parse(line string) bool {
 		if n, _ := fmt.Sscanf(line, "PPOS %d %f", &sl, &pos); n == 2 {
 			d.mu.Lock()
 			d.ppSlot, d.ppPos, d.ppAt = sl, pos, time.Now()
+			d.mu.Unlock()
+		}
+		return true
+	case strings.HasPrefix(line, "PSTAMP "): // 0.15.5
+		var tag int
+		var secs float64
+		if n, _ := fmt.Sscanf(line, "PSTAMP %d %f", &tag, &secs); n == 2 {
+			d.mu.Lock()
+			if d.stamps == nil {
+				d.stamps = map[int]float64{}
+			}
+			d.stamps[tag] = secs
 			d.mu.Unlock()
 		}
 		return true
@@ -352,8 +371,8 @@ func (a *app) padSend(i int) {
 	if trim <= 0 {
 		trim = 1
 	}
-	a.dsp.send("PSET %d %.7f %.7f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f", i, s.In, s.Out,
-		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group, trim)
+	a.dsp.send("PSET %d %.7f %.7f %.1f %.1f %.3f %.1f %d %.2f %.1f %.3f %.3f %d %d %.4f %d %d", i, s.In, s.Out,
+		envAms(e.A), envDms(e.D), e.S, envRms(e.R), e.Mode, s.Pitch, s.Fine, s.Level, s.Pan, b2i(s.Rev), s.Group, trim, max(1, s.Poly), s.Role)
 	a.padSendFx(i)
 }
 
@@ -365,6 +384,7 @@ func (a *app) padAssign(i int, path string, start, length float64) {
 	s.Group = a.padGroupStart() // 0.10.3: a new sound starts in GLOBAL's MUTE GROUP
 	if !keep.empty() {          // a pad keeps its sound settings when it gets a new sound
 		s.Env, s.Level, s.Pan, s.Pitch, s.Fine, s.Fx, s.Group = keep.Env, keep.Level, keep.Pan, keep.Pitch, keep.Fine, keep.Fx, keep.Group
+		s.Poly, s.Role = keep.Poly, keep.Role // 0.16.1
 	}
 	s.Path, s.Start, s.Len = path, math.Max(0, start), math.Min(padMaxSecs, math.Max(0, length))
 	s.Name = strings.ToUpper(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
@@ -396,6 +416,7 @@ func (a *app) padClear(i int) {
 
 // padsTick: engine news (loads done, recordings done)
 func (a *app) padsTick() {
+	a.stampTick() // 0.15.5: RTS cuts, before a take's end uses them
 	if a.dsp == nil || !a.pads.inited {
 		return
 	}
@@ -712,6 +733,18 @@ func (a *app) padTaken(i int) float64 {
 }
 
 // groupName: a MUTE GROUP for the screen (0.9.43)
+// 0.16.1 VOICES and a MUTE GROUP pad's role
+var padVoices = []int{1, 2, 4, 8}
+var roleNames = []string{"BOTH", "MASTER", "RECEIVE"}
+var roleHint = []string{"CUTS THE OTHERS, THEY CUT IT", "CUTS THE OTHERS, NOTHING CUTS IT", "THE OTHERS CUT IT, IT CUTS NONE"}
+
+func voicesName(n int) string {
+	if n <= 1 {
+		return "MONO"
+	}
+	return fmt.Sprintf("POLY %d", n)
+}
+
 func groupName(g int) string {
 	if g <= 0 {
 		return "OFF"
@@ -720,6 +753,13 @@ func groupName(g int) string {
 }
 
 // padCut (0.11.3): one slice point of a pad's sound (RTS on a pad)
+type padSource struct {
+	Start float64 `json:"start"`
+	Len   float64 `json:"len"`
+	In    float64 `json:"in"`
+	Out   float64 `json:"out"`
+}
+
 type padCut struct {
 	T    float64 `json:"t"`    // seconds into the played part (IN .. OUT)
 	Slot int     `json:"slot"` // the pad it is on (-1: none)

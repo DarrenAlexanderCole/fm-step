@@ -44,11 +44,9 @@ func TestGridNotes(t *testing.T) {
 	// pick 55 on step 8, lengthen, louder, up a tone
 	a.grid.row = 55
 	a.onPad(8, 100, true)
-	for i := 0; i < 12; i++ {
-		a.gridKnob(2, 1)
-	}
-	a.gridKnob(1, 10)
-	a.gridKnob(0, 4)
+	knobSweep(a, 2, 127) // 0.16.3: picked up on the way (LENGTH 1/2), on to the longest
+	knobSweep(a, 1, 127)
+	knobSweep(a, 0, 57) // NOTE 55 picked up on the way, on to 57
 	a.onPad(8, 0, false)
 	st = p.S[4][8]
 	if !st.On || st.Note != 57 || st.Gate <= 0.5 {
@@ -103,7 +101,7 @@ func TestGridDrums(t *testing.T) {
 	}
 	a.grid.row = 0
 	a.onPad(7, 100, true)
-	a.gridKnob(1, 25) // TIMING late
+	knobSweep(a, 1, 110) // TIMING late (picked up at 0 on the way)
 	a.onPad(7, 0, false)
 	if p.S[8][7].Micro <= 0.2 {
 		t.Fatalf("timing %.2f", p.S[8][7].Micro)

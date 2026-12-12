@@ -259,6 +259,7 @@ var charDefaults = map[string]float64{
 
 type dsp struct {
 	cmd   *exec.Cmd
+	live  bool // 0.15.5: the engine process runs (it answers PSTAMP)
 	in    io.WriteCloser
 	mu    sync.Mutex
 	ready chan string
@@ -345,6 +346,7 @@ func startDSP(bin, dev string, logf func(string, ...any)) (*dsp, error) {
 		return nil, err
 	}
 	d.cmd.Stderr = os.Stderr
+	d.live = true
 	if err := d.cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -1957,7 +1959,8 @@ func main() {
 		if cio.takeChanged() {
 			a.dirty = true
 		}
-		a.midiTick() // 0.13.0
+		a.exportTick() // 0.16.4
+		a.midiTick()   // 0.13.0
 		if a.cs != nil {
 			for _, b := range a.cs.Read(buf) {
 				if b >= 0xF8 {
