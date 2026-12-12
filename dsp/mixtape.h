@@ -302,45 +302,26 @@ static int g_mp_loop = 0;
 static std::atomic<int> g_mp_lchg{0};
 static float g_mp_g = 0;
 
+#include "wavsrc.h"  // 0.16.5: MpSrc, MpFill: any WAV, at 48 kHz
+
+// MpReader: streams the file into the ring at 48 kHz. Every position here
+// (start, loop, the reported place) is in 48 kHz frames; a file at another
+// rate is read at pos * rate / 48000 and interpolated (as pads load it).
 static void* MpReader(void*) {
-  FILE* f = fopen(g_mp_path, "rb");
-  long data_at = -1, data_sz = 0;
-  int ch = 0, bits = 0;
-  unsigned rate = 0;
-  if (f) {
-    unsigned char h[12];
-    if (fread(h, 1, 12, f) == 12 && !memcmp(h, "RIFF", 4) && !memcmp(h + 8, "WAVE", 4)) {
-      for (;;) {
-        unsigned char c8[8];
-        if (fread(c8, 1, 8, f) != 8) break;
-        unsigned sz = c8[4] | c8[5] << 8 | c8[6] << 16 | (unsigned)c8[7] << 24;
-        if (!memcmp(c8, "fmt ", 4)) {
-          unsigned char b[16];
-          if (sz < 16 || fread(b, 1, 16, f) != 16) break;
-          ch = b[2] | b[3] << 8; rate = b[4] | b[5] << 8 | b[6] << 16 | (unsigned)b[7] << 24; bits = b[14] | b[15] << 8;
-          fseek(f, sz - 16 + (sz & 1), SEEK_CUR);
-        } else if (!memcmp(c8, "data", 4)) {
-          data_at = ftell(f);
-          fseek(f, 0, SEEK_END);
-          data_sz = std::min<long>(sz ? sz : 0x7fffffff, ftell(f) - data_at);  // a crashed take: trust the file size
-          break;
-        } else fseek(f, sz + (sz & 1), SEEK_CUR);
-      }
-    }
-  }
-  if (!f || data_at < 0 || bits != 16 || ch < 1 || ch > 2 || rate != 48000) {
-    if (f) fclose(f);
+  MpSrc src;
+  if (!src.open(g_mp_path)) {
+    if (src.f) fclose(src.f);
     g_mp_on.store(0);
     printf("MTERR play %s\n", g_mp_path);
     fflush(stdout);
     g_mp_busy.store(0);
     return nullptr;
   }
-  long total = data_sz / (2 * ch);
+  const double step = (double)src.rate / kSR;  // file frames a 48 kHz frame
+  long total = (long)(src.frames / step);
   long start = std::max(0L, std::min(total, (long)(g_mp_from * 48000)));
   g_mp_total.store(total);
   g_mp_pos.store(start);
-  fseek(f, data_at + start * 2 * ch, SEEK_SET);
   long la = 0, lb = total;
   if (g_mp_lb > g_mp_la) {
     la = std::max(0L, std::min(total, (long)(g_mp_la * 48000)));
@@ -348,21 +329,20 @@ static void* MpReader(void*) {
   }
   long cur = start;
   if (cur >= lb) cur = la;
-  if (cur != start) { start = cur; g_mp_pos.store(start); fseek(f, data_at + start * 2 * ch, SEEK_SET); }
+  if (cur != start) { start = cur; g_mp_pos.store(start); }
   long left = lb - start;
-  static int16_t buf[8192 * 2];
-  long fpos = start;  // the file frame the reader is at
+  static float sbuf[8192 * 2];
+  long fpos = start;  // the 48 kHz frame the reader is at
   while (g_mp_on.load() && (left > 0 || g_mp_loop)) {
     if (g_mp_lchg.exchange(0)) {  // 0.9.25: IN / OUT / LOOP moved while listening: no restart, the reader follows
       if (g_mp_lb > g_mp_la) {
         la = std::max(0L, std::min(total, (long)(g_mp_la * 48000)));
         lb = std::max(la + 1, std::min(total, (long)(g_mp_lb * 48000)));
       } else { la = 0; lb = total; }
-      if (fpos >= lb || fpos < la) { fpos = la; fseek(f, data_at + la * 2 * ch, SEEK_SET); }
+      if (fpos >= lb || fpos < la) fpos = la;
       left = lb - fpos;
     }
     if (left <= 0) {  // the loop: back to its start
-      fseek(f, data_at + la * 2 * ch, SEEK_SET);
       fpos = la;
       left = lb - la;
     }
@@ -373,19 +353,22 @@ static void* MpReader(void*) {
     long target = g_mp_lb > g_mp_la ? 9600 : (long)kMpRing - 4096;
     if (space < 4096 || ahead > target) { usleep(4000); continue; }
     long n = std::min({space, g_mp_lb > g_mp_la ? 2048L : 8192L, left});
-    long got = (long)fread(buf, 2 * ch, n, f);
-    if (got <= 0) break;
-    for (long k = 0; k < got; ++k) {
-      uint32_t j = ((w + k) & (kMpRing - 1)) * 2;
-      g_mp_ring[j] = buf[k * ch];
-      g_mp_ring[j + 1] = buf[k * ch + (ch - 1)];
-      g_mp_fp[(w + k) & (kMpRing - 1)] = (uint32_t)(fpos + k);
+    long k = MpFill(src, fpos, n, step, sbuf);
+    for (long i = 0; i < k; ++i) {
+      uint32_t j = ((w + i) & (kMpRing - 1)) * 2;
+      for (int c = 0; c < 2; ++c) {
+        float v = sbuf[2 * i + c];
+        v = v > 1 ? 1 : v < -1 ? -1 : v;
+        g_mp_ring[j + c] = (int16_t)lrintf(v * 32767.0f);
+      }
+      g_mp_fp[(w + i) & (kMpRing - 1)] = (uint32_t)(fpos + i);
     }
-    g_mp_w.store(w + (uint32_t)got, std::memory_order_release);
-    left -= got;
-    fpos += got;
+    if (k <= 0) break;
+    g_mp_w.store(w + (uint32_t)k, std::memory_order_release);
+    left -= k;
+    fpos += k;
   }
-  fclose(f);
+  fclose(src.f);
   g_mp_eof.store(1);
   g_mp_busy.store(0);
   return nullptr;

@@ -927,9 +927,9 @@ func (a *app) recInToggle() {
 	a.dsp.send("PREC %d %d %d", i, frames, trig)
 	switch {
 	case frames > 0:
-		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS %s, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i), inTrigSay[trig]))
+		a.say(fmt.Sprintf("%s ONTO %s  ·  STARTS %s, STOPS BY ITSELF", inLens[a.inLen()].name, slotName(i), a.inTrigText(trig)))
 	case trig > 0:
-		a.say("RECORDING ONTO " + slotName(i) + "  ·  STARTS " + inTrigSay[trig] + "  ·  HIT IT AGAIN TO STOP")
+		a.say("RECORDING ONTO " + slotName(i) + "  ·  STARTS " + a.inTrigText(trig) + "  ·  HIT IT AGAIN TO STOP")
 	default:
 		a.say("RECORDING ONTO " + slotName(i) + "  ·  HIT IT AGAIN TO STOP (UP TO 5 MIN)")
 	}

@@ -2,6 +2,17 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.5 — LISTEN plays any WAV; BAR while stopped starts on the hit (12 Dec 2026)
+
+- **SAMPLE SELECT's LISTEN plays every WAV a pad can load.** It only played 16-bit 48 kHz
+  files, so a 44.1 kHz sample pack (or 24-bit, float, 96 kHz) was silent while browsing, though
+  its sounds loaded onto pads fine. The engine now streams any of them at 48 kHz
+  (`dsp/wavsrc.h`), with the same place, IN / OUT and LOOP as before.
+- **START BAR with the sequencer stopped starts on the first hit.** Sampling another machine
+  with FM-STEP stopped, BAR waited for a bar that never came. It now starts on the first hit
+  it hears, or on the first bar if you press PLAY first. Playing, it waits for the next bar as
+  before. The screen says which.
+
 ## 0.16.4 — EXPORT: the project as a folder that travels (12 Dec 2026)
 
 - **UTILITY › EXPORT · PROJECT FOLDER** writes the project to `FMSTEP/EXPORT/<its name>`:

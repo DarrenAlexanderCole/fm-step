@@ -68,7 +68,7 @@ const (
 )
 
 var inStarts = []string{"AUTO", "NOW", "HIT", "BAR"}
-var inStartSay = []string{"AUTO  ·  FREE AT ONCE, A SET LENGTH ON THE FIRST HIT", "NOW  ·  AS SOON AS YOU HIT THE PAD", "HIT  ·  ON THE FIRST HIT IT HEARS", "BAR  ·  ON THE NEXT BAR (STOPPED: WHEN PLAY STARTS)"}
+var inStartSay = []string{"AUTO  ·  FREE AT ONCE, A SET LENGTH ON THE FIRST HIT", "NOW  ·  AS SOON AS YOU HIT THE PAD", "HIT  ·  ON THE FIRST HIT IT HEARS", "BAR  ·  ON THE NEXT BAR (STOPPED: THE FIRST HIT, OR PLAY)"}
 var inTrigSay = []string{"AT ONCE", "ON THE FIRST HIT", "ON THE NEXT BAR"}
 
 func (a *app) inStart() int { return max(0, min(len(inStarts)-1, int(a.char["in_start"]))) }
@@ -84,6 +84,15 @@ func (a *app) inTrig(frames int) int {
 		return 2
 	}
 	return b2i(frames > 0)
+}
+
+// inTrigText: when a take of trig starts, as the screen says it (0.16.5:
+// BAR with the sequencer stopped starts on the first hit, or on PLAY's bar)
+func (a *app) inTrigText(trig int) string {
+	if trig == 2 && !a.sq.playing {
+		return "ON THE FIRST HIT (OR PLAY: THE FIRST BAR)"
+	}
+	return inTrigSay[trig]
 }
 
 func (a *app) inLen() int { return max(0, min(len(inLens)-1, int(a.char["in_len"]))) }
@@ -331,7 +340,7 @@ func (a *app) inKnob(k, delta int) {
 			a.say("LENGTH: FREE  ·  UP TO 5 MINUTES  ·  MIDDLE: STOP")
 		} else {
 			bpm, heard := a.inBpm()
-			a.say(fmt.Sprintf("LENGTH: %s  ·  %.2f S AT %.0f BPM%s  ·  STARTS %s", inLens[l].name, a.inLenSecs(), bpm, map[bool]string{true: " (HEARD)", false: ""}[heard], inTrigSay[a.inTrig(1)]))
+			a.say(fmt.Sprintf("LENGTH: %s  ·  %.2f S AT %.0f BPM%s  ·  STARTS %s", inLens[l].name, a.inLenSecs(), bpm, map[bool]string{true: " (HEARD)", false: ""}[heard], a.inTrigText(a.inTrig(1))))
 		}
 	default:
 		return
@@ -692,7 +701,7 @@ func (a *app) drawRecIn(c *gfx.Canvas) {
 	status := ""
 	switch {
 	case a.pads.recOn && !a.pads.recStop && waiting && a.pads.recTrig == 2: // 0.16.2
-		status = map[bool]string{true: "WAITING FOR THE NEXT BAR  ·  THE TAKE STARTS ON IT", false: "PRESS PLAY  ·  THE TAKE STARTS ON THE FIRST BAR"}[a.sq.playing]
+		status = map[bool]string{true: "WAITING FOR THE NEXT BAR  ·  THE TAKE STARTS ON IT", false: "WAITING FOR THE FIRST HIT  ·  OR PRESS PLAY: THE FIRST BAR"}[a.sq.playing] // 0.16.5
 	case a.pads.recOn && !a.pads.recStop && waiting:
 		status = "WAITING FOR THE FIRST HIT  ·  THE LOOP STARTS ON IT"
 	case src == inUSB && a.dsp != nil && a.dsp.inGapRecent():

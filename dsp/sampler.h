@@ -151,10 +151,12 @@ static inline void TapeWrite(float l, float r) {
 // 0.16.2: true on the frame a bar starts (PLAY's first frame too): SAMPLE IN
 // set to BAR starts there (padsampler.h)
 static bool g_bar_edge = false;
+static bool g_bar_playing = false;  // 0.16.5: the sequencer is playing (BAR waits for its bar only then)
 
 // audio thread: called with the sequencer clock (1/16 steps) for every frame
 static inline void TapeBarCheck(double clock16, bool playing) {
   g_bar_edge = false;
+  g_bar_playing = playing;
   if (!playing) {
     if (g_last_bar != -1) g_bar_n.store(0, std::memory_order_release);  // new PLAY = new bar lines
     g_last_bar = -1;

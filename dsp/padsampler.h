@@ -422,10 +422,12 @@ static void InRawSave(const char* path);  // audioin.h (0.9.34)
 
 static inline void PadRecWrite(float l, float r) {
   if (!g_prec_on.load(std::memory_order_relaxed)) return;
-  if (g_prec_wait.load(std::memory_order_relaxed) == 2) {  // 0.16.2 BAR: from the frame the next bar starts (sampler.h)
-    if (!g_bar_edge) return;
+  const int wait = g_prec_wait.load(std::memory_order_relaxed);
+  if (wait == 2 && g_bar_edge) {  // 0.16.2 BAR: from the frame the next bar starts (sampler.h)
     g_prec_wait.store(0, std::memory_order_relaxed);
-  } else if (g_prec_wait.load(std::memory_order_relaxed)) {
+  } else if (wait == 2 && g_bar_playing) {
+    return;  // the bar line is coming
+  } else if (wait) {  // HIT; 0.16.5: BAR with the sequencer stopped too (sampling another machine), until PLAY
     const float x = std::max(fabsf(l), fabsf(r));
     g_prec_fast = std::max(x, g_prec_fast * 0.999f);         // ~20 ms fall
     g_prec_slow += (g_prec_fast - g_prec_slow) * 0.00005f;  // ~0.4 s
