@@ -91,7 +91,6 @@ type padUI struct {
 	bjump           bool      // 0.12.4: a take was just kept: open on MIXTAPE, newest first
 	bpend           string    // 0.9.30: "listen" / "load" / "chop" waiting for the file's length
 	bpath           string    // the file bpend is for
-	acc             [3]float64
 	recPath         string
 }
 

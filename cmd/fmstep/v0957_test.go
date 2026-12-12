@@ -32,16 +32,12 @@ func TestSongFace(t *testing.T) {
 	if len(a.proj.Song) != 3 || a.proj.Song[2].Pat != 2 || a.sng.sel != 2 {
 		t.Fatalf("song %v sel %d", a.proj.Song, a.sng.sel)
 	}
-	for i := 0; i < 9; i++ { // K2: repeats
-		a.songKnob(1, 1)
-	}
+	knobSweep(a, 1, 26) // K2: repeats (0.16.3: picked up at 1, on to 4)
 	if a.proj.Song[2].Reps != 4 {
 		t.Fatalf("reps %d", a.proj.Song[2].Reps)
 	}
 	a.songData(-2) // to A1, then K3: move it to the end
-	for i := 0; i < 6; i++ {
-		a.songKnob(2, 1)
-	}
+	knobSweep(a, 2, 127)
 	if a.proj.Song[2].Pat != 0 || a.sng.sel != 2 {
 		t.Fatalf("move: %v sel %d", a.proj.Song, a.sng.sel)
 	}

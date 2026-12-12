@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.3 — KEY, GRID and SONG knobs pick up (12 Dec 2026)
+
+- **The last knobs that stepped a click at a time now pick up**, as every other knob does: KEY
+  (OCTAVE, CHROMATIC / SCALE, ROOT), the GRID's picked note (NOTE, VELOCITY, LENGTH; drums
+  VELOCITY, TIMING, LENGTH) and SONG (PATTERN, REPEATS, MOVE). They stalled at the knob's end
+  stops; now the knob takes the value up as it passes it, and its whole travel covers the range.
+  A newly picked note or section is picked up afresh, so nothing jumps to where the knob was left.
+  The pick-up shows on their knob bars.
+
 ## 0.16.2 — SAMPLE IN starts on the bar or the hit; its knobs pick up (11 Dec 2026)
 
 - **START (SHIFT + K3 on SAMPLE IN): when a take begins.** **BAR** starts it on the next bar
