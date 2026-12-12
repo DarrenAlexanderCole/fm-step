@@ -1,7 +1,7 @@
 # Next up
 
 - **EXPORT menu** (Darren, 4 Dec 2026). Get recordings, chops and samples out as a project, with automation:
-  - Our own FM-STEP project folder: the project, its kit, and copies of every WAV it uses (MIXTAPE takes, chops), so it travels and survives deleting takes.
+  - ~~Our own FM-STEP project folder~~ done in 0.16.4 (UTILITY › EXPORT · PROJECT FOLDER). Still to do: load the folder's project.json back into a project slot (the kit already loads).
   - MPC .xpj (the 16 pads as an MPC program/project) as another export type.
   - Others to decide together (stems per track, chops as separate WAVs, MIDI file of the patterns).
 - More FM-STEP-made kits (a second drum kit, percussion, one-shot bass and chord stabs) if FM-STEP DRUMS works out.

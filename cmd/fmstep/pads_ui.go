@@ -1006,7 +1006,7 @@ func (a *app) browseScan() {
 			dirs = append(dirs, browseEnt{name: n, dir: true, path: p})
 		case strings.EqualFold(filepath.Ext(n), ".wav"):
 			files = append(files, browseEnt{name: n, path: p})
-		case strings.EqualFold(filepath.Ext(n), ".json") && filepath.Base(a.pui.bdir) == "kits":
+		case strings.EqualFold(filepath.Ext(n), ".json") && (filepath.Base(a.pui.bdir) == "kits" || strings.EqualFold(n, "kit.json")): // 0.16.4: an export's kit
 			files = append(files, browseEnt{name: n, kit: true, path: p})
 		}
 	}
@@ -1188,6 +1188,7 @@ func (a *app) browseLoad(chop bool) {
 			a.say("CAN'T READ THAT KIT")
 			return
 		}
+		a.kitFromFolder(e.path) // 0.16.4: an exported kit's samples are next to it
 		for i := range a.pads.s {
 			if had[i] || !a.pads.s[i].empty() { // 0.11.0: only the slots that change
 				a.padLoad(i)

@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.4 — EXPORT: the project as a folder that travels (12 Dec 2026)
+
+- **UTILITY › EXPORT · PROJECT FOLDER** writes the project to `FMSTEP/EXPORT/<its name>`:
+  `project.json` (patterns, song, mixer, sounds), `kit.json` (the pads: sounds, chops, trims,
+  envelopes) and `samples/` with a copy of every WAV the pads use: MIXTAPE takes, chops,
+  samples. Deleting a take later keeps the export whole. A project with no name is named for the
+  date and time; a second export of the same name goes next to the first (`DUB SUB 2`).
+- The copies are made in the background, so playing goes on; the screen says when it's done,
+  how many samples and MB, and if a pad's file was already gone.
+- **Loading it back:** SAMPLE SELECT › FMSTEP › EXPORT › the folder lists `kit.json` as a kit;
+  loading it brings the pads back with their samples from the folder.
+
 ## 0.16.3 — KEY, GRID and SONG knobs pick up (12 Dec 2026)
 
 - **The last knobs that stepped a click at a time now pick up**, as every other knob does: KEY

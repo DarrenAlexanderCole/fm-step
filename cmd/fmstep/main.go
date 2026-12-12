@@ -1959,7 +1959,8 @@ func main() {
 		if cio.takeChanged() {
 			a.dirty = true
 		}
-		a.midiTick() // 0.13.0
+		a.exportTick() // 0.16.4
+		a.midiTick()   // 0.13.0
 		if a.cs != nil {
 			for _, b := range a.cs.Read(buf) {
 				if b >= 0xF8 {
