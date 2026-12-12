@@ -164,14 +164,10 @@ func (a *app) histApply(s *histSnap) string {
 		if !reflect.DeepEqual(p.G, a.proj.G) {
 			what = append(what, "GLOBAL")
 		}
+		cmds := p.DiffCommands(a.proj) // 0.15.4: only what changed (the whole project stalled the audio)
 		a.proj = &p
 		a.preset = &a.proj.Tracks[a.proj.Track].Sound
-		for _, l := range p.Commands() {
-			if l == "STOP" || strings.HasPrefix(l, "PAT ") || strings.HasPrefix(l, "U ") {
-				continue
-			}
-			a.dsp.send("%s", l)
-		}
+		a.dsp.lines(cmds)
 		a.dsp.send("U %d", a.proj.Track)
 		a.sendMutes()
 		a.sendPadSolos()

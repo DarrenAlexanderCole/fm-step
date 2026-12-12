@@ -47,7 +47,8 @@ func TestStepsStackChops(t *testing.T) {
 	}
 }
 
-// 0.12.9: zoomed in on TRIM, K2 moves the view; a marker brings it back
+// 0.12.9: zoomed in on TRIM, K2 moves the view (0.15.8: SHIFT + K2); a
+// marker brings it back
 func TestTrimMoveView(t *testing.T) {
 	sd := t.TempDir()
 	t.Setenv("FMSTEP_SD", sd)
@@ -62,21 +63,19 @@ func TestTrimMoveView(t *testing.T) {
 	a.pui.page = pageTrim
 	a.pui.zoom = 0.1
 	v := a.trimV0()
-	a.smpKnob(1, 30)
+	a.shift = true
+	a.lastCC[17] = 10 // picks the scroll up (at 0.05 of 0.9), then on to 0.6 of it
+	a.smpKnob(1, 10)
+	a.lastCC[17] = 76
+	a.smpKnob(1, 66)
+	a.shift = false
 	if a.trimV0() <= v+0.01 || !a.pui.panOn {
 		t.Fatalf("view didn't move: %.3f -> %.3f", v, a.trimV0())
 	}
 	shotPNG(t, a, "v0129-trim-move")
-	a.smpKnob(0, 1) // IN: back on the marker
-	if a.pui.panOn {
-		t.Fatal("marker didn't bring the view back")
-	}
-	// whole view: K2 is HEIGHT as before
-	a.pui.zoom = 1
-	h := a.trimHeight()
-	a.smpKnob(1, 10)
-	if a.trimHeight() <= h {
-		t.Fatal("height")
+	a.smpKnob(0, 1) // IN: off screen, the view comes back to it
+	if v0 := a.trimV0(); s.In < v0 || s.In > v0+a.trimZoom() {
+		t.Fatalf("marker didn't bring the view back: IN %.3f view %.3f", s.In, v0)
 	}
 }
 

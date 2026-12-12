@@ -125,7 +125,7 @@ func TestUsbFiles(t *testing.T) {
 
 // 0.12.8: SAMPLE SELECT takes the whole file (it used to stop at 20 s)
 func TestSelectWholeFile(t *testing.T) {
-	sd := t.TempDir()
+	sd, _ := filepath.EvalSymlinks(t.TempDir()) // macOS: /var is a link to /private/var, and the browser lists resolved paths
 	t.Setenv("FMSTEP_SD", sd)
 	a := newTestApp(t)
 	dir := filepath.Join(sd, "FMSTEP", "samples")

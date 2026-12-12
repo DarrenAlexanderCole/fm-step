@@ -12,6 +12,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -603,6 +604,55 @@ func (p *Project) Commands() []string {
 	}
 	out = append(out, p.SongCmds()...)
 	out = append(out, ChainCmd(p.Chain), fmt.Sprintf("PAT %d", p.Sel), fmt.Sprintf("U %d", p.Track))
+	return out
+}
+
+// DiffCommands is what the engine needs to go from old to p (UNDO / REDO,
+// with the music playing): only the globals, tracks and patterns that differ.
+// 0.15.4: UNDO sent the whole project, ~3000 lines and a clear of all 128
+// patterns, and the audio thread took them in one go (10 ms periods, a stall).
+func (p *Project) DiffCommands(old *Project) []string {
+	var out []string
+	gk := make([]string, 0, len(p.G))
+	for k := range p.G {
+		gk = append(gk, k)
+	}
+	sort.Strings(gk)
+	for _, k := range gk {
+		if v, ok := old.G[k]; !ok || v != p.G[k] {
+			out = append(out, fmt.Sprintf("P %s %s", k, f(p.G[k])))
+		}
+	}
+	for t := range p.Tracks {
+		if reflect.DeepEqual(p.Tracks[t], old.Tracks[t]) {
+			continue
+		}
+		out = append(out, TrackCmds(t, &p.Tracks[t])...)
+		m := 0
+		if p.Tracks[t].Muted {
+			m = 1
+		}
+		out = append(out, fmt.Sprintf("M %d %d", t, m))
+		if IsSample(t) {
+			out = append(out, fmt.Sprintf("PMUTECLR %d", t-Synths))
+			for pad := 0; pad < TrackPads; pad++ {
+				if p.Tracks[t].PadMute.Get(pad) {
+					out = append(out, fmt.Sprintf("PMUTE %d 1", (t-Synths)*TrackPads+pad))
+				}
+			}
+		}
+	}
+	for i := range p.Pat {
+		if !reflect.DeepEqual(p.Pat[i], old.Pat[i]) {
+			out = append(out, p.PatternCmds(i)...)
+		}
+	}
+	if !reflect.DeepEqual(p.Song, old.Song) {
+		out = append(out, p.SongCmds()...)
+	}
+	if !reflect.DeepEqual(p.Chain, old.Chain) {
+		out = append(out, ChainCmd(p.Chain))
+	}
 	return out
 }
 

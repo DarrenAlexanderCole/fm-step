@@ -1,0 +1,22 @@
+# Go tests and the recovery simulation (launcher -> supervisor -> stock
+# restore). The simulation needs Linux /proc and root, so it runs here
+# rather than on the Mac.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.7"
+      - run: make host
+      - run: go vet ./...
+      - run: go test ./...
+      - run: GOOS=linux GOARCH=arm64 go vet ./...
+      - run: sudo python3 tests/test_recovery.py

@@ -28,15 +28,22 @@ import (
 	"fmstep/internal/seq"
 )
 
-// rtsSnaps (0.11.1): K3 SNAP in RTS: where a tap lands on the beat grid
+// rtsSnaps (0.11.1): K3 SNAP in RTS: where a tap lands on the beat grid.
+// 0.15.5: HIT (the default) puts it just ahead of the hit you meant
+// (cutstamp.go); ZERO is where you tapped (OFF before), on a zero crossing
+// as every cut is. A new setting, cut_snap: rts_snap's numbers meant others.
 var rtsSnaps = []struct {
 	name  string
 	beats float64
-}{{"OFF", 0}, {"1 BAR", 4}, {"1/2", 2}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}}
+}{{"ZERO", 0}, {"HIT", 0}, {"1 BAR", 4}, {"1/2", 2}, {"1/4", 1}, {"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}}
 
-func init() { charDefaults["rts_snap"] = 5 } // 1/16
+const snapHit = 1
 
-func (a *app) rtsSnapIdx() int { return max(0, min(len(rtsSnaps)-1, int(a.char["rts_snap"]))) }
+func init() { charDefaults["cut_snap"] = snapHit }
+
+func (a *app) rtsSnapIdx() int { return max(0, min(len(rtsSnaps)-1, int(a.char["cut_snap"]))) }
+
+func (a *app) snapHit() bool { return a.rtsSnapIdx() == snapHit }
 
 // rtsStep: the snap in seconds at bpm (0: off)
 func (a *app) rtsStep(bpm float64) float64 {
@@ -75,13 +82,15 @@ func (a *app) rtsSnapKnob(delta int) {
 	if st == 0 {
 		return
 	}
-	a.char["rts_snap"] = float64(max(0, min(len(rtsSnaps)-1, a.rtsSnapIdx()+st)))
+	a.char["cut_snap"] = float64(max(0, min(len(rtsSnaps)-1, a.rtsSnapIdx()+st)))
 	a.saveCharacter()
 	bpm, heard := a.rtsBpmNow()
 	if step := a.rtsStep(bpm); step > 0 {
 		a.say(fmt.Sprintf("SNAP %s  ·  %.0f MS AT %.1f BPM%s  ·  FROM THE FIRST TAP", rtsSnaps[a.rtsSnapIdx()].name, step*1000, bpm, map[bool]string{true: " (HEARD)", false: ""}[heard]))
+	} else if a.snapHit() {
+		a.say("SNAP HIT  ·  EACH SLICE STARTS JUST AHEAD OF THE HIT YOU TAPPED")
 	} else {
-		a.say("SNAP OFF  ·  EACH SLICE STARTS EXACTLY WHERE YOU TAP")
+		a.say("SNAP ZERO  ·  EACH SLICE STARTS WHERE YOU TAP")
 	}
 	a.dirty = true
 }
@@ -172,6 +181,8 @@ func (a *app) rtsPad(idx int) {
 			return
 		}
 		a.in.rtsMarks = append(a.in.rtsMarks, rtsMark{t, slot})
+		// 0.15.5: where you heard it, from the engine (the mark moves there when it answers)
+		a.stampAsk(stampReq{slot: slot, input: true, mark: len(a.in.rtsMarks) - 1, guess: a.rtsNow()})
 		a.say(fmt.Sprintf("%s  ·  SLICE %d AT %s", slotName(slot), len(a.in.rtsMarks), fmtSecs(t)))
 	}
 	a.in.rtsFlash, a.in.rtsFlashAt = slot, time.Now()
@@ -200,6 +211,7 @@ func rtsCuts(marks []rtsMark, total float64) map[int][2]float64 {
 
 // rtsDone: the take is on the card (PRECDONE): cut it onto the pads
 func (a *app) rtsDone(n int, path string) {
+	a.stampFlush() // 0.15.5: taps still waiting for the engine take what they have
 	marks := a.in.rtsMarks
 	a.in.rtsTake, a.in.rts, a.in.rtsMarks = false, false, nil
 	a.pads.recOn, a.pads.recStop = false, false // 0.10.3: recStop stayed set, so the next RTS take never started
@@ -209,6 +221,15 @@ func (a *app) rtsDone(n int, path string) {
 		return
 	}
 	total := float64(n) / 48000
+	if a.snapHit() { // 0.15.5: each cut just ahead of the hit it meant
+		for k := range marks {
+			if marks[k].secs > 0 {
+				if h, ok := wavHit(path, marks[k].secs); ok {
+					marks[k].secs = h
+				}
+			}
+		}
+	}
 	cuts := rtsCuts(marks, total)
 	for slot, c := range cuts {
 		st := c[0]

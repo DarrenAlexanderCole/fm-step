@@ -2,6 +2,150 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.5 — LISTEN plays any WAV; BAR while stopped starts on the hit (12 Dec 2026)
+
+- **SAMPLE SELECT's LISTEN plays every WAV a pad can load.** It only played 16-bit 48 kHz
+  files, so a 44.1 kHz sample pack (or 24-bit, float, 96 kHz) was silent while browsing, though
+  its sounds loaded onto pads fine. The engine now streams any of them at 48 kHz
+  (`dsp/wavsrc.h`), with the same place, IN / OUT and LOOP as before.
+- **START BAR with the sequencer stopped starts on the first hit.** Sampling another machine
+  with FM-STEP stopped, BAR waited for a bar that never came. It now starts on the first hit
+  it hears, or on the first bar if you press PLAY first. Playing, it waits for the next bar as
+  before. The screen says which.
+
+## 0.16.4 — EXPORT: the project as a folder that travels (12 Dec 2026)
+
+- **UTILITY › EXPORT · PROJECT FOLDER** writes the project to `FMSTEP/EXPORT/<its name>`:
+  `project.json` (patterns, song, mixer, sounds), `kit.json` (the pads: sounds, chops, trims,
+  envelopes) and `samples/` with a copy of every WAV the pads use: MIXTAPE takes, chops,
+  samples. Deleting a take later keeps the export whole. A project with no name is named for the
+  date and time; a second export of the same name goes next to the first (`DUB SUB 2`).
+- The copies are made in the background, so playing goes on; the screen says when it's done,
+  how many samples and MB, and if a pad's file was already gone.
+- **Loading it back:** SAMPLE SELECT › FMSTEP › EXPORT › the folder lists `kit.json` as a kit;
+  loading it brings the pads back with their samples from the folder.
+
+## 0.16.3 — KEY, GRID and SONG knobs pick up (12 Dec 2026)
+
+- **The last knobs that stepped a click at a time now pick up**, as every other knob does: KEY
+  (OCTAVE, CHROMATIC / SCALE, ROOT), the GRID's picked note (NOTE, VELOCITY, LENGTH; drums
+  VELOCITY, TIMING, LENGTH) and SONG (PATTERN, REPEATS, MOVE). They stalled at the knob's end
+  stops; now the knob takes the value up as it passes it, and its whole travel covers the range.
+  A newly picked note or section is picked up afresh, so nothing jumps to where the knob was left.
+  The pick-up shows on their knob bars.
+
+## 0.16.2 — SAMPLE IN starts on the bar or the hit; its knobs pick up (11 Dec 2026)
+
+- **START (SHIFT + K3 on SAMPLE IN): when a take begins.** **BAR** starts it on the next bar
+  line of FM-STEP's sequencer, to the frame (stopped: when PLAY starts), so a 1 BAR take is
+  exactly that bar and loops clean. **HIT** waits for the first hit it hears, now with a FREE
+  length too. **NOW** starts as you hit the pad, a set length too. **AUTO** is as it was (FREE at
+  once, a set LENGTH on the first hit). The screen says what it waits for.
+- **SAMPLE IN's knobs pick up:** GAIN, MONITOR, LENGTH, RTS SNAP and the input EQ took a step a
+  click and stalled at the knob's stops; they now take their value up as the other knobs do.
+
+## 0.16.1 — VOICES and choke roles: MONO / POLY, MASTER / RECEIVE (11 Dec 2026)
+
+- **VOICES per pad (SHIFT + K1 on ENV):** MONO, as every pad was (a hit cuts the pad's last),
+  or POLY 2 / 4 / 8: its hits ring on over each other (cymbals, long one-shots, rolls), the
+  oldest let go past that many.
+- **A pad's role in its MUTE GROUP (SHIFT + LEFT on ENV):** BOTH, as before (it cuts the others
+  and they cut it); **MASTER**, it cuts the others and nothing cuts it; **RECEIVE**, the others
+  cut it and it cuts none. Hi-hats: the closed hat MASTER, the open hat RECEIVE, and the open
+  hat stops when the closed one plays, never the other way round.
+- Both stay with the kit and with the pad when it gets a new sound. The engine's rules are in
+  dsp/padchoke.h, and a test builds and checks them on the Mac and in CI.
+
+## 0.16.0 — MAKE: chop a break on its hits (11 Dec 2026)
+
+- **CHOP cuts on the hits.** SHIFT + PUSH in SAMPLE SELECT opens the CUT editor in **MAKE**,
+  with the part cut where its drum hits start, each slice just ahead of its attack on a zero
+  crossing (as SNAP HIT puts a tap). The pads play the slices at once.
+- **MAKE**, MIDDLE in the editor (RTS on a pad): **K1** picks the way, **HITS**, **EVEN** (4 / 8
+  / 16 / 32 equal slices) or **GRID** (1 bar to 1/16 at the tempo), and **K2** its amount
+  (HITS: SENSITIVITY). The slices change as you turn. MIDDLE or PUSH keeps them; then K1 / K3
+  fix any one. The way you used last is kept for next time.
+- Slices go onto the pads from the sound's own pad on (pad 1 for a CHOP), on into the next
+  banks, 64 at most. Pads a re-cut leaves are emptied. Slices take the sound's MUTE GROUP, so a
+  CHOP's slices cut each other as before.
+- On made-up breaks of kicks, snares, hats and soft hits at 70%, 93-100% of the hits were cut
+  on, and none on nothing; the misses are the quietest, which a higher SENSITIVITY takes.
+
+## 0.15.9 — SAMPLE SELECT gets the CUT knobs (11 Dec 2026)
+
+- **K1 START · K2 ZOOM · K3 END on the part of a file you take,** as on TRIM and RTS: K1 / K3
+  point into the view on screen (picked up, no jump), K2 zooms on the marker touched last
+  (down to a quarter second across the screen; SHIFT + K2 scrolls), SHIFT + K1 / K3 move finely.
+  K1 took a 50th of the part a click and K3 set how much was taken, both stalling at the knob's
+  stops; on a 20-minute MIXTAPE take you couldn't get near a hit. The wave now shows the view,
+  with a bar for where it is in the file.
+
+## 0.15.8 — The CUT knobs: the sampler's markers go where the knob points (11 Dec 2026)
+
+- **K1 and K3 point into the view on screen.** On TRIM (IN / OUT) and in RTS (a slice's START /
+  END), the knob's whole travel is the stretch of sound on screen: the marker goes where the
+  knob points, picked up like the other knobs (it moves once the knob reaches it, no jump). The
+  markers moved a step a click, so a knob at its end stop could take a marker no further; that
+  is what made the sampler's TRIM hard to use.
+- **K2 is ZOOM, on the marker you touched last.** That marker stays where it is on screen, so
+  its knob still holds it and the same turn now moves it finer. In close it shows some 300
+  samples across the screen. **SHIFT + K2 scrolls** along the sound.
+- **Fine moves:** SHIFT + K1 / K3 take small steps; DATA nudges the marker a pixel (SHIFT +
+  DATA on TRIM: one sample). PUSH shows the whole sound on TRIM, and sets the grabbed mark and
+  plays its slice in RTS.
+- **Moved:** TRIM's SNAP (zero crossings) is SHIFT + RIGHT. RTS's SNAP is SHIFT + DATA, and its
+  FOLLOW (the view riding the playhead) is SHIFT + PUSH, as on TRIM. TRIM's wave HEIGHT knob is
+  gone.
+- **CHOP opens the CUT editor.** SHIFT + PUSH in SAMPLE SELECT puts the part on pad 1 with 16
+  equal slices over the bank's pads and opens RTS on it: every pad plays its slice at once, and
+  K1 / K3 move the cuts before you keep them (LEFT). Pad 1 takes slice 1 when you leave. It
+  made 16 fixed pieces, each trimmed on its own.
+
+## 0.15.7 — In RTS, the pad holding the sound is slice 1 (11 Dec 2026)
+
+- **The pad you start RTS on can be a slice, so pad 1 is slice 1.** It was refused ("THAT PAD
+  HOLDS THE SOUND BEING CUT"), and the next pad took slice 1. Now it plays like any pad: tapped
+  first, it plays from IN and is slice 1; tapped while the sound plays with no slice on it, it
+  cuts one. While RTS is on it still plays the whole sound under the slices. When RTS ends, it
+  takes its own slice and keeps the whole sound beside it, so RTS on it again brings the whole
+  sound back with its slices. SEND ALL from pad 1 puts slice 1 there too.
+
+## 0.15.6 — An RTS slice's pad plays just that slice (11 Dec 2026)
+
+- **A slice plays to the next slice's start, not to the end of the sound.** In RTS on a pad,
+  hitting a slice's pad played the sound from that slice on to the very end. Now it stops where
+  the next slice starts (the engine ends it there, with a 3 ms fade). The last slice plays to
+  the end, or to where K3 has brought its END in. Tapping an empty pad while a slice plays
+  still cuts it in two.
+
+## 0.15.5 — RTS cuts land on the hit you heard; SNAP HIT (11 Dec 2026)
+
+- **RTS cuts where you heard the sound, not 20-40 ms after it.** A tap took its time from
+  FM-STEP's own clock, which runs ahead of what comes out of the speakers (the engine's output
+  buffer, 20 ms, and the wait for the sound to start), a different amount each tap. Slices
+  started just after their hits and lost the attack. Now the engine says where the sound you
+  heard was at the tap, on a pad's sound and on SAMPLE IN.
+- **SNAP HIT, the new default.** Each cut goes just ahead of the hit you tapped: the loudest
+  attack from 60 ms before the tap to 25 ms after, onto a zero crossing. A tap where nothing
+  reads as a hit (a held note) stays where it was. **ZERO** (OFF before) cuts where you tapped;
+  the beat-grid snaps are as they were. The setting is new, so it starts on HIT.
+
+## 0.15.4 — UNDO no longer stalls the music; TRIM and ENV pictures match what plays (10 Dec 2026)
+
+- **UNDO during a jam no longer stalls the sound.** Each UNDO sent the engine the whole project
+  (about 2,900 lines, with a clear of all 128 patterns), and the audio thread took it all before
+  the next 5 ms of sound: periods of 9-11 ms while recording and undoing with MIXTAPE running.
+  UNDO now sends only the patterns, tracks and globals that changed (one step: one pattern, about
+  70 lines). The engine also takes at most about 1 ms of commands a period; a larger burst goes on
+  in the next periods, in order.
+- **TRIM and ENV draw the whole pad.** The picture held only the pad's first 30 s and stretched
+  them over the width, while IN / OUT and the engine use the whole pad (up to 5 minutes): on a
+  300 s pad the picture was 10 times off the markers. It now holds the whole pad.
+- **IN / OUT reach the engine to the frame** (they went in steps of 1/100,000 of the pad, 144
+  frames on a 300 s pad) and TRIM shows them to the millisecond (it showed tenths of a second, so
+  a fine move looked like nothing happened).
+- **A REVERSE pad's playhead runs the right way** on TRIM and ENV (it was turned round twice).
+
 ## 0.15.3 — MIXTAPE takes play back at the level they were recorded; GLOBAL ROOM has each track's SPEAKER (10 Dec 2026)
 
 - **A MIXTAPE take on a pad sounds as it was recorded.** A take is the mix after MASTER LEVEL and

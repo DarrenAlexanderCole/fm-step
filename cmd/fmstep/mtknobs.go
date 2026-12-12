@@ -536,6 +536,12 @@ func clockFine(s float64) string {
 	return fmt.Sprintf("%d:%04.1f", m, s-float64(m*60))
 }
 
+// clockMs (0.15.4): to the millisecond, for IN / OUT (a fine move showed no change)
+func clockMs(s float64) string {
+	m := int(s) / 60
+	return fmt.Sprintf("%d:%06.3f", m, s-float64(m*60))
+}
+
 // knobMove: a knob position 0..1 moved the way the pages move theirs: the
 // rest of the range is spread over the rest of the knob's travel, so the
 // whole range is always one turn away (0.9.26: REC LEVEL could get stuck).

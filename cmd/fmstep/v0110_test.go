@@ -249,7 +249,7 @@ func TestRtsSnapAndStop(t *testing.T) {
 	a.proj.G["tempo"] = 120
 	a.smpEnter(smpRecIn)
 	a.onButton(controls.BtnScreenLeft, true) // RTS
-	a.char["rts_snap"] = 4                   // 1/8 at 120: 0.25 s
+	a.char["cut_snap"] = 5                   // 1/8 at 120: 0.25 s
 	a.onPad(0, 100, true)
 	a.pads.recStart = time.Now().Add(-1100 * time.Millisecond)
 	a.onPad(1, 100, true)
@@ -278,7 +278,7 @@ func TestPadRts(t *testing.T) {
 		t.Fatal("left on TRIM arms RTS on the pad")
 	}
 	shotPNG(t, a, "v0111-pad-rts-armed")
-	a.char["rts_snap"] = 3 // 1/4 at 120: 0.5 s
+	a.char["cut_snap"] = 4 // 1/4 at 120: 0.5 s
 	w.Reset()
 	a.onPad(8, 100, true)
 	if !a.in.prtsTake || !sentHas(w, fmt.Sprintf("PN %d 1", src)) {
@@ -341,7 +341,7 @@ func TestFineTempo(t *testing.T) {
 func TestPadRtsKept(t *testing.T) {
 	a, _ := chopApp(t)
 	a.proj.G["tempo"] = 120
-	a.char["rts_snap"] = 3 // 1/4: 0.5 s
+	a.char["cut_snap"] = 4 // 1/4: 0.5 s
 	src := a.slotIdx(4)
 	s := a.pslot(src)
 	s.Start, s.Len, s.frames = 2, 8, 8*48000
@@ -418,7 +418,7 @@ func TestPadRtsKept(t *testing.T) {
 // slice's start / end, linked to its neighbours
 func TestPadRtsRetriggerAndEdit(t *testing.T) {
 	a, w := chopApp(t)
-	a.char["rts_snap"] = 0
+	a.char["cut_snap"] = 0
 	src := a.slotIdx(4)
 	s := a.pslot(src)
 	s.Start, s.Len, s.frames = 2, 8, 8*48000
@@ -481,7 +481,7 @@ func TestPadRtsRetriggerAndEdit(t *testing.T) {
 // past pad 16 the next bank follows; K1 works while it plays; DATA zooms
 func TestPadRtsSession(t *testing.T) {
 	a, w := chopApp(t)
-	a.char["rts_snap"] = 0
+	a.char["cut_snap"] = 0
 	src := a.slotIdx(4)
 	s := a.pslot(src)
 	s.Start, s.Len, s.frames = 2, 8, 8*48000
@@ -547,15 +547,14 @@ func TestPadRtsSession(t *testing.T) {
 	}
 	ago(0.2)
 	a.in.prtsBase = 7
-	a.onPad(0, 100, true) // bank B pad 1 (pad 5 holds the source, so this is slice 16)
-	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 16 {
+	a.onPad(0, 100, true) // bank B pad 1 (0.15.7: pad 5, the source, cut one too: slice 17)
+	if a.in.prtsCur != bankSlot(tr, 1, 0) || len(a.in.prtsMarks) != 17 {
 		t.Fatalf("slice 16 on bank B: cur %s, %d marks", slotName(a.in.prtsCur), len(a.in.prtsMarks))
 	}
-	// 0.11.8: SHIFT + DATA zooms riding the playhead (FOLLOW)
+	// 0.11.8: zoom riding the playhead (FOLLOW; 0.15.8: SHIFT + PUSH)
 	a.in.prtsGrab = 0
 	a.shift = true
-	a.smpData(1)
-	a.smpData(1)
+	a.smpPush()
 	a.shift = false
 	v0, v1 := a.prtsView()
 	if a.in.prtsZoom != 4 || !a.in.prtsFollow || math.Abs((v1-v0)-2) > 1e-6 || a.prtsNow() < v0 || a.prtsNow() > v1 {
@@ -563,7 +562,7 @@ func TestPadRtsSession(t *testing.T) {
 	}
 	shotPNG(t, a, "v0115-pad-rts-session")
 	a.onButton(controls.BtnStop, true)
-	if len(s.Slices) != 16 || a.pslot(bankSlot(tr, 1, 0)).Path != s.Path {
+	if len(s.Slices) != 17 || a.pslot(bankSlot(tr, 1, 0)).Path != s.Path {
 		t.Fatalf("stop assigns: %d slices", len(s.Slices))
 	}
 	// ERASE + LEFT starts over
@@ -589,7 +588,7 @@ func TestPadRtsSnapNeverAheadAndErased(t *testing.T) {
 	}
 	a, _ := chopApp(t)
 	a.proj.G["tempo"] = 106.44
-	a.char["rts_snap"] = 1 // 1 BAR
+	a.char["cut_snap"] = 2 // 1 BAR
 	src := a.slotIdx(4)
 	s := a.pslot(src)
 	s.Start, s.Len, s.frames = 2, 6, 6*48000
@@ -598,7 +597,7 @@ func TestPadRtsSnapNeverAheadAndErased(t *testing.T) {
 	a.onPad(0, 100, true)
 	a.in.prtsStart = time.Now().Add(-1500 * time.Millisecond)
 	a.onPad(1, 100, true)
-	a.char["rts_snap"] = 0
+	a.char["cut_snap"] = 0
 	a.in.prtsStart = time.Now().Add(-1800 * time.Millisecond)
 	a.onPad(2, 100, true)
 	ms := a.prtsOrder()
@@ -622,7 +621,7 @@ func TestPadRtsSnapNeverAheadAndErased(t *testing.T) {
 // hit last, while it plays too
 func TestPadRtsPointsStayAndSend(t *testing.T) {
 	a, _ := chopApp(t)
-	a.char["rts_snap"] = 0
+	a.char["cut_snap"] = 0
 	src := a.slotIdx(4)
 	s := a.pslot(src)
 	s.Start, s.Len, s.frames = 2, 8, 8*48000
@@ -670,7 +669,7 @@ func TestPadRtsPointsStayAndSend(t *testing.T) {
 // of the view a click, PUSH sets it (the pads follow) and plays the slice
 func TestPadRtsGrabMarkWithData(t *testing.T) {
 	a, w := chopApp(t)
-	a.char["rts_snap"] = 0
+	a.char["cut_snap"] = 0
 	src := a.slotIdx(4)
 	s := a.pslot(src)
 	s.Start, s.Len, s.frames = 2, 8, 8*48000
@@ -723,7 +722,7 @@ func TestPadRtsGrabMarkWithData(t *testing.T) {
 // show for slicing
 func TestPadRtsRealWave(t *testing.T) {
 	a, _ := chopApp(t)
-	a.char["rts_snap"] = 0
+	a.char["cut_snap"] = 0
 	path := filepath.Join(t.TempDir(), "drums.wav")
 	const n = 96000 // 2 s, 16-bit stereo: a hit every half second
 	b := make([]byte, 44+n*4)

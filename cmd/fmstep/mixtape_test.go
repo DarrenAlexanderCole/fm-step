@@ -16,7 +16,7 @@ func noLog(string, ...any) {}
 // brings up DELETE · LISTEN · SAVE; SAVE puts it at the top of the LIBRARY
 // and PAD FX loads 16 s from where K1 says.
 func TestMixtape(t *testing.T) {
-	sd := t.TempDir()
+	sd, _ := filepath.EvalSymlinks(t.TempDir()) // macOS: /var is a link to /private/var, and the browser lists resolved paths
 	t.Setenv("FMSTEP_SD", sd)
 	a := newTestApp(t)
 	out := &bufWC{}
@@ -132,6 +132,7 @@ func TestMixtape(t *testing.T) {
 	a.smpKnob(0, 4) // START
 	a.draw()
 	a.onButton(controls.BtnDataPush, true)
+	settle(a) // a load that waited for the file goes now
 	if !strings.Contains(out.String(), "PLOAD 0 ") || !strings.Contains(out.String(), path) {
 		t.Fatalf("pload: %q", out.String()[len(out.String())-200:])
 	}

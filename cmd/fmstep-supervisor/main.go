@@ -250,7 +250,7 @@ func (s *sup) runApp(attempt int) result {
 		"FMSTEP_DATA="+filepath.Join(cfg.SDRoot, "FMSTEP", "user"),
 		fmt.Sprintf("FMSTEP_RESTART=%d", attempt),
 	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	cmd.SysProcAttr = appProcAttr()
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		w.Close()

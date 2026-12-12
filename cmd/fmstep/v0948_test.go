@@ -64,9 +64,7 @@ func TestSampleInLength(t *testing.T) {
 	if a.inLenSecs() != 300 {
 		t.Fatalf("free %.1f", a.inLenSecs())
 	}
-	for i := 0; i < 18; i++ { // three steps: 1 BEAT, 2 BEATS, 1 BAR
-		a.inKnob(2, 1)
-	}
+	knobSweep(a, 2, 55) // 0.16.2: pick-up: FREE (0) on to 1 BAR (3 of 7)
 	if inLens[a.inLen()].name != "1 BAR" || a.inLenSecs() != 2 {
 		t.Fatalf("len %s %.2f", inLens[a.inLen()].name, a.inLenSecs())
 	}
