@@ -470,6 +470,7 @@ type app struct {
 	cast        *caster     // 0.12.0 SCREEN TO USB (nil when off)
 	linkRestart atomic.Bool // 0.12.1: /restart from the USB link
 	powerOff    bool        // 0.14.3: the exit screen's PLAY: save, then switch the MPC off
+	padAt       time.Time   // 0.16.6: when the panel bytes being handled arrived (panel.Listen)
 	wd          freezeWatch // 0.9.30 freeze recorder (freeze.go)
 	ioc         ioCheck     // 0.9.30 OUTPUT CHECK (iocheck.go)
 	help        helpState   // 0.10.0 HELP, replaces the tour (help.go)
@@ -560,6 +561,19 @@ type app struct {
 
 func (a *app) log(f string, x ...any) {
 	applog.line(time.Now().UTC().Format("15:04:05.000") + " " + fmt.Sprintf(f, x...) + "\n") // 0.13.1: never waits for the card
+}
+
+// padAge (0.16.6): ms since the pad being handled was hit (0 if not known,
+// or implausible: a hit is handled within a frame or two)
+func (a *app) padAge() float64 {
+	if a.padAt.IsZero() {
+		return 0
+	}
+	ms := float64(time.Since(a.padAt)) / 1e6
+	if ms < 0 || ms > 250 {
+		return 0
+	}
+	return ms
 }
 
 func (a *app) say(s string) { a.status, a.statusAt, a.dirty = s, time.Now(), true }
@@ -734,7 +748,7 @@ func (a *app) onPad(idx int, vel byte, on bool) {
 	rec := a.sq.recArm && a.sq.playing
 	if on && vel > 0 {
 		if rec {
-			a.dsp.send("R %d %.3f", note, float64(vel)/127)
+			a.dsp.send("R %d %.3f %.1f", note, float64(vel)/127, a.padAge()) // 0.16.6: when it was hit
 		} else {
 			a.dsp.send("N %d %.3f", note, float64(vel)/127)
 		}
@@ -1945,7 +1959,6 @@ func main() {
 	a.loadKeep()
 	a.log("KEEPERS %s", strings.Join(a.keepList(), ", "))
 
-	buf := make([]byte, 1024)
 	var msg []byte
 	lastDraw := time.Time{}
 	exit := false
@@ -1953,16 +1966,24 @@ func main() {
 	ioMonitor(a.log)       // 0.9.30: jacks and mixer controls to app.log (iomon.go)
 	go speakerRoute(a.log) // 0.9.31: speaker only when no headphones and no rear outs (ioroute.go)
 	go a.mtRepairTakes()   // 0.9.30: close takes a crash left open (mixtape_repair.go)
+	if a.cs != nil {
+		a.cs.Listen() // 0.16.6: the panel read and stamped on its own goroutine
+	}
 	for !exit {
 		send(link.Heartbeat)
 		a.wd.tick()
 		if cio.takeChanged() {
 			a.dirty = true
 		}
-		a.exportTick() // 0.16.4
-		a.midiTick()   // 0.13.0
-		if a.cs != nil {
-			for _, b := range a.cs.Read(buf) {
+		a.exportTick()    // 0.16.4
+		a.midiTick()      // 0.13.0
+		for a.cs != nil { // 0.16.6: every chunk the reader stamped since the last pass
+			ch, ok := a.cs.Next()
+			if !ok {
+				break
+			}
+			a.padAt = ch.At
+			for _, b := range ch.Data {
 				if b >= 0xF8 {
 					continue
 				}
@@ -2094,7 +2115,14 @@ func main() {
 			lastDraw = time.Now()
 		}
 		a.glideFader()
-		time.Sleep(5 * time.Millisecond)
+		if a.cs != nil { // 0.16.6: a pad wakes the loop at once
+			select {
+			case <-a.cs.Arrived():
+			case <-time.After(5 * time.Millisecond):
+			}
+		} else {
+			time.Sleep(5 * time.Millisecond)
+		}
 	}
 
 	a.log("EXIT_TO_STOCK begin")
