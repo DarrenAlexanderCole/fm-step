@@ -45,34 +45,37 @@ var pageTabs = []string{"ENV", "TRIM", "TUNE", "KEY", "EQ", "FILT", "DLY", "VERB
 
 // sampler UI state (in smpState via these fields)
 type padUI struct {
-	keyDown   [16]bool // 0.9.49 KEY: pads held
-	keyHits   []keyHit
-	page      int
-	track     bool   // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
-	fxKey     string // 0.9.47: the effect knob turned last (the EQ lights its band)
-	trimOut   bool
-	trimSet   bool
-	inLock    bool
-	outLock   bool
-	fine      bool
-	zoom      float64 // TRIM: part of the pad shown (1 = all)
-	envV0     float64 // 0.13.1: ENV: the view shown (0..1), easing to what the knob shapes
-	envV1     float64
-	envDetKey string    // the detailed wave asked for
-	envZ      float64   // 0.13.4: ENV: how much of the sound DATA shows (1 = all; 0 = all too)
-	envP      float64   // where that view starts (0..1)
-	envNode   float64   // the point of the knob touched last, 0..1 (DATA zooms on it)
-	envDetMix float64   // how far the read-from-file detail has faded in (0..1)
-	pan       float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
-	panOn     bool      // ... (a marker moved: the view follows it again)
-	follow    bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
-	followV   float64   // where the playhead was last (the view stays there between hits)
-	markAt    time.Time // a marker moved: the view holds on it a moment, even when following
-	height    float64
-	snap      bool
-	dataAt    time.Time
-	clearArm  time.Time
-	clearPad  int
+	recLvlSlot int     // 0.17.2: the pad whose LEVEL is being ridden with SEQ RECORD (-1 none; 0: see recLvlOn)
+	recLvl     float64 // its level as ridden (the pad's own LEVEL stays)
+	recLvlOn   bool
+	keyDown    [16]bool // 0.9.49 KEY: pads held
+	keyHits    []keyHit
+	page       int
+	track      bool   // 0.9.46: the effect pages are the TRACK's (middle button), not the pad's
+	fxKey      string // 0.9.47: the effect knob turned last (the EQ lights its band)
+	trimOut    bool
+	trimSet    bool
+	inLock     bool
+	outLock    bool
+	fine       bool
+	zoom       float64 // TRIM: part of the pad shown (1 = all)
+	envV0      float64 // 0.13.1: ENV: the view shown (0..1), easing to what the knob shapes
+	envV1      float64
+	envDetKey  string    // the detailed wave asked for
+	envZ       float64   // 0.13.4: ENV: how much of the sound DATA shows (1 = all; 0 = all too)
+	envP       float64   // where that view starts (0..1)
+	envNode    float64   // the point of the knob touched last, 0..1 (DATA zooms on it)
+	envDetMix  float64   // how far the read-from-file detail has faded in (0..1)
+	pan        float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
+	panOn      bool      // ... (a marker moved: the view follows it again)
+	follow     bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
+	followV    float64   // where the playhead was last (the view stays there between hits)
+	markAt     time.Time // a marker moved: the view holds on it a moment, even when following
+	height     float64
+	snap       bool
+	dataAt     time.Time
+	clearArm   time.Time
+	clearPad   int
 	// SAMPLE SELECT
 	bdir            string
 	bents           []browseEnt
@@ -830,6 +833,17 @@ func (a *app) smpKnob(k, delta int) {
 			if n, ok := a.knobPick(k, delta, key("fine"), (s.Fine+100)/200); ok {
 				s.Fine = math.Round(n*200 - 100)
 			}
+		case k == 2 && a.sq.recArm && a.sq.playing: // 0.17.2: SEQ RECORD rides the LEVEL as automation
+			if !a.pui.recLvlOn || a.pui.recLvlSlot != i {
+				a.pui.recLvlOn, a.pui.recLvlSlot, a.pui.recLvl = true, i, s.Level
+			}
+			if n, ok := a.knobPick(k, delta, key("level"), a.pui.recLvl/1.5); ok {
+				a.pui.recLvl = n * 1.5
+				a.dsp.send("TLT %d pad_level %g", slotTrack(i), padLevelLock(i, a.pui.recLvl))
+				a.say(fmt.Sprintf("%s LEVEL %d  ·  RECORDING", slotName(i), int(a.pui.recLvl*99/1.5+0.5)))
+			}
+			a.dirty = true
+			return
 		case k == 2:
 			if n, ok := a.knobPick(k, delta, key("level"), s.Level/1.5); ok {
 				s.Level = n * 1.5
@@ -1963,13 +1977,17 @@ func (a *app) drawTune(c *gfx.Canvas) {
 	c.Text(160, 100, st+" ST", gfx.Title, uText, gfx.Center|gfx.Mid)
 	c.Text(160, 122, fmt.Sprintf("FINE %+d  ·  LEVEL %d  ·  PAN %s", int(s.Fine), int(s.Level*99/1.5+0.5), panText(s.Pan)), gfx.Small, uDim, gfx.Center|gfx.Mid)
 	labels := [3]string{"PITCH", "FINE", "LEVEL"}
-	vals := [3]string{st, fmt.Sprintf("%+d", int(s.Fine)), fmt.Sprint(int(s.Level*99/1.5 + 0.5))}
-	norms := [3]float64{(s.Pitch + 24) / 48, (s.Fine + 100) / 200, s.Level / 1.5}
+	lvl := s.Level
+	if a.pui.recLvlOn && a.pui.recLvlSlot == i && a.sq.recArm && a.sq.playing { // 0.17.2: the ride being recorded
+		lvl, labels[2] = a.pui.recLvl, "LEVEL ●"
+	}
+	vals := [3]string{st, fmt.Sprintf("%+d", int(s.Fine)), fmt.Sprint(int(lvl*99/1.5 + 0.5))}
+	norms := [3]float64{(s.Pitch + 24) / 48, (s.Fine + 100) / 200, lvl / 1.5}
 	if a.shift {
 		labels[0], vals[0], norms[0] = "PAN", panText(s.Pan), s.Pan
 	}
 	mockKnobs(c, labels, vals, norms, a.smpHot())
-	a.uiBottom(c, "SHIFT + K1: PAN  ·  LEFT: REVERSE  ·  RIGHT / CHOP: EFFECTS")
+	a.uiBottom(c, "SHIFT + K1: PAN  ·  LEFT: REVERSE  ·  SEQ RECORD + K3: RIDE THE LEVEL")
 }
 
 func panText(p float64) string {
@@ -2220,4 +2238,17 @@ func (a *app) ppWatchSync() {
 	}
 	a.ppWatch = want
 	a.dsp.send("PWATCH %d", want)
+}
+
+// padLevelLock (0.17.2): a pad_level lock's value: the pad within its track (0-127) and its
+// level (0..1.5) in one number, so a ride takes one of a step's four locks. The engine
+// (padsampler.h) gives that pad the level while the step plays.
+func padLevelLock(slot int, level float64) float64 {
+	return float64(slot%trackPads) + math.Max(0, math.Min(1.5, level))/1.5*0.999
+}
+
+// padLevelOf: the pad (within the track) and level a pad_level lock holds
+func padLevelOf(v float64) (pad int, level float64) {
+	pad = int(math.Floor(v))
+	return pad, (v - float64(pad)) / 0.999 * 1.5
 }

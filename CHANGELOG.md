@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.17.2 — A pad's LEVEL can be automated (13 Dec 2026)
+
+- **CHOP › TUNE K3 (LEVEL) records under SEQ RECORD.** With SEQ RECORD on and the pattern
+  playing, turning a pad's LEVEL records the ride on each step it passes, like any other knob.
+  Play it back and the pad's volume follows: fades, swells, drops on one hit.
+- It's that pad's level only: other pads on the track keep theirs, and the pad's own LEVEL
+  stays where it was (the ride is the automation on top). A ride takes one of a step's four
+  locks; it shows as PAD LEVEL with the pad and level (A05 72). While you record, the knob shows
+  LEVEL ● and the ride's value.
+- The level glides between steps (about 2 ms), so a recorded ride doesn't click.
+- One pad per step per track: riding a second pad's LEVEL on the same step replaces the first.
+
 ## 0.17.1 — DRUM is now SM23 (13 Dec 2026)
 
 - The Pulsar-23 instrument is renamed **SM23**, after the Soma Pulsar-23 its manual comes from,

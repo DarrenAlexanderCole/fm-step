@@ -65,6 +65,7 @@ struct PadVoice {
   double s0 = -1, s1 = -1;  // 0.9.55: the IN / OUT it plays (trim moves reach it at the next hit / loop)
   double p0 = 0;            // 0.15.5: where it started (PN's seconds past IN, in frames)
   double pe = 0;            // 0.15.6: where it stops (frames past IN; 0: OUT): an RTS slice ends at the next
+  float lvs = -1;           // 0.17.2: its level as heard, gliding to a pad_level lock (-1: not yet)
 };
 static PadVoice g_pv[kPadVoices];
 static unsigned g_pv_age = 0;
@@ -366,7 +367,19 @@ static void PadRender(float (*tl)[kBlock], float (*tr)[kBlock], float** dl, floa
       *orr = (q[1] + (q[3] - q[1]) * f) * (1.0f / 32768.0f);
     };
     float pl = cosf(p.pan * 1.5707963f) * 1.4142136f, pr = sinf(p.pan * 1.5707963f) * 1.4142136f;
-    float lv = p.level * p.trim * v.vel;
+    // 0.17.2: a pad_level lock on its track's step, for this pad, takes over its LEVEL; it glides
+    // there (about 2 ms) so a ride recorded step by step doesn't click
+    float plv = p.level;
+    {
+      const Track& vt = g_trk[8 + v.slot / 128];
+      if (vt.lock_on[T_PAD_LEVEL]) {
+        const float e = vt.lock[T_PAD_LEVEL];
+        const int ps = (int)floorf(e);
+        if (ps == v.slot % 128) plv = std::max(0.0f, std::min(1.5f, (e - ps) * (1.5f / 0.999f)));
+      }
+    }
+    v.lvs = v.lvs < 0 ? plv : v.lvs + (plv - v.lvs) * 0.2f;
+    float lv = v.lvs * p.trim * v.vel;
     // 0.9.55: a trimmed start (mid-wave, usually) fades in over 1.5 ms (0.5 before)
     float A = std::max(p.in > 0.0005f ? 0.0015f : 0.0005f, p.a) * kSR, D = p.d * kSR;
     for (size_t n = 0; n < kBlock; ++n) {
