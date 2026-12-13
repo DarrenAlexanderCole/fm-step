@@ -10,12 +10,19 @@
 //   29 MONO SYNTH   3 oscillators, glide, osc 3 as modulator, drive (the track filter after it)
 //   30 FM           0.14.5: the DX7: 6 operators, its 32 algorithms, feedback, rate scaling
 //   31 WAVY         0.14.5: after the 3rd Wave: 3 wavetable oscillators layered, the wave envelope, FM, sync
+//   32 JUNE         0.16.8: after the Juno-60: DCO pulse / saw / sub / noise, HPF, a 24 dB VCF that
+//                   self-oscillates, one delayed LFO, ENV / GATE, the stereo chorus I / II (JunoChorus)
+// New instruments take the next number, whatever their family (REDUX or OGFM, internal/sound).
 // Each reads its VOICE knobs v1..v4 and OSCILLATOR knobs o1..o4 (0..1).
 // Output is roughly -1..1 (like Plaits' int16 / 32768), the amplitude
 // envelope already applied.
 #pragma once
 
-static const int kInstBase = 24, kInstCount = 8;
+static const int kInstBase = 24, kInstCount = 15;
+static const int kJune = 8;  // 0.16.8
+// 0.17.0: instruments that run their own envelope to the end, like DRUM (no chorus; the voice
+// ends when it sets iv.done): see InstPerc
+static inline bool InstPerc(int kind);
 static inline bool IsInst(int engine) { return engine >= kInstBase && engine < kInstBase + kInstCount; }
 
 // ------------------------------------------------------------------ tables
@@ -410,21 +417,34 @@ struct InstVoice {
   float pdet[9] = {};     // NERD PIPE: each rank's tuning, cents
   float perc = 0, clk = 0;  // NERD: the percussion's envelope, the click burst
   bool perc_leg = false;  // NERD: another key was down at the note (single-triggered percussion)
+  float ex[48] = {};      // 0.17.0: scratch state for the instruments in their own headers (inst_*.h)
+  int exi[8] = {};
   float Rnd() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng >> 8) * (1.0f / 16777216.0f); }
 };
 
 
 struct InstParams {
-  int kind = 0;       // 0..7
+  int kind = 0;       // 0..kInstCount-1
   float v[4];         // VOICE knobs
   float x[6][4];      // 0.9.41 OSCILLATOR layers (osc / operator / layer 1-6, 0.14.5): x[0] = o1..o4
   float a, d, s, r;   // the AMP page, seconds / level
   float pitch_c = 0;  // LFO to pitch, cents
   float v1_mod = 0;   // LFO to the VOICE K1 knob
+  float jlfo0 = 0, jlfo1 = 0, jlfo_amp = 1;  // 0.16.8 JUNE: its LFO at the block's start and end, the DELAY's fade-in
 };
 
+// WIRE:include (generated: wire.py)
+#include "inst_sb37.h"
+#include "inst_impac.h"
+#include "inst_x999.h"
+#include "inst_hexd.h"
+#include "inst_farm.h"
+#include "inst_opx8.h"
+// WIRE:include end
 static float g_inst_last[kTracks];  // the track's last played pitch (glide source)
 static double g_inst_time = 0;      // 0.14.4: seconds since start (NERD's tonewheels turn all the time)
+static float g_june_ph[kTracks];    // 0.16.8 JUNE: the track's one LFO (a triangle), its phase
+static double g_june_t0[kTracks];   // when the track's last non-legato key went down (the LFO DELAY)
 
 // Called by NoteOn for an instrument voice. legato: another note of the track still held.
 static void InstNoteOn(InstVoice& iv, int kind, int t, int note, float vel, bool legato, bool restart) {
@@ -448,12 +468,24 @@ static void InstNoteOn(InstVoice& iv, int kind, int t, int note, float vel, bool
     if (kind == 3) for (int i = 0; i < 3; ++i) iv.dr[i] = (iv.Rnd() - 0.5f) * 0.08f;  // FBOX: +/- 4 cents
     if (kind == 1) for (int i = 0; i < 4; ++i) iv.dr[i] = iv.Rnd() * 2 - 1;  // 99OB: this voice's calibration
     if (kind == 0) iv.perc_leg = legato;
+    if (kind == kJune) { iv.sub_ph = 0; iv.sv1 = 0; }
     iv.fb = 0;
     iv.body_ph = 0;
     iv.ngr = 0;
     iv.spawn = 1;
     iv.hold_n = 0;
   }
+// WIRE:noteon (generated: wire.py)
+  switch (kind) {
+    case 9: SB37NoteOn(iv, note, vel, legato, restart); break;
+    case 10: IMPACNoteOn(iv, note, vel, legato, restart); break;
+    case 11: X999NoteOn(iv, note, vel, legato, restart); break;
+    case 12: HEXDNoteOn(iv, note, vel, legato, restart); break;
+    case 13: FARMNoteOn(iv, note, vel, legato, restart); break;
+    case 14: OPX8NoteOn(iv, note, vel, legato, restart); break;
+  }
+// WIRE:noteon end
+  if (kind == kJune && !legato) g_june_t0[t] = g_inst_time;  // the DELAY works only non-legato (manual p19)
   g_inst_last[t] = (float)note;
 }
 
@@ -1202,6 +1234,95 @@ static void InstRender(InstVoice& iv, const InstParams& P, int note, float vel, 
     }
     break;
   }
+  case kJune: {  // ------------------------------------------------- JUNE
+    // 0.16.8: the Roland Juno-60 (Instruments/JUNO-60_OM.pdf, its '83 manual), one of its six voices.
+    // VOICE (VCF): FREQ, RES (up to self-oscillation, p16), ENV, SHIFT + K3: CHORUS (OFF, I, II: JunoChorus)
+    // DCO: WAVE (the PULSE and SAW buttons: OFF, PULSE, SAW, BOTH), SUB (a square an octave down), NOISE,
+    //   SHIFT: OCTAVE (the transpose switch, stored in the patch: DOWN, NORMAL, UP; there's no range switch)
+    // PWM: PWM (MAN: 50 % at the bottom, narrower up; LFO / ENV: the depth), MODE (LFO, MAN, ENV), LFO (vibrato)
+    // LFO: RATE (0.3-20 Hz), DELAY (0-2 s, after a non-legato key), VCF LFO (growl, wah)
+    // VCF + VCA: HPF (4 positions, 0 passes all), KYBD (0-100 %), POLARITY (N, I), SHIFT: VCA (ENV, GATE)
+    // The one ENV (p18: "applied to the VCF and the VCA") is the AMP page: lvl here. The DCO doesn't
+    // drift and has no portamento (p14). The manual gives no slope or frequencies: the 24 dB ladder,
+    // the cutoff and HPF corners are our choices.
+    const float* D = P.x[0];
+    const float* W = P.x[1];
+    const float* L = P.x[2];
+    const float* F = P.x[3];
+    auto step = [](float u, int n) { return std::max(0, std::min(n - 1, (int)lrintf(Clamp01(u) * (n - 1)))); };
+    const int wave = step(D[0], 4), oct = step(D[3], 3) - 1, pmode = step(W[1], 3), hpf = step(F[0], 4);
+    const bool pulse = wave == 1 || wave == 3, saw = wave >= 2, inv = F[2] >= 0.5f, gatev = F[3] >= 0.5f;
+    const float sub = D[1], noise = D[2];
+    // the LFO, the track's (computed once a block, before the voices), faded in by DELAY
+    const float la0 = P.jlfo0 * P.jlfo_amp, la1 = P.jlfo1 * P.jlfo_amp, lam = 0.5f * (la0 + la1);
+    const float e0 = l0, e1 = lvl, em = 0.5f * (e0 + e1);
+    // the DCO: pitch, the pulse width
+    float vib = 12.0f * W[2] * W[2] * lam;                         // LFO: up to an octave either way at 10
+    float base = (float)note + 12.0f * oct + pc + vib;
+    float d = std::min(NoteHz(base) * dtS, 0.45f);
+    float pwm = W[0], pdep;
+    switch (pmode) {
+      case 0: pdep = pwm * (0.5f + 0.5f * lam); break;            // LFO
+      case 2: pdep = pwm * em; break;                             // ENV
+      default: pdep = pwm;                                        // MAN
+    }
+    float pw = 0.5f - 0.45f * Clamp01(pdep);
+    // the HPF (not voltage controlled, p16): four corners, one pole
+    static const float kHpf[4] = {0, 180, 450, 1100};
+    const float ha = hpf ? 1 - expf(-6.2831853f * kHpf[hpf] * dtS) : 0;
+    // the VCF: FREQ 12 Hz .. 24 kHz, KYBD around C4, ENV up to 9 octaves (POLARITY I: down), LFO up to 4
+    const float env_o = (inv ? -9.0f : 9.0f) * v[2];
+    const float lfo_o = 4.0f * L[2] * L[2];
+    float fcb = 12.0f * powf(2.0f, 11.0f * v1 + F[1] * ((float)note - 60.0f) / 12.0f);
+    auto Gq = [os](float hz) { float g = GTan(hz, 15.0f, os); return g / (1 + g); };
+    float g0 = Gq(fcb * powf(2.0f, env_o * e0 + lfo_o * la0)), g1 = Gq(fcb * powf(2.0f, env_o * e1 + lfo_o * la1));
+    float dg = (g1 - g0) / n;
+    const float k = 4.6f * v[1];                                   // past 4 it sings on its own
+    const float sub_d = 0.5f * d;
+    // a real Juno's filter at RES 10 is ringing before the key goes down (only the VCA closes it).
+    // A voice starts at rest, so at the note it's set ringing first: 25 ms at 400 Hz, pushed harder
+    if (iv.fresh) {
+      iv.fresh = false;
+      if (k > 4.0f) {
+        float gw = GTan(400.0f, 15.0f, 1);
+        gw /= 1 + gw;
+        for (int j = 0; j < 1200; ++j) iv.bl.Process(j == 0 ? 0.5f : 0.0f, gw, 6.0f, 0.6f);
+      }
+    }
+    float kick = 0;
+    for (int i = 0; i < n; ++i) {
+      iv.ph[0] += d;
+      if (iv.ph[0] >= 1) iv.ph[0] -= 1;
+      iv.sub_ph += sub_d;
+      if (iv.sub_ph >= 1) iv.sub_ph -= 1;
+      float x = 0;
+      if (pulse) x += ShapePulse(iv.ph[0], d, pw) * 0.5f;
+      if (saw) x += (2 * iv.ph[0] - 1 - Blep(iv.ph[0], d)) * 0.5f;
+      if (sub > 0.001f) x += ShapePulse(iv.sub_ph, sub_d, 0.5f) * 0.5f * sub;
+      x += (iv.Rnd() * 2 - 1) * 0.5f * noise;
+      x += (iv.Rnd() - 0.5f) * 1e-4f + kick;                       // a breath, so a lone RES 10 keeps ringing
+      kick = 0;
+      if (hpf) { iv.bp_lo += ha * (x - iv.bp_lo); x -= iv.bp_lo; }
+      float g = g0 + dg * (i + 1);
+      float y = os > 1 ? iv.os.Run(x, os, [&](float u) { return iv.bl.ProcessOs(u * 0.9f, g, k, 0.6f); })
+                       : iv.bl.Process(x * 0.9f, g, k, 0.6f);
+      y = FastTanh(y * (1.3f + 0.12f * k));
+      // the VCA: the ENV, or GATE (on / off, a click's worth of smoothing)
+      float amp;
+      if (gatev) { iv.sv1 += ((gate ? 1.0f : 0.0f) - iv.sv1) * 0.02f; amp = iv.sv1; }
+      else amp = l0 + dl * (i + 1);
+      out[i] = y * amp;
+    }
+    break;
+  }
+// WIRE:render (generated: wire.py)
+  case 9: SB37Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 10: IMPACRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 11: X999Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 12: HEXDRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 13: FARMRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 14: OPX8Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+// WIRE:render end
   }
   iv.t += n * dtS;
   (void)gate;
@@ -1227,6 +1348,35 @@ static inline float DelayRead(const float* b, int len, int w, float d) {  // d s
   float f = rp - i0;
   int i1 = i0 + 1; if (i1 >= len) i1 -= len;
   return b[i0] + (b[i1] - b[i0]) * f;
+}
+
+// 0.17.0: which instruments run their own envelope to the end (DRUM, and the drum machines after it)
+static inline bool InstPerc(int kind) { return kind == 4 || kind == 10 || kind == 11 || kind == 12 || kind == 13; }
+
+// 0.16.8 JUNE's chorus, on the track after its EQ (stereo: the manual says to use both outputs, p24).
+// The manual gives only OFF / I / II and "II is stronger than I"; the rates (I 0.5 Hz, II 0.83 Hz),
+// the triangle and the sweep of a few milliseconds are as measured on Juno-60s, the BBD's top end
+// rolled off. The two sides sweep the other way round each other.
+struct JunoChorus {
+  float b[1024] = {}; int w = 0;
+  float ph = 0, mix = 0, rate = 0.5f, dep = 0.0015f, wl = 0, wr = 0;
+};
+static JunoChorus g_juchor[kTracks];
+
+static inline void JunoChorusRun(JunoChorus& c, float x, int mode, float* l, float* r) {
+  if (mode > 0) { c.rate = mode == 2 ? 0.83f : 0.5f; c.dep = mode == 2 ? 0.00185f : 0.0015f; }
+  c.mix += ((mode > 0 ? 1.0f : 0.0f) - c.mix) * 0.002f;
+  c.ph += c.rate / kSR;
+  if (c.ph >= 1) c.ph -= 1;
+  float tri = 1 - 4 * fabsf(c.ph - 0.5f);
+  c.b[c.w] = x;
+  float a = DelayRead(c.b, 1024, c.w, (0.0035f + c.dep * tri) * kSR);
+  float bb = DelayRead(c.b, 1024, c.w, (0.0035f - c.dep * tri) * kSR);
+  c.w = (c.w + 1) & 1023;
+  c.wl += 0.6f * (a - c.wl);   // about 7 kHz
+  c.wr += 0.6f * (bb - c.wr);
+  *l = x + c.mix * 0.5f * (c.wl - x);
+  *r = x + c.mix * 0.5f * (c.wr - x);
 }
 
 static void OrganFxProcess(OrganFx& fx, const InstParams& P, float* buf, int n) {

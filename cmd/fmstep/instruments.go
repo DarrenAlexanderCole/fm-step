@@ -12,6 +12,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"fmstep/internal/gfx"
 	"fmstep/internal/seq"
@@ -835,15 +836,26 @@ var drumParts = func() (ps [6]instDef) {
 	return
 }()
 
+// 0.17.0: hooks for the instruments in their own files (inst_*.go), keyed by kind
+var (
+	instPiece     = map[int]func(x33 float64) *instDef{}                                                                 // a drum machine's def follows the piece on the track (x33), as DRUM's
+	instVoiceDraw = map[int]func(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64){}                             // the VOICE picture
+	instOscDraw   = map[int]func(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel int, info func(string)){} // the OSCILLATOR picture, under the layer tabs
+	instLayer     = map[int]string{}                                                                                     // what the middle button steps through
+)
+
 // idef: the instrument k's def as it stands (DRUM: the piece on this track)
 func (a *app) idef(k int) *instDef {
 	if k == 4 {
 		return &drumParts[drumPiece(a.val("x33"))]
 	}
+	if f, ok := instPiece[k]; ok {
+		return f(a.val("x33"))
+	}
 	return &instDefs[k]
 }
 
-var instDefs = [8]instDef{
+var instDefs = []instDef{
 	{"NERD", "NORD ELECTRO · DRAWBAR ORGANS", 0xE8402E, // 0.14.4, after the Nord Electro 7's organs (Instruments/)
 		[4]param{stepParam("v1", "MODEL", 4, nerdModelNames), cont("v2", "DRIVE"), stepParam("v3", "ROTARY", 3, nerdRotNames), stepParam("v4", "VIB/CHORUS", 7, nerdVibNames)}, 2,
 		[]oscLayer{
@@ -943,14 +955,37 @@ var instDefs = [8]instDef{
 				oscLayer{"FILT EG", [3]param{msParam("x50", "ATTACK", 0.0005, 4), msParam("x51", "DECAY", 0.005, 6), cont("x52", "SUSTAIN")}, ptr(msParam("x53", "RELEASE", 0.005, 6)), 2})
 		}(),
 		"SHIFT + K3  TYPE: LP 24, LP 12, BP, HP", "SHIFT + K3  PITCH / SPREAD / SYNC / RELEASE  ·  SPREAD: THE THREE WAVES DRIFT APART"},
+	{"JUNE", "JUNO-60 · DCO, 24 DB VCF, CHORUS I / II", 0x3FD9A0, // 0.16.8, after the Roland Juno-60 (Instruments/)
+		[4]param{juneFreqP("v1"), june10("v2", "RES"), june10("v3", "ENV"), stepParam("v4", "CHORUS", 3, juneChorusNames)}, 2,
+		[]oscLayer{
+			{"DCO", [3]param{stepParam("o1", "WAVE", 4, juneWaveNames), june10("o2", "SUB"), june10("o3", "NOISE")}, ptr(stepParam("o4", "OCTAVE", 3, []string{"DOWN", "NORMAL", "UP"})), 2},
+			{"PWM", [3]param{june10("x10", "PWM"), stepParam("x11", "MODE", 3, []string{"LFO", "MAN", "ENV"}), june10("x12", "LFO")}, nil, 2},
+			{"LFO", [3]param{juneRateP("x20"), juneDelayP("x21"), june10("x22", "VCF LFO")}, nil, 2},
+			{"VCF + VCA", [3]param{stepParam("x30", "HPF", 4, []string{"0", "1", "2", "3"}), {key: "x31", label: "KYBD", max: 1, show: pct}, stepParam("x32", "POLARITY", 2, []string{"NORMAL", "INVERT"})},
+				ptr(stepParam("x33", "VCA", 2, []string{"ENV", "GATE"})), 2},
+		},
+		"SHIFT + K3  CHORUS I / II  ·  THE AMP PAGE IS ITS ONE ENV: VCF AND VCA", "SHIFT + K3  OCTAVE / VCA ENV-GATE  ·  RES 10 SINGS ON ITS OWN"},
+	// WIRE:defs (generated: wire.py)
+	sb37Def,
+	impacDef,
+	x999Def,
+	hexdDef,
+	farmDef,
+	opx8Def,
+	// WIRE:defs end
 }
 
 var instWaveNames = granWaveNames
 
 var (
-	pInstr = param{key: "engine", label: "INSTRUMENT", choices: []float64{24, 25, 26, 27, 28, 29, 30, 31},
-		show: func(v float64) string { return fmt.Sprint(int(v) - sound.InstBase + 1) }}
-	pISound = param{key: "_isound", label: "SOUND", max: 2, steps: 3, show: func(v float64) string { return fmt.Sprint(int(v) + 1) }}
+	// pInstr: K1 on INSTRUMENT, the engines of the track's family (syncPages sets the choices)
+	pInstr = param{key: "engine", label: "INSTRUMENT", choices: sound.FamEngines(sound.FamRedux), show: engineNo}
+	// pFamily (0.16.7): SHIFT + K1 on INSTRUMENT
+	pFamily = param{key: "_family", label: "FAMILY", choices: []float64{sound.FamPlaits, sound.FamRedux, sound.FamOGFM},
+		show: func(v float64) string { return sound.FamNames[int(math.Round(v))] }}
+	pComing  = param{key: "_none", label: "INSTRUMENT", show: func(float64) string { return "COMING" }}
+	pNoSound = param{key: "_none", label: "SOUND", show: func(float64) string { return "-" }}
+	pISound  = param{key: "_isound", label: "SOUND", max: 2, steps: 3, show: func(v float64) string { return fmt.Sprint(int(v) + 1) }}
 	// 0.9.40 LFO page (was WOBBLE); 0.9.41: SHAPE is smooth
 	pLfoShape = param{key: "lfo_shape", label: "SHAPE", max: 1, show: lfoShapeName}
 	// 0.14.9: each note as 1-4 voices, detuned up to +-30 cents at full SPREAD
@@ -984,7 +1019,65 @@ func lfoShapeName(v float64) string {
 	return lfoShapes[i] + ">" + lfoShapes[i+1]
 }
 
-// the current track's instrument (0..7), or -1 for a CLASSIC sound
+// engineNo: an engine's place in its family, from 1
+func engineNo(v float64) string {
+	fe := sound.FamEngines(sound.Family(v))
+	for i, e := range fe {
+		if e == math.Round(v) {
+			return fmt.Sprint(i + 1)
+		}
+	}
+	return "-"
+}
+
+// instFam: the family the INSTRUMENT page shows for the current track
+func (a *app) instFam() int {
+	if f := a.famView[a.proj.Track]; f > 0 {
+		return f - 1
+	}
+	return sound.Family(a.val("engine"))
+}
+
+// pickFamily (0.16.7): SHIFT + K1 on INSTRUMENT. A family with engines puts
+// its first one on the track (an instrument with its first sound; PLAITS:
+// a fresh Plaits sound on ANALOG); OGFM before its first engine only shows.
+func (a *app) pickFamily(f int) {
+	t := a.proj.Track
+	if f == sound.Family(a.preset.P["engine"]) {
+		if a.famView[t] != 0 {
+			a.famView[t], a.dirty = 0, true
+		}
+		return
+	}
+	fe := sound.FamEngines(f)
+	if len(fe) == 0 {
+		if a.famView[t] != f+1 {
+			a.famView[t], a.dirty = f+1, true
+			a.say(sound.FamNames[f] + "  ·  NOTHING HERE YET  ·  SHIFT + K1: BACK")
+		}
+		return
+	}
+	a.famView[t] = 0
+	if f != sound.FamPlaits {
+		a.instLoad(int(fe[0])-sound.InstBase, 0)
+		return
+	}
+	p := sound.Complete(sound.Preset{Name: "PLAITS"})
+	for _, k := range instKeep {
+		if v, ok := a.preset.P[k]; ok {
+			p.P[k] = v
+		}
+	}
+	a.allNotesOff()
+	a.load(p)
+	a.proj.Tracks[t].Slot = 0
+	a.modified = false
+	name := engineNames[int(p.P["engine"])]
+	a.say(fmt.Sprintf("T%d  PLAITS  ·  %s", t+1, name))
+	a.log("INSTRUMENT track=%d kind=PLAITS sound=%q", t+1, name)
+}
+
+// the current track's instrument (0..), or -1 for a Plaits sound
 func (a *app) instKind() int {
 	e := a.preset.P["engine"]
 	if !sound.IsInst(e) {
@@ -1049,7 +1142,21 @@ func (a *app) syncPages() {
 		return
 	}
 	k := a.instKind()
-	if k < 0 { // CLASSIC: the old SOUND and MODEL knobs
+	if pages[ii].name == "INSTRUMENT" { // 0.16.7: K1 runs through the family's engines
+		if fe := sound.FamEngines(a.instFam()); len(fe) == 0 {
+			pages[ii].p[0] = pComing
+		} else {
+			pages[ii].p[0] = pInstr
+			pages[ii].p[0].choices = fe
+			if a.instFam() == sound.FamPlaits {
+				pages[ii].p[0].label = "MODEL"
+			}
+		}
+		if k < 0 || a.famView[a.proj.Track] != 0 {
+			pages[ii].p[1] = pNoSound
+		}
+	}
+	if k < 0 { // PLAITS: the old SOUND and MODEL knobs
 		pages[vi].title = "SOUND"
 		pages[vi].p = [3]param{cont("harmonics", "HARMONICS"), cont("timbre", "TIMBRE"), cont("morph", "MORPH")}
 		pages[vi].alt = [3]*param{}
@@ -1059,7 +1166,7 @@ func (a *app) syncPages() {
 		return
 	}
 	d := a.idef(k)
-	if pages[ii].name == "INSTRUMENT" {
+	if pages[ii].name == "INSTRUMENT" && a.famView[a.proj.Track] == 0 {
 		n := len(sound.InstSounds[k])
 		pages[ii].p[1] = param{key: "_isound", label: "SOUND", max: float64(n - 1), steps: n, show: func(v float64) string { return fmt.Sprint(int(v) + 1) }}
 	}
@@ -1090,7 +1197,7 @@ func (a *app) pageHint(pg *page) string {
 		if k >= 0 {
 			return a.idef(k).vHint
 		}
-		return "A CLASSIC SOUND  ·  INSTRUMENT PAGE: THE 8 SYNTHS"
+		return "A PLAITS SOUND  ·  INSTRUMENT: SHIFT + K1 PICKS THE FAMILY"
 	case "OSCILLATOR":
 		if k >= 0 {
 			if len(a.idef(k).osc) > 1 {
@@ -1098,9 +1205,9 @@ func (a *app) pageHint(pg *page) string {
 			}
 			return a.idef(k).oHint
 		}
-		return "K1  ANY OF THE 24 CLASSIC MODELS"
+		return "K1  ANY OF THE 24 PLAITS MODELS"
 	case "INSTRUMENT":
-		return "K1  THE SYNTH  ·  K2  ITS SOUNDS  ·  K3  VOICES  ·  SHIFT + K3  UNISON"
+		return "K1  ENGINE  ·  SHIFT + K1  PLAITS / REDUX / OGFM  ·  K2  SOUND  ·  K3  VOICES"
 	case "LFO":
 		return "MIDDLE: CUTOFF  ·  SHIFT + K3  TARGET  ·  " + lfoTargets[int(a.val("lfo_target"))]
 	case "GAIN + COMP":
@@ -1110,9 +1217,14 @@ func (a *app) pageHint(pg *page) string {
 }
 
 func layerWord(k int) string {
+	if w, ok := instLayer[k]; ok {
+		return w
+	}
 	switch k {
 	case 6:
 		return "OPERATOR"
+	case 8:
+		return "SECTION"
 	case 0, 2, 3, 4:
 		return "LAYER"
 	}
@@ -1122,9 +1234,10 @@ func layerWord(k int) string {
 // instLoad puts an instrument's factory sound on the current track, keeping
 // the track's mixer settings (level, pan, sends, EQ).
 func (a *app) instLoad(kind, idx int) {
-	if kind < 0 || kind > 7 {
+	if kind < 0 || kind >= len(instDefs) || kind >= len(sound.InstSounds) {
 		return
 	}
+	a.famView[a.proj.Track] = 0
 	ps := sound.InstSounds[kind]
 	idx = (idx%len(ps) + len(ps)) % len(ps)
 	p := sound.Complete(ps[idx])
@@ -1238,28 +1351,102 @@ func (a *app) keepSession(name string) {
 
 // ------------------------------------------------------------------ pictures
 
+// graphInstrument (0.16.7): the engine's name, the three families (the
+// track's lit), and the family's engines as chips, a page at a time around
+// the current one. OGFM shows COMING chips until its first engine.
 func (a *app) graphInstrument(c *gfx.Canvas) {
-	k := a.instKind()
-	name, style := "CLASSIC", "A SOUND FROM BEFORE 0.9.40  ·  "+engineNames[int(a.val("engine"))]
-	col := uint32(uDim)
-	if k >= 0 {
-		name, style, col = instDefs[k].name, instDefs[k].style, instDefs[k].col
+	k, f := a.instKind(), a.instFam()
+	eng := int(math.Round(a.val("engine")))
+	name, style := "", ""
+	switch {
+	case a.famView[a.proj.Track] != 0:
+		name, style = sound.FamNames[f], "FM-STEP'S ORIGINAL SYNTHS  ·  IN THE WORKS"
+	case k >= 0:
+		name, style = instDefs[k].name, instDefs[k].style
+	default:
+		name, style = engineNames[eng], "MUTABLE INSTRUMENTS"
+	}
+	// the families, right of the title
+	tx := gx1 - 4
+	for i := len(sound.FamNames) - 1; i >= 0; i-- {
+		fn := sound.FamNames[i]
+		w := gfx.Small.Width(fn) + 12
+		tx -= w
+		if i == f {
+			c.RoundRect(tx, gy0+4, w, 15, 7.5, uText, 0.95)
+			c.Text(tx+w/2, gy0+11.5, fn, gfx.Small, uBG, gfx.Center|gfx.Mid)
+		} else {
+			c.Text(tx+w/2, gy0+11.5, fn, gfx.Small, uDim, gfx.Center|gfx.Mid)
+		}
+		tx -= 2
 	}
 	c.Text(gx0+4, gy0+12, name, gfx.Big, uText, gfx.Left|gfx.Mid)
-	c.Text(gx0+10+gfx.Big.Width(name), gy0+13, style, gfx.Small, uDim, gfx.Left|gfx.Mid)
-	_ = col
-	for i, d := range instDefs {
-		w := (gx1 - gx0 - 8 - 3*6) / 4
-		x := gx0 + 4 + float64(i%4)*(w+6)
-		y := gy0 + 32.0 + float64(i/4)*24
-		if i == k {
-			c.RoundRect(x, y, w, 19, 9.5, d.col, 0.95)
-			c.Text(x+w/2, y+9.5, d.name, gfx.Small, uBG, gfx.Center|gfx.Mid)
-		} else {
-			c.RoundRectLine(x, y, w, 19, 9.5, 1, uFaint, 1)
-			c.Circle(x+8, y+9.5, 2.5, d.col, 0.8)
-			c.Text(x+w/2+3, y+9.5, d.name, gfx.Small, uDim, gfx.Center|gfx.Mid)
+	// the style on the line under the chips' page marker, cut to fit
+	room := gx1 - gx0 - 8
+	for style != "" && gfx.Small.Width(style) > room {
+		style = strings.TrimRight(style[:len(style)-1], " ·")
+	}
+	c.Text(gx0+4, gy1-4, style, gfx.Small, uDim, gfx.Left|gfx.Mid)
+
+	type chip struct {
+		name string
+		col  uint32
+		on   bool
+	}
+	var chips []chip
+	for _, e := range sound.FamEngines(f) {
+		ch := chip{name: engineNames[int(e)], col: tcol(a.proj.Track), on: int(e) == eng && a.famView[a.proj.Track] == 0}
+		if kk := int(e) - sound.InstBase; kk >= 0 && kk < len(instDefs) {
+			ch.col = instDefs[kk].col
 		}
+		chips = append(chips, ch)
+	}
+	coming := len(chips) == 0
+	for len(chips) < 4 && coming {
+		chips = append(chips, chip{name: "COMING", col: uFaint})
+	}
+	// four a row; five so a family of 9 or 10 fits on one page; fewer when a name won't fit
+	cols := min(5, max(4, (len(chips)+1)/2))
+	fits := func(n int) bool {
+		w := (gx1 - gx0 - 8 - float64(n-1)*6) / float64(n)
+		for _, ch := range chips {
+			if gfx.Small.Width(ch.name)+18 > w {
+				return false
+			}
+		}
+		return true
+	}
+	for cols > 3 && !fits(cols) {
+		cols--
+	}
+	w := (gx1 - gx0 - 8 - float64(cols-1)*6) / float64(cols)
+	per := 2 * cols
+	cur := 0
+	for i, ch := range chips {
+		if ch.on {
+			cur = i
+		}
+	}
+	pg, pages := cur/per, (len(chips)+per-1)/per
+	for i := pg * per; i < len(chips) && i < (pg+1)*per; i++ {
+		ch, j := chips[i], i-pg*per
+		x := gx0 + 4 + float64(j%cols)*(w+6)
+		y := gy0 + 26.0 + float64(j/cols)*23
+		switch {
+		case ch.on:
+			c.RoundRect(x, y, w, 19, 9.5, ch.col, 0.95)
+			c.Text(x+w/2, y+9.5, ch.name, gfx.Small, uBG, gfx.Center|gfx.Mid)
+		case coming:
+			c.RoundRectLine(x, y, w, 19, 9.5, 1, uFaint, 0.6)
+			c.Text(x+w/2, y+9.5, ch.name, gfx.Small, uFaint, gfx.Center|gfx.Mid)
+		default:
+			c.RoundRectLine(x, y, w, 19, 9.5, 1, uFaint, 1)
+			c.Circle(x+8, y+9.5, 2.5, ch.col, 0.8)
+			c.Text(x+w/2+3, y+9.5, ch.name, gfx.Small, uDim, gfx.Center|gfx.Mid)
+		}
+	}
+	if pages > 1 { // which page of the family, bottom right
+		c.Text(gx1-4, gy1-4, fmt.Sprintf("%d / %d", pg+1, pages), gfx.Small, uDim, gfx.Right|gfx.Mid)
 	}
 }
 
@@ -1281,6 +1468,10 @@ func (a *app) graphVoice(c *gfx.Canvas) {
 	col := instDefs[k].col
 	v := [4]float64{a.val("v1"), a.val("v2"), a.val("v3"), a.val("v4")}
 	X := a.layerVals()
+	if f, ok := instVoiceDraw[k]; ok {
+		f(c, col, v, X)
+		return
+	}
 	switch k {
 	case 0:
 		drawNerdLive(c, col, v, X)
@@ -1298,6 +1489,8 @@ func (a *app) graphVoice(c *gfx.Canvas) {
 		drawFMLive(c, col, v, X)
 	case 7:
 		drawWavyLive(c, col, v, X)
+	case 8:
+		drawJuneLive(c, col, v, X)
 	}
 }
 
@@ -1698,6 +1891,10 @@ func (a *app) graphOsc(c *gfx.Canvas) {
 		c.Text(gx1-4, y, s, gfx.Small, uDim, gfx.Right|gfx.Mid)
 	}
 	_ = v
+	if f, ok := instOscDraw[k]; ok {
+		f(c, col, v, X, sel, info)
+		return
+	}
 	switch k {
 	case 5: // MOD26
 		pw2 := 0.5 - 0.45*X[1][1]
@@ -1735,6 +1932,96 @@ func (a *app) graphOsc(c *gfx.Canvas) {
 				c.Circle(gx0+4+r.Float64()*(gx1-gx0-8), mid+(r.Float64()*2-1)*amp*0.8, 1, uText, 0.3+0.4*X[3][2])
 			}
 			info("CLOCK " + instDefs[5].osc[3].alt.show(X[3][3]))
+		}
+	case 8: // JUNE (0.16.8)
+		pmode := int(math.Round(math.Max(0, math.Min(1, X[1][1])) * 2))
+		pw := 0.5
+		if pmode == 1 {
+			pw = 0.5 - 0.45*X[1][0]
+		}
+		wv := int(math.Round(math.Max(0, math.Min(1, X[0][0])) * 3))
+		frac := func(p float64) float64 { return p - math.Floor(p) }
+		sq := func(p, w float64) float64 {
+			if frac(p) < w {
+				return 1 - (2*w - 1)
+			}
+			return -1 - (2*w - 1)
+		}
+		dco := func(w float64) func(p float64) float64 {
+			return func(p float64) float64 {
+				y := 0.0
+				if wv == 1 || wv == 3 {
+					y += 0.5 * sq(p, w)
+				}
+				if wv >= 2 {
+					y += 0.5 * (2*frac(p) - 1)
+				}
+				return y + 0.5*X[0][1]*sq(p/2, 0.5)
+			}
+		}
+		switch sel {
+		case 0: // the DCO: the buttons' waves and the sub mixed, the noise as dots
+			wave(dco(pw), 4, 0.8, 2, col, 1)
+			r := rand.New(rand.NewSource(5))
+			for i := 0; i < int(60*X[0][2]); i++ {
+				c.Circle(gx0+4+r.Float64()*(gx1-gx0-8), mid+(r.Float64()*2-1)*amp*0.8, 1, uText, 0.5)
+			}
+			s := juneWaveNames[wv]
+			if X[0][1] > 0.005 {
+				s += " + SUB"
+			}
+			if o := int(math.Round(math.Max(0, math.Min(1, X[0][3])) * 2)); o != 1 {
+				s += "  ·  " + []string{"OCTAVE DOWN", "", "OCTAVE UP"}[o]
+			}
+			info(s)
+		case 1: // PWM: the pulse at its width (MAN) or the range the LFO / ENV sweeps it over
+			if pmode != 1 && X[1][0] > 0.005 {
+				wave(func(p float64) float64 { return sq(p, 0.5-0.45*X[1][0]) }, 3, 0.8, 1, col, 0.3)
+			}
+			wave(func(p float64) float64 { return sq(p, pw) }, 3, 0.8, 2, col, 1)
+			s := []string{"LFO", "MAN", "ENV"}[pmode]
+			if pmode == 1 {
+				s += fmt.Sprintf("  ·  %d%%", int(pw*100+0.5))
+			}
+			if X[1][2] > 0.005 {
+				s += "  ·  VIBRATO " + june10("", "").show(X[1][2])
+			}
+			info(s)
+		case 2: // the LFO over 2.5 seconds from the key: a triangle, faded in by DELAY
+			hz := 0.3 * math.Pow(20/0.3, X[2][0])
+			dly := 2 * X[2][1]
+			wave(func(t float64) float64 {
+				g := 1.0
+				if dly > 0.01 {
+					g = math.Max(0, math.Min(1, (t-0.5*dly)/(0.5*dly)))
+				}
+				return g * (1 - 4*math.Abs(frac(t*hz)-0.5))
+			}, 2.5, 0.8, 2, col, 1)
+			info(juneRateP("").show(X[2][0]) + "  ·  DELAY " + juneDelayP("").show(X[2][1]))
+		default: // VCF + VCA: the HPF, 20 Hz .. 20 kHz
+			h := int(math.Round(math.Max(0, math.Min(1, X[3][0])) * 3))
+			fc := []float64{0, 180, 450, 1100}[h]
+			var xs, ys []float64
+			W := gx1 - gx0 - 8
+			for x := 0.0; x <= W; x++ {
+				f := 20 * math.Pow(1000, x/W)
+				db := 0.0
+				if fc > 0 {
+					db = 20 * math.Log10((f/fc)/math.Hypot(1, f/fc))
+				}
+				xs = append(xs, gx0+4+x)
+				ys = append(ys, top+(bot-top)*(-db)/42)
+			}
+			c.Polyline(xs, ys, 2, col, 1)
+			s := fmt.Sprintf("HPF %d", h)
+			if fc > 0 {
+				s += fmt.Sprintf("  ·  %d HZ", int(fc))
+			}
+			if X[3][2] >= 0.5 {
+				s += "  ·  ENV INVERTED"
+			}
+			s += "  ·  VCA " + []string{"ENV", "GATE"}[int(math.Round(math.Max(0, math.Min(1, X[3][3]))))]
+			info(s)
 		}
 	case 1: // 99OB
 		pw := obPW(X[0][1])
@@ -2165,4 +2452,73 @@ func (a *app) graphGainComp(c *gfx.Canvas, col uint32) {
 	lab(gy0+34, "COMP", pComp.show(comp), comp)
 	lab(gy0+54, "ATTACK", pCompAtk.show(a.val("comp_attack")), a.val("comp_attack"))
 	lab(gy0+74, "RELEASE", pCompRel.show(a.val("comp_release")), a.val("comp_release"))
+}
+
+// ------------------------------------------------------------------ JUNE (0.16.8)
+
+var (
+	juneWaveNames   = []string{"OFF", "PULSE", "SAW", "BOTH"}
+	juneChorusNames = []string{"OFF", "I", "II"}
+)
+
+// june10: a slider as the Juno's panel and its manual's charts number it, 0-10
+func june10(key, label string) param {
+	return param{key: key, label: label, max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f", v*10) }}
+}
+
+// juneCutoffHz: FREQ at C4, as the engine sets it (12 Hz .. 24 kHz)
+func juneCutoffHz(v float64) float64 { return 12 * math.Pow(2, 11*v) }
+
+func juneFreqP(key string) param {
+	return param{key: key, label: "FREQ", max: 1, show: func(v float64) string {
+		if hz := juneCutoffHz(v); hz < 1000 {
+			return fmt.Sprintf("%d HZ", int(hz+0.5))
+		} else {
+			return fmt.Sprintf("%.1f KHZ", hz/1000)
+		}
+	}}
+}
+
+func juneRateP(key string) param {
+	return param{key: key, label: "RATE", max: 1, show: func(v float64) string {
+		return fmt.Sprintf("%.1f HZ", 0.3*math.Pow(20/0.3, v))
+	}}
+}
+
+func juneDelayP(key string) param {
+	return param{key: key, label: "DELAY", max: 1, show: func(v float64) string {
+		if v < 0.005 {
+			return "OFF"
+		}
+		return fmt.Sprintf("%.1f S", 2*v)
+	}}
+}
+
+// drawJuneLive: the VCF, 20 Hz .. 20 kHz: where FREQ sits at C4 (solid), where the ENV takes it
+// (faint), the resonance peak; the DCO's waves and the chorus above.
+func drawJuneLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
+	k := v[1] * 4.6
+	top, bot := gy0+16, gy1-4
+	resp := func(fc float64) ([]float64, []float64) { return ladderCurve(fc, k, 0.6, top, bot) }
+	fc := juneCutoffHz(v[0])
+	if env := 9 * v[2]; env > 0.05 {
+		if X[3][2] >= 0.5 {
+			env = -env
+		}
+		xs, ys := resp(fc * math.Pow(2, env))
+		c.Polyline(xs, ys, 1, col, 0.3)
+	}
+	xs, ys := resp(fc)
+	c.Polyline(xs, ys, 2, col, 1)
+	c.Line(gx0+4, top+(bot-top)*18/60, gx1-4, top+(bot-top)*18/60, 1, uFaint, 0.5) // 0 dB
+	c.Text(gx0+4, gy0+6, juneFreqP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	src := juneWaveNames[int(math.Round(math.Max(0, math.Min(1, X[0][0]))*3))]
+	if X[0][1] > 0.005 {
+		src += " + SUB"
+	}
+	if X[0][2] > 0.005 {
+		src += " + NOISE"
+	}
+	ch := "CHORUS " + juneChorusNames[int(math.Round(math.Max(0, math.Min(1, v[3]))*2))]
+	c.Text(gx1-4, gy0+6, src+"  ·  "+ch, gfx.Small, col, gfx.Right|gfx.Mid)
 }

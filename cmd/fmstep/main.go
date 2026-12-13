@@ -32,14 +32,14 @@ import (
 	"fmstep/internal/sound"
 )
 
-var engineNames = []string{
+// engineNames: every engine by number. 0-23 are Plaits' models; 24 up are
+// the instruments (sound.InstNames: REDUX, then OGFM), so a new one is named here too.
+var engineNames = append([]string{
 	"VA + FILTER", "PHASE DIST", "DX7 BANK A", "DX7 BANK B", "DX7 BANK C", "WAVE TERRAIN",
 	"STRING MACHINE", "CHIPTUNE", "ANALOG", "WAVESHAPER", "2-OP FM", "GRANULAR",
 	"ADDITIVE", "WAVETABLE", "CHORDS", "SPEECH", "SWARM", "NOISE",
 	"PARTICLE", "STRING", "MODAL", "BASS DRUM", "SNARE", "HI-HAT",
-	// 0.9.40: the instruments (engines 24-31, dsp/instruments.h)
-	"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY",
-}
+}, sound.InstNames...)
 
 // Models offered on the MODEL page (chiptune left out on request).
 // 0.9.24: the MODEL knob offers only the 4 instruments Darren kept (ANALOG,
@@ -214,7 +214,7 @@ var pages = []page{
 	// GLOBAL and GROOVE are gone from the track's pages (they set the whole
 	// project): TEMPO, SWING, REC QUANT and USB LEVEL live under TAP TEMPO
 	// (hold it), LEVEL and PAN on the mixer, VOICES on INSTRUMENT.
-	{name: "INSTRUMENT", p: [3]param{pInstr, pISound, pVoices}, alt: [3]*param{nil, &pUniSpread, &pUnison}},
+	{name: "INSTRUMENT", p: [3]param{pInstr, pISound, pVoices}, alt: [3]*param{&pFamily, &pUniSpread, &pUnison}},
 	{name: "VOICE", p: [3]param{cont("v1", "V1"), cont("v2", "V2"), cont("v3", "V3")}},
 	{name: "OSCILLATOR", p: [3]param{cont("o1", "O1"), cont("o2", "O2"), cont("o3", "O3")}},
 	// 0.9.41: gain and a compressor at the start of the chain (a bass can get loud)
@@ -499,6 +499,7 @@ type app struct {
 	dsp         *dsp
 	preset      *sound.Preset // the selected track's sound (points into proj)
 	isound      [16]int       // 0.9.40: which factory sound of its instrument each track last loaded
+	famView     [16]int       // 0.16.7: a family picked on SHIFT + K1 that has no engine yet (OGFM), +1; 0 = the engine's own
 	proj        *seq.Project
 	slot        int
 	modified    bool
@@ -582,6 +583,7 @@ func (a *app) soundsDir() string { return filepath.Join(a.user, "sounds") }
 
 func (a *app) load(p sound.Preset) {
 	*a.preset = sound.Complete(p)
+	a.famView[a.proj.Track] = 0 // 0.16.7: the INSTRUMENT page follows the new sound's family
 	a.dsp.lines(seq.TrackCmds(a.proj.Track, &a.proj.Tracks[a.proj.Track]))
 	a.sq.projDirty = true
 	a.dirty = true
@@ -790,6 +792,12 @@ func (a *app) val(key string) float64 {
 	if key == "_isound" {
 		return float64(a.isound[a.proj.Track])
 	}
+	if key == "_family" {
+		return float64(a.instFam())
+	}
+	if key == "_none" {
+		return 0
+	}
 	if _, ok := charDefaults[key]; ok {
 		return a.char[key]
 	}
@@ -818,6 +826,13 @@ func (a *app) setVal(key string, v float64) {
 		if k := a.instKind(); k >= 0 && int(math.Round(v)) != a.isound[a.proj.Track] {
 			a.instLoad(k, int(math.Round(v)))
 		}
+		return
+	}
+	if key == "_family" { // 0.16.7: SHIFT + K1 on INSTRUMENT: PLAITS, REDUX, OGFM
+		a.pickFamily(int(math.Round(v)))
+		return
+	}
+	if key == "_none" {
 		return
 	}
 	if key == "engine" && sound.IsInst(v) && pages[a.pageIdx].name == "INSTRUMENT" {

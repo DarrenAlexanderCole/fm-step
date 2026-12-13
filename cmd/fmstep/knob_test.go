@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestKnobScalingCoversFullRange(t *testing.T) {
 }
 
 // 0.9.40: a CLASSIC sound's OSCILLATOR page picks any of the 24 models;
-// the INSTRUMENT page's K1 picks one of the 8 instruments (and loads its sound).
+// the INSTRUMENT page's K1 picks one of the family's engines (an instrument loads its sound).
 func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 	a := testApp()
 	a.pageIdx = pageIndex("OSCILLATOR")
@@ -61,19 +62,26 @@ func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 		t.Fatalf("end of turn = %v", a.preset.P["engine"])
 	}
 	a.pageIdx = pageIndex("INSTRUMENT")
+	a.shift = true // 0.16.7: SHIFT + K1 to REDUX first (K1 alone stays in PLAITS)
+	a.onKnob(0, 0)
+	a.onKnob(0, 64)
+	a.shift = false
 	a.onKnob(0, 0)
 	a.onKnob(0, 127)
-	if a.preset.P["engine"] != 31 || a.preset.Name != "LUSH LAYERS" {
+	// 0.17.0: REDUX goes on past JUNE: K1 back down to JUNE (index 8)
+	redux := sound.FamEngines(sound.FamRedux)
+	a.onKnob(0, int(math.Round(127*8/float64(len(redux)-1))))
+	if a.preset.P["engine"] != 32 || a.preset.Name != "STRINGS" {
 		t.Fatalf("instrument K1 to the end: engine %v %q", a.preset.P["engine"], a.preset.Name)
 	}
 	a.pageIdx = pageIndex("VOICE")
-	if a.cur(0).label != "CUTOFF" || pages[a.pageIdx].title != "WAVY" {
+	if a.cur(0).label != "FREQ" || pages[a.pageIdx].title != "JUNE" {
 		t.Fatalf("VOICE page: %q %q", pages[a.pageIdx].title, a.cur(0).label)
 	}
 	a.pageIdx = pageIndex("INSTRUMENT")
 	a.onKnob(1, 0)
 	a.onKnob(1, 127)
-	if a.preset.Name != "PWM STRINGS" {
+	if a.preset.Name != "SYNTH DRUM" {
 		t.Fatalf("K2 sounds: %q", a.preset.Name)
 	}
 }

@@ -173,7 +173,15 @@ AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The 
 
 ## Instruments (0.9.40)
 
-Tracks 1–8 are eight synths: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY.
+Tracks 1–8 are synth tracks, and each can play any engine. The engines come in three families, picked with **SHIFT + K1** on the INSTRUMENT page (0.16.7):
+
+| Family | Engines | What |
+|---|---|---|
+| **PLAITS** | 0–23 | Mutable Instruments' 24 Plaits models (VA + FILTER to HI-HAT) |
+| **REDUX** | 24–38 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8 |
+| **OGFM** | to come | FM-STEP's own original synths (COMING until the first one) |
+
+**K1** runs through the family's engines.
 
 **FM** (0.14.5, the Yamaha DX7: six operators, its 32 algorithms; its track shows FM). The VOICE picture draws the algorithm as the DX's panel does: the filled boxes are heard (carriers), the others modulate what's under them.
 
@@ -191,6 +199,22 @@ Tracks 1–8 are eight synths: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY.
 | WAVE ENV | DEPTH (±63 waves) · TIME · MODE (SWEEP, LOOP, PING-PONG, STEPS) · SPREAD (each oscillator's envelope a little slower and later: the layers drift apart) |
 | MOD | FM (OSC 2 into OSC 1, OSC 3 into OSC 2) · DETUNE (OSC 2 up, OSC 3 down) · SATURATION · SYNC (OSC 1 to OSC 2) |
 | FILT EG | ATTACK · DECAY · SUSTAIN · RELEASE |
+
+**The drum machines** (0.17.0): **IMPAC** (DrumBrute Impact), **X999** (XBase 999), **HEXD** (HexDrums) and **FARM** (Drum Farm) work like DRUM: each factory sound is a piece of the kit (INSTRUMENT K2 picks it), each piece names its own knobs, every hit runs to its end, and the note you play tunes it (C4 as set). Put one on a track per piece, or several voices of one.
+
+**SB37** (0.17.0, after the Moog Subsequent 37). VOICE: CUTOFF · RESONANCE (sings past 7) · EG AMOUNT (±) · SHIFT: MULTIDRIVE. Layers: OSC 1 and OSC 2 (OCTAVE, WAVE, LEVEL; SHIFT: KB RESET / HARD SYNC), TUNE (FREQUENCY, BEAT, GLIDE; SHIFT: GLIDE TYPE), MIXER (SUB, NOISE, FDBK; levels past 5 overdrive the filter), FILTER (SLOPE 6–24 dB, KB TRACK, VEL AMT), FILT EG (ADSR).
+
+**OPX8** (0.17.0, after the Yamaha MODX's FM-X). VOICE: ALGORITHM (32 of the 88) · FEEDBACK (OP 8) · BRIGHT · SHIFT: FILTER (left low-pass, right high-pass). Layers: OP 1+2, 3+4, 5+6, 7+8 (both LEVELs, then the RATIOs on K3 and SHIFT), FORM (SINE / ALL / ODD / RES, SKIRT, RES; SHIFT: which operators), MOD EG (the modulators' envelope; the carriers follow the AMP page).
+
+**JUNE** (0.16.8, after the Roland Juno-60; its track shows JUNE). Sliders read 0–10 as on the Juno's panel, so its manual's patch charts can be dialled straight in. There's one envelope, as on the Juno: the **AMP page** shapes both the VCF and (VCA ENV) the volume. The chorus works in stereo after the track's EQ.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | FREQ · RES (10 rings on its own: bank 7 of the Juno's sounds plays the filter) · ENV · CHORUS (OFF, I, II) |
+| DCO | WAVE (the PULSE and SAW buttons: OFF, PULSE, SAW, BOTH) · SUB (a square an octave down) · NOISE · OCTAVE (DOWN, NORMAL, UP) |
+| PWM | PWM (MAN: square at 0, narrower up; LFO / ENV: how far it sweeps) · MODE (LFO, MAN, ENV) · LFO (vibrato) |
+| LFO | RATE (0.3–20 Hz, a triangle shared by the track's voices) · DELAY (0–2 s after a key played detached) · VCF LFO |
+| VCF + VCA | HPF (0 passes everything, 1–3 thin the bass) · KYBD · POLARITY (NORMAL, INVERT) · VCA (ENV, GATE) |
 
 **NERD** (0.14.4, the Nord Electro 7's organs; its track shows NERD). The drawbars rest on 0–8; the picture shows the registration (888 000 000). Vibrato / chorus, drive and the rotary work on the whole track, as on the organ.
 
@@ -254,7 +278,7 @@ PERC is B3 only, and while it's on the 1' drawbar is silent, as on the organ.
 
 | Page | K1 · K2 · K3 (SHIFT: the orange one) |
 |---|---|
-| INSTRUMENT | the synth (loads its first sound) · its factory sounds · voices |
+| INSTRUMENT | the engine in its family (an instrument loads its first sound) · its factory sounds · voices · SHIFT + K1: the family (PLAITS / REDUX / OGFM) |
 | VOICE | the synth's own controls, its picture on screen (e.g. ADDITIVE: BRIGHT, ODD/EVEN, PARTIAL DECAY, SHIFT+K1 STRETCH; FM: ALGORITHM, RATIO, INDEX, SHIFT+K3 FEEDBACK) |
 | OSCILLATOR | one layer per oscillator / operator: the **middle screen button** steps through them (MONO OSC 1-3, SUBTRACTIVE OSC 1-2, FM OP 1-4, BASS OSC + FILTER / SUB, NOISE BAND / TEXTURE, ADDITIVE PARTIALS / COLOUR, GRANULAR SOURCE / MOTION). SHAPE is smooth: sine → tri → saw → square → narrow pulse. TUNE rests on the semitones; SHIFT+K3 FINE (every instrument's SHIFT knob is K3) |
 | GAIN + COMP | GAIN (+24 dB) · COMP (with its own make-up; 0 = off) · ATTACK · SHIFT+K3 RELEASE: the start of the track's chain |
