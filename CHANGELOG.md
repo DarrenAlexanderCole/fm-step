@@ -2,18 +2,35 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.8 — JUNE: the Juno-60 joins REDUX (13 Dec 2026)
+
+- **JUNE**, written from the Roland Juno-60's owner's manual (engine 32, in REDUX; SHIFT + K1 on
+  INSTRUMENT, then K1 to the end). A DCO with the PULSE and SAW buttons, SUB (a square an octave
+  down) and NOISE; PWM by LFO, hand or ENV; the HPF's four positions; a 24 dB VCF up to
+  self-oscillation, with ENV (NORMAL or INVERT), LFO and KYBD; one LFO for the track, a triangle,
+  0.3-20 Hz, faded in by DELAY after a detached key; VCA ENV or GATE; and the **chorus I / II**,
+  in stereo, after the track's EQ.
+- **One envelope, as on the Juno:** the AMP page shapes the filter and the volume together.
+- Sliders read 0-10 like the panel. The nine factory sounds are the Juno's own patches from
+  its manual's charts: STRINGS, BRASS, ORGAN, BASS, MELLOW PIANO, PWM CHORUS, FUNK, SPACE HARP
+  and SYNTH DRUM (the filter alone, ringing).
+- The DCO doesn't drift and has no portamento, as the manual says. It gives no filter slope,
+  corner frequencies or chorus figures; the ladder, the HPF corners and the chorus's rates
+  (I 0.5 Hz, II 0.83 Hz) are our choices.
+- The INSTRUMENT picture shows up to ten chips at once (five a row), so all of REDUX fits.
+- About as heavy as 99OB on the CPU.
+
 ## 0.16.7 — Three engine families: PLAITS, REDUX, OGFM (13 Dec 2026)
 
 - **SHIFT + K1 on INSTRUMENT picks the family.** **PLAITS** is Mutable Instruments' 24 models
-  (engines 0-23, the old CLASSIC sounds), **REDUX** is the eight instruments rebuilt from their
-  manuals (NERD to WAVY, engines 24-31), and **OGFM** is for FM-STEP's own instruments (engine 32
-  up). Picking PLAITS puts a fresh Plaits sound on ANALOG on the track; picking REDUX loads NERD.
+  (engines 0-23, the old CLASSIC sounds), **REDUX** is the instruments rebuilt from their
+  manuals (NERD to WAVY, engines 24-31), and **OGFM** is for FM-STEP's own original synths. Picking PLAITS puts a fresh Plaits sound on ANALOG on the track; picking REDUX loads NERD.
   OGFM shows COMING until its first instrument. The track's level, pan and EQ stay.
 - **K1 runs through the family's engines.** On a Plaits sound it now reaches all 24 models,
   not only the instruments.
 - The INSTRUMENT picture shows the three families (the track's is lit) and the family's engines
   a page at a time, with "2 / 4" when there are more.
-- Ready for more instruments: an OGFM instrument takes the next engine number, so engines
+- Ready for more instruments: a new one takes the next engine number, so engines
   already saved in projects and sound slots keep their meaning. A test checks the app and the
   engine agree on how many instruments there are.
 

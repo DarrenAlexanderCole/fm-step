@@ -8,14 +8,15 @@ import "math"
 
 const InstBase = 24
 
-// InstNames: kind k is engine InstBase+k. Kinds 0-7 are REDUX; OGFM's go on
-// the end (engine 32 up), so the numbers already saved never change meaning.
-// The engine's kInstCount (dsp/instruments.h) must match len(InstNames).
-var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY"}
+// InstNames: kind k is engine InstBase+k. A new instrument goes on the end
+// (engine 32 up, whichever family it's in), so the numbers already saved
+// never change meaning. The engine's kInstCount (dsp/instruments.h) must
+// match len(InstNames).
+var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY", "JUNE"}
 
 // InstOwnName (0.14.0): the instruments redone with a name of their own
 // (all eight since 0.14.5); their tracks show that name instead of the sound's.
-var InstOwnName = []bool{true, true, true, true, true, true, true, true}
+var InstOwnName = []bool{true, true, true, true, true, true, true, true, true}
 
 // IsInst: an instrument engine (not a Plaits one).
 func IsInst(engine float64) bool {
@@ -24,8 +25,8 @@ func IsInst(engine float64) bool {
 
 // 0.16.7: the engines come in three families, picked with SHIFT + K1 on the
 // INSTRUMENT page: PLAITS (engines 0-23, Mutable Instruments' models),
-// REDUX (24-31, the instruments rebuilt from their manuals) and OGFM
-// (32 up, FM-STEP's own).
+// REDUX (the instruments rebuilt from their manuals) and OGFM (FM-STEP's
+// own synths, to come).
 const (
 	FamPlaits = iota
 	FamRedux
@@ -34,34 +35,36 @@ const (
 
 var FamNames = []string{"PLAITS", "REDUX", "OGFM"}
 
-const (
-	PlaitsCount = 24
-	ReduxCount  = 8
-)
+const PlaitsCount = 24
+
+// InstFam: each instrument's family, by kind
+var InstFam = []int{FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux}
 
 // Family: which family an engine belongs to.
 func Family(engine float64) int {
-	switch e := int(math.Round(engine)); {
-	case e < InstBase:
+	e := int(math.Round(engine))
+	if e < InstBase {
 		return FamPlaits
-	case e < InstBase+ReduxCount:
-		return FamRedux
+	}
+	if k := e - InstBase; k < len(InstFam) {
+		return InstFam[k]
 	}
 	return FamOGFM
 }
 
 // FamEngines: a family's engines, in K1 order (OGFM's is empty until its first).
 func FamEngines(f int) []float64 {
-	lo, hi := 0, PlaitsCount
-	switch f {
-	case FamRedux:
-		lo, hi = InstBase, InstBase+ReduxCount
-	case FamOGFM:
-		lo, hi = InstBase+ReduxCount, InstBase+len(InstNames)
-	}
 	var out []float64
-	for e := lo; e < hi; e++ {
-		out = append(out, float64(e))
+	if f == FamPlaits {
+		for e := 0; e < PlaitsCount; e++ {
+			out = append(out, float64(e))
+		}
+		return out
+	}
+	for k, kf := range InstFam {
+		if kf == f {
+			out = append(out, float64(InstBase+k))
+		}
 	}
 	return out
 }
@@ -203,4 +206,68 @@ var InstSounds = [][]Preset{
 		inst2(7, "SYNC BASS", kv{"v1": 0.35, "v2": 0.3, "v3": 0.78, "v4": 0, "o1": 5.0 / 7, "o2": 0, "o3": 0.8, "o4": 0.5, "x10": 0, "x11": 0.75, "x12": 0.5, "x13": 0.25, "x20": 0, "x21": 0, "x22": 0, "x23": 0.5, "x30": 0.85, "x31": 0.3, "x32": 0, "x33": 0, "x40": 0, "x41": 0, "x42": 0.3, "x43": 0, "x50": 0, "x51": 0.4, "x52": 0.2, "x53": 0.3, "voices": 1, "attack": 0.003, "decay2": 0.5, "sustain": 0.9, "release": 0.12, "reverb_send": 0}),
 		inst2(7, "PWM STRINGS", kv{"v1": 0.55, "v2": 0.1, "v3": 0.55, "v4": 1.0 / 3, "o1": 6.0 / 7, "o2": 0.1, "o3": 0.45, "o4": 0.5, "x10": 6.0 / 7, "x11": 0.2, "x12": 0.45, "x13": 0.5, "x20": 6.0 / 7, "x21": 0.3, "x22": 0.25, "x23": 0.75, "x30": 0.7, "x31": 0.72, "x32": 2.0 / 3, "x33": 0.85, "x40": 0, "x41": 0.45, "x42": 0, "x43": 0, "x50": 0.3, "x51": 0.6, "x52": 0.8, "x53": 0.6, "attack": 0.5, "decay2": 0.6, "sustain": 0.9, "release": 0.6, "reverb_send": 0.3}),
 	},
+	{ // JUNE (0.16.8): the Juno-60's own factory patches, from its manual's charts (pp. 27-30), as juneChart
+		juneChart("STRINGS", juneSet{oct: 0, rate: 6, delay: 0, dlfo: 0, pwm: 0, pmode: 0, saw: true, hpf: 0, freq: 7, res: 0, env: 0, vlfo: 0, kybd: 10, lvl: 0, a: 4, d: 0, s: 10, r: 4.5, chorus: 1}),
+		juneChart("BRASS", juneSet{oct: 0, rate: 5, delay: 6.5, dlfo: 1.5, pwm: 0, pmode: 1, saw: true, hpf: 0, freq: 0, res: 0, env: 8.5, vlfo: 0, kybd: 4, lvl: 2, a: 2.5, d: 4, s: 6, r: 2, chorus: 1}),
+		juneChart("ORGAN", juneSet{oct: 0, rate: 2, delay: 8, dlfo: 0, pwm: 5, pmode: 1, pulse: true, subOn: true, sub: 10, hpf: 0, freq: 4, res: 6, env: 4.5, vlfo: 0, kybd: 10, gate: true, lvl: 0, chorus: 1}),
+		juneChart("BASS", juneSet{oct: -1, rate: 5, delay: 6, dlfo: 0, pwm: 5, pmode: 1, pulse: true, saw: true, subOn: true, sub: 3, hpf: 0, freq: 3, res: 2.5, env: 3.5, vlfo: 0, kybd: 0, gate: true, lvl: 0, a: 0, d: 4, s: 1, r: 2.5, chorus: 1}),
+		juneChart("MELLOW PIANO", juneSet{oct: 0, rate: 5, delay: 0, dlfo: 0, pwm: 5, pmode: 1, pulse: true, subOn: true, sub: 10, hpf: 0, freq: 3, res: 0, env: 2.5, vlfo: 1, kybd: 9, lvl: 2, a: 1, d: 7.5, s: 2, r: 8.5, chorus: 1}),
+		juneChart("PWM CHORUS", juneSet{oct: 0, rate: 3, delay: 0, dlfo: 0, pwm: 5, pmode: 0, pulse: true, subOn: true, sub: 10, hpf: 0, freq: 8, res: 0, env: 0, vlfo: 0, kybd: 10, lvl: -3, a: 3, d: 0, s: 10, r: 4, chorus: 2}),
+		juneChart("FUNK", juneSet{oct: 0, rate: 3, delay: 2.5, dlfo: 0, pwm: 6, pmode: 1, pulse: true, saw: true, subOn: true, sub: 10, hpf: 0, freq: 7.5, res: 6, inv: true, env: 5, vlfo: 0, kybd: 4.5, gate: true, lvl: -3, a: 6, d: 5, s: 0, r: 0, chorus: 1}),
+		juneChart("SPACE HARP", juneSet{oct: 0, rate: 5.5, delay: 0, dlfo: 2, pwm: 0, pmode: 2, saw: true, hpf: 0, freq: 6.5, res: 5, env: 5.5, vlfo: 0, kybd: 10, lvl: 1, a: 0, d: 8, s: 8, r: 9, chorus: 1}),
+		juneChart("SYNTH DRUM", juneSet{oct: 0, rate: 0, delay: 0, dlfo: 0, pwm: 0, pmode: 2, hpf: 0, freq: 2, res: 10, env: 4, vlfo: 0, kybd: 10, lvl: 1, a: 0, d: 5, s: 0, r: 6, chorus: 0}),
+	},
+}
+
+// juneSet: a Juno-60 patch as its manual's charts write it: every slider 0-10, OCTAVE -1 / 0 / +1,
+// PWM MODE 0 LFO, 1 MAN, 2 ENV, HPF 0-3, VCA LEVEL -5..+5, CHORUS 0 OFF, 1 I, 2 II.
+type juneSet struct {
+	oct                    int
+	rate, delay, dlfo, pwm float64
+	pmode                  int
+	pulse, saw, subOn      bool
+	sub, noise             float64
+	hpf                    int
+	freq, res              float64
+	inv                    bool
+	env, vlfo, kybd        float64
+	gate                   bool
+	lvl                    float64
+	a, d, s, r             float64
+	chorus                 int
+}
+
+// juneChart turns a chart into JUNE's knobs. The ENV is the AMP page: the Juno's times
+// (A 1 ms-3 s, D and R 2 ms-12 s, p34) land on FM-STEP's (1 ms-4 s, 10 ms-6 s) by time.
+func juneChart(name string, j juneSet) Preset {
+	wave := 0.0
+	if j.pulse {
+		wave += 1
+	}
+	if j.saw {
+		wave += 2
+	}
+	sub := 0.0
+	if j.subOn {
+		sub = j.sub / 10
+	}
+	onoff := func(b bool) float64 {
+		if b {
+			return 1
+		}
+		return 0
+	}
+	at := func(t, lo, hi float64) float64 { return math.Max(0, math.Min(1, math.Log(t/lo)/math.Log(hi/lo))) }
+	atk := 0.001 * math.Pow(3000, j.a/10)
+	dec := 0.002 * math.Pow(6000, j.d/10)
+	rel := 0.002 * math.Pow(6000, j.r/10)
+	return inst2(8, name, kv{
+		"v1": j.freq / 10, "v2": j.res / 10, "v3": j.env / 10, "v4": float64(j.chorus) / 2,
+		"o1": wave / 3, "o2": sub, "o3": j.noise / 10, "o4": float64(j.oct+1) / 2,
+		"x10": j.pwm / 10, "x11": float64(j.pmode) / 2, "x12": j.dlfo / 10, "x13": 0,
+		"x20": j.rate / 10, "x21": j.delay / 10, "x22": j.vlfo / 10, "x23": 0,
+		"x30": float64(j.hpf) / 3, "x31": j.kybd / 10, "x32": onoff(j.inv), "x33": onoff(j.gate),
+		"voices": 6, "level": 0.7 * math.Pow(10, j.lvl*1.2/20),
+		"attack": at(atk, 0.001, 4), "decay2": at(dec, 0.01, 6), "sustain": j.s / 10, "release": at(rel, 0.01, 6),
+	})
 }

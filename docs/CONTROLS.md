@@ -178,8 +178,8 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 | Family | Engines | What |
 |---|---|---|
 | **PLAITS** | 0–23 | Mutable Instruments' 24 Plaits models (VA + FILTER to HI-HAT) |
-| **REDUX** | 24–31 | the eight instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY |
-| **OGFM** | 32 up | FM-STEP's own instruments (COMING until the first one) |
+| **REDUX** | 24–32 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY, JUNE |
+| **OGFM** | to come | FM-STEP's own original synths (COMING until the first one) |
 
 **K1** runs through the family's engines.
 
@@ -199,6 +199,16 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 | WAVE ENV | DEPTH (±63 waves) · TIME · MODE (SWEEP, LOOP, PING-PONG, STEPS) · SPREAD (each oscillator's envelope a little slower and later: the layers drift apart) |
 | MOD | FM (OSC 2 into OSC 1, OSC 3 into OSC 2) · DETUNE (OSC 2 up, OSC 3 down) · SATURATION · SYNC (OSC 1 to OSC 2) |
 | FILT EG | ATTACK · DECAY · SUSTAIN · RELEASE |
+
+**JUNE** (0.16.8, after the Roland Juno-60; its track shows JUNE). Sliders read 0–10 as on the Juno's panel, so its manual's patch charts can be dialled straight in. There's one envelope, as on the Juno: the **AMP page** shapes both the VCF and (VCA ENV) the volume. The chorus works in stereo after the track's EQ.
+
+| Page | K1 · K2 · K3 · SHIFT + K3 |
+|---|---|
+| VOICE | FREQ · RES (10 rings on its own: bank 7 of the Juno's sounds plays the filter) · ENV · CHORUS (OFF, I, II) |
+| DCO | WAVE (the PULSE and SAW buttons: OFF, PULSE, SAW, BOTH) · SUB (a square an octave down) · NOISE · OCTAVE (DOWN, NORMAL, UP) |
+| PWM | PWM (MAN: square at 0, narrower up; LFO / ENV: how far it sweeps) · MODE (LFO, MAN, ENV) · LFO (vibrato) |
+| LFO | RATE (0.3–20 Hz, a triangle shared by the track's voices) · DELAY (0–2 s after a key played detached) · VCF LFO |
+| VCF + VCA | HPF (0 passes everything, 1–3 thin the bass) · KYBD · POLARITY (NORMAL, INVERT) · VCA (ENV, GATE) |
 
 **NERD** (0.14.4, the Nord Electro 7's organs; its track shows NERD). The drawbars rest on 0–8; the picture shows the registration (888 000 000). Vibrato / chorus, drive and the rotary work on the whole track, as on the organ.
 

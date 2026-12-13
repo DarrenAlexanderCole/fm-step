@@ -944,6 +944,16 @@ var instDefs = []instDef{
 				oscLayer{"FILT EG", [3]param{msParam("x50", "ATTACK", 0.0005, 4), msParam("x51", "DECAY", 0.005, 6), cont("x52", "SUSTAIN")}, ptr(msParam("x53", "RELEASE", 0.005, 6)), 2})
 		}(),
 		"SHIFT + K3  TYPE: LP 24, LP 12, BP, HP", "SHIFT + K3  PITCH / SPREAD / SYNC / RELEASE  ·  SPREAD: THE THREE WAVES DRIFT APART"},
+	{"JUNE", "JUNO-60 · DCO, 24 DB VCF, CHORUS I / II", 0x3FD9A0, // 0.16.8, after the Roland Juno-60 (Instruments/)
+		[4]param{juneFreqP("v1"), june10("v2", "RES"), june10("v3", "ENV"), stepParam("v4", "CHORUS", 3, juneChorusNames)}, 2,
+		[]oscLayer{
+			{"DCO", [3]param{stepParam("o1", "WAVE", 4, juneWaveNames), june10("o2", "SUB"), june10("o3", "NOISE")}, ptr(stepParam("o4", "OCTAVE", 3, []string{"DOWN", "NORMAL", "UP"})), 2},
+			{"PWM", [3]param{june10("x10", "PWM"), stepParam("x11", "MODE", 3, []string{"LFO", "MAN", "ENV"}), june10("x12", "LFO")}, nil, 2},
+			{"LFO", [3]param{juneRateP("x20"), juneDelayP("x21"), june10("x22", "VCF LFO")}, nil, 2},
+			{"VCF + VCA", [3]param{stepParam("x30", "HPF", 4, []string{"0", "1", "2", "3"}), {key: "x31", label: "KYBD", max: 1, show: pct}, stepParam("x32", "POLARITY", 2, []string{"NORMAL", "INVERT"})},
+				ptr(stepParam("x33", "VCA", 2, []string{"ENV", "GATE"})), 2},
+		},
+		"SHIFT + K3  CHORUS I / II  ·  THE AMP PAGE IS ITS ONE ENV: VCF AND VCA", "SHIFT + K3  OCTAVE / VCA ENV-GATE  ·  RES 10 SINGS ON ITS OWN"},
 }
 
 var instWaveNames = granWaveNames
@@ -1191,6 +1201,8 @@ func layerWord(k int) string {
 	switch k {
 	case 6:
 		return "OPERATOR"
+	case 8:
+		return "SECTION"
 	case 0, 2, 3, 4:
 		return "LAYER"
 	}
@@ -1326,7 +1338,7 @@ func (a *app) graphInstrument(c *gfx.Canvas) {
 	name, style := "", ""
 	switch {
 	case a.famView[a.proj.Track] != 0:
-		name, style = sound.FamNames[f], "FM-STEP'S OWN  ·  THE FIRST ONES ARE ON THEIR WAY"
+		name, style = sound.FamNames[f], "FM-STEP'S ORIGINAL SYNTHS  ·  IN THE WORKS"
 	case k >= 0:
 		name, style = instDefs[k].name, instDefs[k].style
 	default:
@@ -1371,14 +1383,21 @@ func (a *app) graphInstrument(c *gfx.Canvas) {
 	for len(chips) < 4 && coming {
 		chips = append(chips, chip{name: "COMING", col: uFaint})
 	}
-	cols := 4 // three a row when a name won't fit in a quarter
-	w := (gx1 - gx0 - 8 - 3*6) / 4
-	for _, ch := range chips {
-		if gfx.Small.Width(ch.name)+18 > w {
-			cols = 3
+	// four a row; five so a family of 9 or 10 fits on one page; fewer when a name won't fit
+	cols := min(5, max(4, (len(chips)+1)/2))
+	fits := func(n int) bool {
+		w := (gx1 - gx0 - 8 - float64(n-1)*6) / float64(n)
+		for _, ch := range chips {
+			if gfx.Small.Width(ch.name)+18 > w {
+				return false
+			}
 		}
+		return true
 	}
-	w = (gx1 - gx0 - 8 - float64(cols-1)*6) / float64(cols)
+	for cols > 3 && !fits(cols) {
+		cols--
+	}
+	w := (gx1 - gx0 - 8 - float64(cols-1)*6) / float64(cols)
 	per := 2 * cols
 	cur := 0
 	for i, ch := range chips {
@@ -1444,6 +1463,8 @@ func (a *app) graphVoice(c *gfx.Canvas) {
 		drawFMLive(c, col, v, X)
 	case 7:
 		drawWavyLive(c, col, v, X)
+	case 8:
+		drawJuneLive(c, col, v, X)
 	}
 }
 
@@ -1882,6 +1903,96 @@ func (a *app) graphOsc(c *gfx.Canvas) {
 			}
 			info("CLOCK " + instDefs[5].osc[3].alt.show(X[3][3]))
 		}
+	case 8: // JUNE (0.16.8)
+		pmode := int(math.Round(math.Max(0, math.Min(1, X[1][1])) * 2))
+		pw := 0.5
+		if pmode == 1 {
+			pw = 0.5 - 0.45*X[1][0]
+		}
+		wv := int(math.Round(math.Max(0, math.Min(1, X[0][0])) * 3))
+		frac := func(p float64) float64 { return p - math.Floor(p) }
+		sq := func(p, w float64) float64 {
+			if frac(p) < w {
+				return 1 - (2*w - 1)
+			}
+			return -1 - (2*w - 1)
+		}
+		dco := func(w float64) func(p float64) float64 {
+			return func(p float64) float64 {
+				y := 0.0
+				if wv == 1 || wv == 3 {
+					y += 0.5 * sq(p, w)
+				}
+				if wv >= 2 {
+					y += 0.5 * (2*frac(p) - 1)
+				}
+				return y + 0.5*X[0][1]*sq(p/2, 0.5)
+			}
+		}
+		switch sel {
+		case 0: // the DCO: the buttons' waves and the sub mixed, the noise as dots
+			wave(dco(pw), 4, 0.8, 2, col, 1)
+			r := rand.New(rand.NewSource(5))
+			for i := 0; i < int(60*X[0][2]); i++ {
+				c.Circle(gx0+4+r.Float64()*(gx1-gx0-8), mid+(r.Float64()*2-1)*amp*0.8, 1, uText, 0.5)
+			}
+			s := juneWaveNames[wv]
+			if X[0][1] > 0.005 {
+				s += " + SUB"
+			}
+			if o := int(math.Round(math.Max(0, math.Min(1, X[0][3])) * 2)); o != 1 {
+				s += "  ·  " + []string{"OCTAVE DOWN", "", "OCTAVE UP"}[o]
+			}
+			info(s)
+		case 1: // PWM: the pulse at its width (MAN) or the range the LFO / ENV sweeps it over
+			if pmode != 1 && X[1][0] > 0.005 {
+				wave(func(p float64) float64 { return sq(p, 0.5-0.45*X[1][0]) }, 3, 0.8, 1, col, 0.3)
+			}
+			wave(func(p float64) float64 { return sq(p, pw) }, 3, 0.8, 2, col, 1)
+			s := []string{"LFO", "MAN", "ENV"}[pmode]
+			if pmode == 1 {
+				s += fmt.Sprintf("  ·  %d%%", int(pw*100+0.5))
+			}
+			if X[1][2] > 0.005 {
+				s += "  ·  VIBRATO " + june10("", "").show(X[1][2])
+			}
+			info(s)
+		case 2: // the LFO over 2.5 seconds from the key: a triangle, faded in by DELAY
+			hz := 0.3 * math.Pow(20/0.3, X[2][0])
+			dly := 2 * X[2][1]
+			wave(func(t float64) float64 {
+				g := 1.0
+				if dly > 0.01 {
+					g = math.Max(0, math.Min(1, (t-0.5*dly)/(0.5*dly)))
+				}
+				return g * (1 - 4*math.Abs(frac(t*hz)-0.5))
+			}, 2.5, 0.8, 2, col, 1)
+			info(juneRateP("").show(X[2][0]) + "  ·  DELAY " + juneDelayP("").show(X[2][1]))
+		default: // VCF + VCA: the HPF, 20 Hz .. 20 kHz
+			h := int(math.Round(math.Max(0, math.Min(1, X[3][0])) * 3))
+			fc := []float64{0, 180, 450, 1100}[h]
+			var xs, ys []float64
+			W := gx1 - gx0 - 8
+			for x := 0.0; x <= W; x++ {
+				f := 20 * math.Pow(1000, x/W)
+				db := 0.0
+				if fc > 0 {
+					db = 20 * math.Log10((f/fc)/math.Hypot(1, f/fc))
+				}
+				xs = append(xs, gx0+4+x)
+				ys = append(ys, top+(bot-top)*(-db)/42)
+			}
+			c.Polyline(xs, ys, 2, col, 1)
+			s := fmt.Sprintf("HPF %d", h)
+			if fc > 0 {
+				s += fmt.Sprintf("  ·  %d HZ", int(fc))
+			}
+			if X[3][2] >= 0.5 {
+				s += "  ·  ENV INVERTED"
+			}
+			s += "  ·  VCA " + []string{"ENV", "GATE"}[int(math.Round(math.Max(0, math.Min(1, X[3][3]))))]
+			info(s)
+		}
 	case 1: // 99OB
 		pw := obPW(X[0][1])
 		r2 := math.Pow(2, (tuneSemis(X[1][0], 24)+(X[2][0]-0.5)*0.5)/12)
@@ -2311,4 +2422,73 @@ func (a *app) graphGainComp(c *gfx.Canvas, col uint32) {
 	lab(gy0+34, "COMP", pComp.show(comp), comp)
 	lab(gy0+54, "ATTACK", pCompAtk.show(a.val("comp_attack")), a.val("comp_attack"))
 	lab(gy0+74, "RELEASE", pCompRel.show(a.val("comp_release")), a.val("comp_release"))
+}
+
+// ------------------------------------------------------------------ JUNE (0.16.8)
+
+var (
+	juneWaveNames   = []string{"OFF", "PULSE", "SAW", "BOTH"}
+	juneChorusNames = []string{"OFF", "I", "II"}
+)
+
+// june10: a slider as the Juno's panel and its manual's charts number it, 0-10
+func june10(key, label string) param {
+	return param{key: key, label: label, max: 1, show: func(v float64) string { return fmt.Sprintf("%.1f", v*10) }}
+}
+
+// juneCutoffHz: FREQ at C4, as the engine sets it (12 Hz .. 24 kHz)
+func juneCutoffHz(v float64) float64 { return 12 * math.Pow(2, 11*v) }
+
+func juneFreqP(key string) param {
+	return param{key: key, label: "FREQ", max: 1, show: func(v float64) string {
+		if hz := juneCutoffHz(v); hz < 1000 {
+			return fmt.Sprintf("%d HZ", int(hz+0.5))
+		} else {
+			return fmt.Sprintf("%.1f KHZ", hz/1000)
+		}
+	}}
+}
+
+func juneRateP(key string) param {
+	return param{key: key, label: "RATE", max: 1, show: func(v float64) string {
+		return fmt.Sprintf("%.1f HZ", 0.3*math.Pow(20/0.3, v))
+	}}
+}
+
+func juneDelayP(key string) param {
+	return param{key: key, label: "DELAY", max: 1, show: func(v float64) string {
+		if v < 0.005 {
+			return "OFF"
+		}
+		return fmt.Sprintf("%.1f S", 2*v)
+	}}
+}
+
+// drawJuneLive: the VCF, 20 Hz .. 20 kHz: where FREQ sits at C4 (solid), where the ENV takes it
+// (faint), the resonance peak; the DCO's waves and the chorus above.
+func drawJuneLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
+	k := v[1] * 4.6
+	top, bot := gy0+16, gy1-4
+	resp := func(fc float64) ([]float64, []float64) { return ladderCurve(fc, k, 0.6, top, bot) }
+	fc := juneCutoffHz(v[0])
+	if env := 9 * v[2]; env > 0.05 {
+		if X[3][2] >= 0.5 {
+			env = -env
+		}
+		xs, ys := resp(fc * math.Pow(2, env))
+		c.Polyline(xs, ys, 1, col, 0.3)
+	}
+	xs, ys := resp(fc)
+	c.Polyline(xs, ys, 2, col, 1)
+	c.Line(gx0+4, top+(bot-top)*18/60, gx1-4, top+(bot-top)*18/60, 1, uFaint, 0.5) // 0 dB
+	c.Text(gx0+4, gy0+6, juneFreqP("").show(v[0]), gfx.Small, uText, gfx.Left|gfx.Mid)
+	src := juneWaveNames[int(math.Round(math.Max(0, math.Min(1, X[0][0]))*3))]
+	if X[0][1] > 0.005 {
+		src += " + SUB"
+	}
+	if X[0][2] > 0.005 {
+		src += " + NOISE"
+	}
+	ch := "CHORUS " + juneChorusNames[int(math.Round(math.Max(0, math.Min(1, v[3]))*2))]
+	c.Text(gx1-4, gy0+6, src+"  ·  "+ch, gfx.Small, col, gfx.Right|gfx.Mid)
 }

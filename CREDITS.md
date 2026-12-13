@@ -36,6 +36,7 @@ Each of FM-STEP's instruments is a study of a classic, written from its user man
 | MOD26 | ARP 2600 |
 | FM | Yamaha DX7 |
 | WAVY | Groove Synthesis 3rd Wave |
+| JUNE | Roland Juno-60 |
 | the sampler | Native Instruments Maschine MK3's sampler, folded into FM-STEP's three-knob layout |
 | the pads, CHOP, SAMPLE SELECT | the Akai MPC: the hardware's own buttons and the MPC way of chopping onto pads |
 

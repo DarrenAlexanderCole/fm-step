@@ -1740,6 +1740,17 @@ static void RenderBlock(float* out) {
       for (int l = 4; l < 6; ++l) for (int k = 0; k < 4; ++k) ip.x[l][k] = TP(t, T_X40 + (l - 4) * 4 + k);
       ip.pitch_c = tb[t].pitch_c;
       ip.v1_mod = ltarget == 2 ? ldepth * 0.5f * tr.lfo_bi : 0.0f;
+      if (ip.kind == kJune) {  // 0.16.8 JUNE: the track's one LFO, a triangle, 0.3-20 Hz; DELAY fades it in
+        float hz = 0.3f * powf(20.0f / 0.3f, Clamp01(ip.x[2][0]));
+        float& ph = g_june_ph[t];
+        ip.jlfo0 = 1 - 4 * fabsf(ph - 0.5f);
+        ph += hz * kBlock / kSR;
+        ph -= floorf(ph);
+        ip.jlfo1 = 1 - 4 * fabsf(ph - 0.5f);
+        float dly = 2.0f * Clamp01(ip.x[2][1]);
+        float since = (float)(g_inst_time - g_june_t0[t]);
+        ip.jlfo_amp = dly < 0.01f ? 1.0f : std::max(0.0f, std::min(1.0f, (since - 0.5f * dly) / (0.5f * dly)));
+      }
     }
     plaits::Patch& p = tb[t].patch;
     p = plaits::Patch();
@@ -1843,6 +1854,8 @@ static void RenderBlock(float* out) {
     TrackGainComp(t, tr);
     if (t < kSynthTracks) g_spk[t].Set(std::max(0, std::min(kSpeakers - 1, (int)lrintf(TP(t, T_SPEAKER)))));
     const bool spk = t < kSynthTracks && g_spk[t].type > 0;
+    const int jmode = tb[t].inst && tb[t].ip.kind == kJune ? std::max(0, std::min(2, (int)lrintf(Clamp01(TP(t, T_V4)) * 2))) : 0;
+    const bool jch = jmode > 0 || g_juchor[t].mix > 1e-4f;
     RoomPlace rpl{0, 1, 1};
     if (room_on) rpl = RoomPlaceFor(t, TP(t, T_ROOM_POS), room_amt);
     for (size_t n = 0; n < kBlock; ++n) {
@@ -1852,17 +1865,19 @@ static void RenderBlock(float* out) {
       if (tr.eq_on) y = tr.eq[2].Run(tr.eq[1].Run(tr.eq[0].Run(y)));
       float wide = 0;
       if (spk) y = g_spk[t].Process(y, &wide);  // 0.15.1 the speaker
+      float yl = y, yr = y;
+      if (jch) JunoChorusRun(g_juchor[t], y, jmode, &yl, &yr);  // 0.16.8 JUNE's chorus
       lpk = std::max(lpk, fabsf(y) * std::max(gl, gr));
       if (room_on) {  // 0.15.1 where it stands: far is quieter and darker, and more of the room
-        rml[n] += y * gl * (1 - wide) * rpl.send;
-        rmr[n] += y * gr * (1 + wide) * rpl.send;
+        rml[n] += yl * gl * (1 - wide) * rpl.send;
+        rmr[n] += yr * gr * (1 + wide) * rpl.send;
         float d = y * rpl.direct;
         if (rpl.dark_a < 1) d = g_room_dark[t][0] += rpl.dark_a * (d - g_room_dark[t][0]);
-        bl[n] += d * gl * (1 - wide);
-        br[n] += d * gr * (1 + wide);
+        bl[n] += (d + (yl - y) * rpl.direct) * gl * (1 - wide);
+        br[n] += (d + (yr - y) * rpl.direct) * gr * (1 + wide);
       } else {
-        bl[n] += y * gl * (1 - wide);
-        br[n] += y * gr * (1 + wide);
+        bl[n] += yl * gl * (1 - wide);
+        br[n] += yr * gr * (1 + wide);
       }
       dly_in[n] += y * dsend;
       sbl[n] += y * rsend * gl;

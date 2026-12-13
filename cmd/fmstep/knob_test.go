@@ -67,17 +67,17 @@ func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 	a.shift = false
 	a.onKnob(0, 0)
 	a.onKnob(0, 127)
-	if a.preset.P["engine"] != 31 || a.preset.Name != "LUSH LAYERS" {
+	if a.preset.P["engine"] != 32 || a.preset.Name != "STRINGS" { // 0.16.8: REDUX ends on JUNE
 		t.Fatalf("instrument K1 to the end: engine %v %q", a.preset.P["engine"], a.preset.Name)
 	}
 	a.pageIdx = pageIndex("VOICE")
-	if a.cur(0).label != "CUTOFF" || pages[a.pageIdx].title != "WAVY" {
+	if a.cur(0).label != "FREQ" || pages[a.pageIdx].title != "JUNE" {
 		t.Fatalf("VOICE page: %q %q", pages[a.pageIdx].title, a.cur(0).label)
 	}
 	a.pageIdx = pageIndex("INSTRUMENT")
 	a.onKnob(1, 0)
 	a.onKnob(1, 127)
-	if a.preset.Name != "PWM STRINGS" {
+	if a.preset.Name != "SYNTH DRUM" {
 		t.Fatalf("K2 sounds: %q", a.preset.Name)
 	}
 }

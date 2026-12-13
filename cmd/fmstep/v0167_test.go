@@ -79,12 +79,12 @@ func TestFamilies(t *testing.T) {
 	}
 	famShot(t, a, "1-redux-nerd")
 
-	// K1 runs through REDUX only: the top is WAVY, never a Plaits model
+	// K1 runs through REDUX only: the top is JUNE (0.16.8), never a Plaits model
 	sweep(a, 0, true)
-	if e := a.preset.P["engine"]; e != 31 {
-		t.Fatalf("K1 to the top: engine %v, want 31 (WAVY)", e)
+	if e := a.preset.P["engine"]; e != 32 {
+		t.Fatalf("K1 to the top: engine %v, want 32 (JUNE)", e)
 	}
-	famShot(t, a, "2-redux-wavy")
+	famShot(t, a, "2-redux-june")
 	sweep(a, 0, false)
 	if e := a.preset.P["engine"]; e != 24 {
 		t.Fatalf("K1 to the bottom: engine %v, want 24 (NERD)", e)
@@ -150,7 +150,7 @@ func TestFamilies(t *testing.T) {
 
 // Old projects keep their engine numbers: each engine's family is fixed.
 func TestFamilyOfEngines(t *testing.T) {
-	for e := 0; e < 32; e++ {
+	for e := 0; e < 33; e++ { // 0.16.8: JUNE (32) is REDUX too
 		want := sound.FamPlaits
 		if e >= 24 {
 			want = sound.FamRedux
@@ -165,7 +165,7 @@ func TestFamilyOfEngines(t *testing.T) {
 }
 
 // The engine and the app agree on how many instruments there are, and each
-// has a def, its factory sounds and a name (an OGFM engine needs all four).
+// has a def, its factory sounds, a name and a family.
 func TestInstrumentCountsMatch(t *testing.T) {
 	src, err := os.ReadFile("../../dsp/instruments.h")
 	if err != nil {
@@ -176,8 +176,38 @@ func TestInstrumentCountsMatch(t *testing.T) {
 		t.Fatal("kInstCount not found in dsp/instruments.h")
 	}
 	n, _ := strconv.Atoi(string(m[1]))
-	got := fmt.Sprint(len(sound.InstNames), len(sound.InstOwnName), len(sound.InstSounds), len(instDefs))
-	if want := fmt.Sprint(n, n, n, n); got != want {
-		t.Fatalf("names, own-name, sounds, defs = %s; the engine has %d", got, n)
+	got := fmt.Sprint(len(sound.InstNames), len(sound.InstOwnName), len(sound.InstSounds), len(instDefs), len(sound.InstFam))
+	if want := fmt.Sprint(n, n, n, n, n); got != want {
+		t.Fatalf("names, own-name, sounds, defs, families = %s; the engine has %d", got, n)
+	}
+}
+
+// 0.16.8 JUNE: its pages, and every factory sound loads on K2.
+func TestJunePages(t *testing.T) {
+	a := famApp(t)
+	a.instLoad(8, 0)
+	if a.instFam() != sound.FamRedux || a.preset.P["engine"] != 32 {
+		t.Fatalf("JUNE: family %d engine %v", a.instFam(), a.preset.P["engine"])
+	}
+	famShot(t, a, "7-june-instrument")
+	a.pageIdx = pageIndex("VOICE")
+	if pages[a.pageIdx].title != "JUNE" || a.cur(0).label != "FREQ" {
+		t.Fatalf("VOICE: %q %q", pages[a.pageIdx].title, a.cur(0).label)
+	}
+	famShot(t, a, "8-june-voice")
+	a.pageIdx = pageIndex("OSCILLATOR")
+	for l, want := range []string{"DCO", "PWM", "LFO", "VCF + VCA"} {
+		a.oscLayerSel[a.proj.Track] = l
+		a.syncPages()
+		if got := pages[a.pageIdx].title; got != want {
+			t.Fatalf("layer %d: %q, want %q", l, got, want)
+		}
+		famShot(t, a, fmt.Sprintf("9-june-osc%d", l+1))
+	}
+	for i, p := range sound.InstSounds[8] {
+		a.instLoad(8, i)
+		if a.preset.Name != p.Name {
+			t.Fatalf("sound %d: %q", i, a.preset.Name)
+		}
 	}
 }
