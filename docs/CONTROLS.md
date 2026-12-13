@@ -178,7 +178,7 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 | Family | Engines | What |
 |---|---|---|
 | **PLAITS** | 0–23 | Mutable Instruments' 24 Plaits models (VA + FILTER to HI-HAT) |
-| **REDUX** | 24–38 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8 |
+| **REDUX** | 24–38 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8 |
 | **OGFM** | to come | FM-STEP's own original synths (COMING until the first one) |
 
 **K1** runs through the family's engines.
@@ -200,7 +200,7 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 | MOD | FM (OSC 2 into OSC 1, OSC 3 into OSC 2) · DETUNE (OSC 2 up, OSC 3 down) · SATURATION · SYNC (OSC 1 to OSC 2) |
 | FILT EG | ATTACK · DECAY · SUSTAIN · RELEASE |
 
-**The drum machines** (0.17.0): **IMPAC** (DrumBrute Impact), **X999** (XBase 999), **HEXD** (HexDrums) and **FARM** (Drum Farm) work like DRUM: each factory sound is a piece of the kit (INSTRUMENT K2 picks it), each piece names its own knobs, every hit runs to its end, and the note you play tunes it (C4 as set). Put one on a track per piece, or several voices of one.
+**The drum machines** (0.17.0): **IMPAC** (DrumBrute Impact), **X999** (XBase 999), **HEXD** (HexDrums) and **FARM** (Drum Farm) work like SM23: each factory sound is a piece of the kit (INSTRUMENT K2 picks it), each piece names its own knobs, every hit runs to its end, and the note you play tunes it (C4 as set). Put one on a track per piece, or several voices of one.
 
 **SB37** (0.17.0, after the Moog Subsequent 37). VOICE: CUTOFF · RESONANCE (sings past 7) · EG AMOUNT (±) · SHIFT: MULTIDRIVE. Layers: OSC 1 and OSC 2 (OCTAVE, WAVE, LEVEL; SHIFT: KB RESET / HARD SYNC), TUNE (FREQUENCY, BEAT, GLIDE; SHIFT: GLIDE TYPE), MIXER (SUB, NOISE, FDBK; levels past 5 overdrive the filter), FILTER (SLOPE 6–24 dB, KB TRACK, VEL AMT), FILT EG (ADSR).
 
@@ -267,7 +267,7 @@ PERC is B3 only, and while it's on the 1' drawbar is silent, as on the organ.
 | VCO 3 | TUNE · SHAPE (saw → narrow pulse) · LEVEL · FINE |
 | MOD | RING MOD (VCO 1 × VCO 2) · NOISE · COLOUR · CLOCK RATE (the S&H's speed) |
 
-**DRUM** (0.14.0, after the Pulsar-23; its track shows DRUM). INSTRUMENT K2 picks the piece: 1 KICK, 2 SNARE, 3 HAT, 4 TOM, 5 SHAKER, 6 CYMBAL. Every hit runs its own envelope to the end; DRUM on several tracks plays several pieces at once.
+**SM23** (0.14.0 as DRUM, renamed in 0.17.1; after the Pulsar-23; its track shows SM23). INSTRUMENT K2 picks the piece: 1 KICK, 2 SNARE, 3 HAT, 4 TOM, 5 SHAKER, 6 CYMBAL. Every hit runs its own envelope to the end; SM23 on several tracks plays several pieces at once.
 
 | Piece | VOICE: K1 · K2 · K3 · SHIFT + K3 | OSCILLATOR: K1 · K2 · K3 · SHIFT + K3 |
 |---|---|---|

@@ -94,7 +94,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ### 4. Pick a track and shape its sound
 
-- **Tracks 1–8 are the eight instruments**: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY (each track shows its instrument's name; see *The eight instruments* below). **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
+- **Tracks 1–8 are the eight instruments**: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY (each track shows its instrument's name; see *The eight instruments* below). **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
 ![The tracks view: the eight instruments on tracks 1–8, the sample tracks above](press/now/tracks.png)
 
 - Press **SEQ** for the **tracks view**: all 16 tracks' notes. **Pads 1–8 pick a track**, pads 9–16 mute. Pick track 3 (THUD, the bass), then press **SAMPLE** to open the selected track's **sound**: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.
@@ -114,7 +114,7 @@ Each REDUX instrument was built from its original's manual, draws its own pictur
 | 2 | **99OB** | a voice of the Oberheim OB-X8: two oscillators, X-MOD and sync, the X and XA filters, VINTAGE | JUMP BRASS, OB PAD |
 | 3 | **THUD** | a Minitaur-style fat Moog bass: two VCOs, the ladder filter | TAURUS, GROWL |
 | 4 | **FBOX** | the Analogue Solutions Fusebox: three VCOs, XMOD, sync, a 12 dB multimode filter | SYNC LEAD, NOTCH WAH |
-| 5 | **DRUM** | the Pulsar-23: kick, snare, hat, tom, shaker and cymbal (K2 SOUND picks the piece) | KICK, SNARE |
+| 5 | **SM23** | the Soma Pulsar-23 (called DRUM before 0.17.1): kick, snare, hat, tom, shaker and cymbal (K2 SOUND picks the piece) | KICK, SNARE |
 | 6 | **MOD26** | the ARP 2600: three VCOs, ring mod, sample and hold | 2600 LEAD, RING BELL |
 | 7 | **FM** | the Yamaha DX7: six operators, its 32 algorithms, feedback | E.PIANO 1, TUB BELLS |
 | 8 | **WAVY** | the Groove Synthesis 3rd Wave: three wavetable oscillators layered, a wave envelope that sweeps them apart | LUSH LAYERS, PPG SWEEP |
