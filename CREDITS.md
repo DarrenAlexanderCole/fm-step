@@ -32,7 +32,7 @@ Each of FM-STEP's instruments is a study of a classic, written from its user man
 | 99OB | Oberheim OB-X8 |
 | THUD | Moog Minitaur |
 | FBOX | Analogue Solutions Fusebox |
-| DRUM | Soma Laboratory Pulsar-23 |
+| SM23 (was DRUM) | Soma Laboratory Pulsar-23 |
 | MOD26 | ARP 2600 |
 | FM | Yamaha DX7 |
 | WAVY | Groove Synthesis 3rd Wave |

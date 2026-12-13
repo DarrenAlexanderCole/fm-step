@@ -792,7 +792,7 @@ func drumPieceDef(piece int) instDef {
 	const style = "PULSAR-23 · KICK, SNARE, HAT, TOM, SHAKER, CYMBAL"
 	tune, decay := cont("v1", "TUNE"), msParam("v3", "DECAY", 0.01, 3)
 	attack := msParam("v4", "ATTACK", 0.0005, 0.2)
-	d := instDef{name: "DRUM", style: style, col: 0xF2C14E, vAlt: 2,
+	d := instDef{name: "SM23", style: style, col: 0xF2C14E, vAlt: 2,
 		vHint: "THE SOUND (INSTRUMENT K2) IS THE PIECE  ·  SHIFT + K3  ATTACK"}
 	switch piece {
 	case 0, 3: // BD: KICK, TOM
