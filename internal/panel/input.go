@@ -28,7 +28,50 @@ type ControlSurface struct {
 	f      *os.File
 	framed int // 0 unknown, 1 framed (32-byte timestamped records), -1 plain
 	raw    []byte
+	in     chan Chunk    // 0.16.6: Listen's reads, stamped as they arrive
+	wake   chan struct{} // 0.16.6: a read arrived (for the UI loop to wait on)
 }
+
+// Chunk (0.16.6): MIDI bytes from the panel and when they arrived
+type Chunk struct {
+	Data []byte
+	At   time.Time
+}
+
+// Listen (0.16.6) reads the panel on its own goroutine from now on and
+// stamps each read as it arrives, so a pad hit's time is known even when
+// the UI loop gets to it a frame later (it was read once a frame: a hit
+// waited up to a draw, 20-80 ms, and SEQ RECORD placed it that late).
+// Next takes them; Read must not be used after.
+func (c *ControlSurface) Listen() {
+	c.in, c.wake = make(chan Chunk, 256), make(chan struct{}, 1)
+	go func() {
+		buf := make([]byte, 1024)
+		for {
+			if d := c.Read(buf); len(d) > 0 {
+				c.in <- Chunk{append([]byte(nil), d...), time.Now()}
+				select {
+				case c.wake <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+}
+
+// Next: the next chunk Listen read, if any (it doesn't wait)
+func (c *ControlSurface) Next() (Chunk, bool) {
+	select {
+	case ch := <-c.in:
+		return ch, true
+	default:
+		return Chunk{}, false
+	}
+}
+
+// Arrived: a channel that signals once Listen has read something (to wait
+// on between frames; Next then takes it)
+func (c *ControlSurface) Arrived() <-chan struct{} { return c.wake }
 
 // Init SysEx the stock app sends to the panel MCU (purpose unknown).
 var InitSysex = []byte{0xF0, 0x47, 0x7F, 0x5C, 0x42, 0x00, 0x00, 0xF7}

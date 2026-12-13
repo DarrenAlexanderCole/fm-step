@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.6 — SEQ RECORD puts each hit where you played it (12 Dec 2026)
+
+- **No more clumping in SEQ RECORD.** The pads were read once a screen frame, so a hit waited
+  20-80 ms (more on a busy screen) before the sequencer saw it, and the output buffer adds
+  another 20 ms on top. Hits played on the beat you heard came in about half a step late, by a
+  different amount each time, so they rounded onto either side of the beat: quarter notes landed
+  on steps 3, 7, 11, 14, 18, 22, 25, 29 in the jam log. Now the panel is read on its own and each
+  hit is stamped as it arrives. The engine puts the note where it was played, as heard, on the
+  nearest step: the one playing, one already played this pass, or the next.
+- A hit that lands on a step already playing that note doesn't sound twice.
+- The UI loop wakes as soon as a pad is hit, instead of after its next pause.
+
 ## 0.16.5 — LISTEN plays any WAV; BAR while stopped starts on the hit (12 Dec 2026)
 
 - **SAMPLE SELECT's LISTEN plays every WAV a pad can load.** It only played 16-bit 48 kHz

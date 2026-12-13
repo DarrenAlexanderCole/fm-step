@@ -867,21 +867,32 @@ static void SetLock(Step& st, int p, float v, int* slot_out) {
   if (slot_out) *slot_out = slot;
 }
 
+#include "recplace.h"  // 0.16.6: RecPlace
+static std::atomic<int> g_out_lat{0};  // frames queued after the block being made (0 offline; PSTAMP, RecNoteOn)
+
 // Live recording: put the note on the nearest step (or keep its timing when
 // quantise is off). The note itself is played live by the caller, unless
 // this returns false (0.13.7): the hit landed just after a step that already
 // plays this very note and has just played it, so it is already sounding.
 // Playing it again too would be a flam (and a pad re-triggered under itself).
-static bool RecNoteOn(int t, int note, float vel) {
+//
+// 0.16.6: the note goes where it was played, not where the sequencer is when
+// the command arrives: age_ms is how long ago the pad was hit (the app read
+// it up to a frame late, 20-80 ms), and the output buffer (g_out_lat) is
+// still to be heard, so a hit on the beat you heard came in half a step
+// late and rounded to either side ("clumping"). The step one before the
+// playing one is a candidate too, for a hit that came in after its step.
+static bool RecNoteOn(int t, int note, float vel, double age_ms = 0) {
   if (!g_seq.playing || note < 0 || note > 255) return true;
   int p = g_seq.cur_pat, s = g_seq.cur_step;
   int len = g_pat[p].len;
-  double t0 = g_seq.cur_k + SwingOffset(s);
-  int s1 = (s + 1) % len;
-  double t1 = g_seq.cur_k + 1 + SwingOffset(s1);
-  bool next = (g_seq.pos - t0) > (t1 - g_seq.pos);
-  int step = next ? s1 : s;
-  double micro = g_seq.pos - (next ? t1 : t0);
+  const double per_s = Bpm() * 4.0 / 60.0;  // steps a second
+  const double back = (std::max(0.0, std::min(250.0, age_ms)) / 1000.0 + g_out_lat.load(std::memory_order_relaxed) / (double)kSR) * per_s;
+  const double at = g_seq.pos - back;  // where the hit was, as heard
+  const RecSpot spot = RecPlace(at, g_seq.cur_k, s, len, [](int x) { return (double)SwingOffset(x); });
+  const int step = spot.step;
+  const bool next = spot.ahead;  // still to fire
+  double micro = at - spot.t;
   if (G(G_REC_QUANT) > 0.5f) micro = 0;
   micro = std::max(-0.45, std::min(0.45, micro));
   Step& st = g_pat[p].s[t][step];
@@ -895,8 +906,8 @@ static bool RecNoteOn(int t, int note, float vel) {
     for (int i = 0; i < tr.skip_n; ++i) if (tr.skip_note[i] == note) in = true;
     if (!in && tr.skip_n < 8) tr.skip_note[tr.skip_n++] = note;
   } else if (had && !g_trk[t].muted) {
-    const double secs = (g_seq.pos - t0) * 60.0 / (Bpm() * 4.0);
-    if (secs >= 0 && secs < 0.09) play = false;  // the step just played it: it is sounding now
+    const double secs = (at - spot.t) / per_s;
+    if (fabs(secs) < 0.09) play = false;  // the step played it as the pad was hit: it is sounding
   }
   if (g_trace) printf("RECHIT track=%d note=%d step=%d next=%d had=%d play=%d\n", t, note, step, (int)next, (int)had, (int)play);
   g_seq.rec[note] = {true, p, step, g_seq.pos};
@@ -2214,7 +2225,7 @@ static void Handle(const Cmd& c) {
     case OP_KILL: if (g_kill == 0) g_kill = 1; break;
     case OP_MUTE: if (c.i[0] >= 0 && c.i[0] < kTracks) g_trk[c.i[0]].muted = c.i[1] != 0; break;
     case OP_REC_ON:
-      if (RecNoteOn(c.i[1], c.i[0], c.f[0])) NoteOn(c.i[1], c.i[0], c.f[0]);
+      if (RecNoteOn(c.i[1], c.i[0], c.f[0], c.f[1])) NoteOn(c.i[1], c.i[0], c.f[0]);
       break;
     case OP_REC_OFF:
       NoteOff(c.i[1], c.i[0]);
@@ -2279,7 +2290,7 @@ static int Parse(const char* line, Cmd* c) {
   c->i[1] = ui;
   if (!strcmp(op, "N")) { c->op = OP_NOTE_ON; return sscanf(a, "%d %f %d", &c->i[0], &c->f[0], &c->i[1]) >= 2; }
   if (!strcmp(op, "O")) { c->op = OP_NOTE_OFF; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) >= 1; }
-  if (!strcmp(op, "R")) { c->op = OP_REC_ON; return sscanf(a, "%d %f", &c->i[0], &c->f[0]) == 2; }
+  if (!strcmp(op, "R")) { c->op = OP_REC_ON; c->f[1] = 0; return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) >= 2; }  // 0.16.6: + ms since the hit
   if (!strcmp(op, "r")) { c->op = OP_REC_OFF; return sscanf(a, "%d", &c->i[0]) == 1; }
   if (!strcmp(op, "TL")) {
     if (sscanf(a, "%63s %f", name, &c->f[0]) != 2) return 0;
