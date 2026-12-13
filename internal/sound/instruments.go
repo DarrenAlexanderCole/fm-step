@@ -1,19 +1,70 @@
 package sound
 
+import "math"
+
 // The eight instruments of tracks 1-8 (0.9.40), engines 24-31 in fmstep-dsp,
 // and three factory sounds for each. The 16 sounds before 0.9.40 (Plaits,
 // engines 0-23) stay as they were: the CLASSIC sounds in the Sounds banks.
 
 const InstBase = 24
 
-var InstNames = [8]string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY"}
+// InstNames: kind k is engine InstBase+k. Kinds 0-7 are REDUX; OGFM's go on
+// the end (engine 32 up), so the numbers already saved never change meaning.
+// The engine's kInstCount (dsp/instruments.h) must match len(InstNames).
+var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY"}
 
 // InstOwnName (0.14.0): the instruments redone with a name of their own
 // (all eight since 0.14.5); their tracks show that name instead of the sound's.
-var InstOwnName = [8]bool{true, true, true, true, true, true, true, true}
+var InstOwnName = []bool{true, true, true, true, true, true, true, true}
 
-// IsInst: an instrument engine (not a CLASSIC Plaits one).
-func IsInst(engine float64) bool { return engine >= InstBase-0.5 && engine < InstBase+7.5 }
+// IsInst: an instrument engine (not a Plaits one).
+func IsInst(engine float64) bool {
+	return engine >= InstBase-0.5 && engine < float64(InstBase+len(InstNames))-0.5
+}
+
+// 0.16.7: the engines come in three families, picked with SHIFT + K1 on the
+// INSTRUMENT page: PLAITS (engines 0-23, Mutable Instruments' models),
+// REDUX (24-31, the instruments rebuilt from their manuals) and OGFM
+// (32 up, FM-STEP's own).
+const (
+	FamPlaits = iota
+	FamRedux
+	FamOGFM
+)
+
+var FamNames = []string{"PLAITS", "REDUX", "OGFM"}
+
+const (
+	PlaitsCount = 24
+	ReduxCount  = 8
+)
+
+// Family: which family an engine belongs to.
+func Family(engine float64) int {
+	switch e := int(math.Round(engine)); {
+	case e < InstBase:
+		return FamPlaits
+	case e < InstBase+ReduxCount:
+		return FamRedux
+	}
+	return FamOGFM
+}
+
+// FamEngines: a family's engines, in K1 order (OGFM's is empty until its first).
+func FamEngines(f int) []float64 {
+	lo, hi := 0, PlaitsCount
+	switch f {
+	case FamRedux:
+		lo, hi = InstBase, InstBase+ReduxCount
+	case FamOGFM:
+		lo, hi = InstBase+ReduxCount, InstBase+len(InstNames)
+	}
+	var out []float64
+	for e := lo; e < hi; e++ {
+		out = append(out, float64(e))
+	}
+	return out
+}
 
 type kv = map[string]float64
 
@@ -37,7 +88,7 @@ func inst2(kind int, name string, p kv) Preset {
 }
 
 // InstSounds[kind]: the factory sounds of an instrument (the first is its default).
-var InstSounds = [8][]Preset{
+var InstSounds = [][]Preset{
 	{ // NERD (0.14.4): VOICE v1 MODEL (B3, VOX, FARF, PIPE), v2 DRIVE, v3 ROTARY (OFF, SLOW, FAST), v4 VIB/CHORUS (OFF, V1, C1 .. C3)
 		// BARS 1-3: o1 16', o2 5 1/3', o3 8', o4 CLICK · BARS 4-6: x10 4', x11 2 2/3', x12 2', x13 TONE
 		// BARS 7-9: x20 1 3/5', x21 1 1/3', x22 1', x23 SWELL · PERC: x30 LEVEL, x31 DECAY, x32 HARMONIC, x33 POLY. A drawbar is n / 8.

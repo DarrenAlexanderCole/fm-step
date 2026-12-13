@@ -102,9 +102,11 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **EQ**: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.
 - **SHIFT + − / +** is **undo / redo** for steps, sounds, the mixer, effects and pads, while the music keeps playing.
 
-### 5. The eight instruments
+### 5. The eight instruments (REDUX)
 
-Each instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.
+**Families (0.16.7).** On the INSTRUMENT page, **SHIFT + K1** picks a family and **K1** runs through its engines. **PLAITS** is Mutable Instruments' 24 Plaits models. **REDUX** is the eight instruments below. **OGFM** is for FM-STEP's own instruments; it shows COMING until the first one. Any synth track can play any engine.
+
+Each REDUX instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.
 
 | Track | Instrument | After | Try |
 |---|---|---|---|

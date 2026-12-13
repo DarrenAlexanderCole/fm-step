@@ -48,7 +48,7 @@ func TestKnobScalingCoversFullRange(t *testing.T) {
 }
 
 // 0.9.40: a CLASSIC sound's OSCILLATOR page picks any of the 24 models;
-// the INSTRUMENT page's K1 picks one of the 8 instruments (and loads its sound).
+// the INSTRUMENT page's K1 picks one of the family's engines (an instrument loads its sound).
 func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 	a := testApp()
 	a.pageIdx = pageIndex("OSCILLATOR")
@@ -61,6 +61,10 @@ func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 		t.Fatalf("end of turn = %v", a.preset.P["engine"])
 	}
 	a.pageIdx = pageIndex("INSTRUMENT")
+	a.shift = true // 0.16.7: SHIFT + K1 to REDUX first (K1 alone stays in PLAITS)
+	a.onKnob(0, 0)
+	a.onKnob(0, 64)
+	a.shift = false
 	a.onKnob(0, 0)
 	a.onKnob(0, 127)
 	if a.preset.P["engine"] != 31 || a.preset.Name != "LUSH LAYERS" {

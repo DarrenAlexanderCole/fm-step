@@ -1,0 +1,183 @@
+package main
+
+// 0.16.7: the INSTRUMENT page's families. K1 runs through the family's
+// engines; SHIFT + K1 picks PLAITS, REDUX or OGFM.
+// FMSTEP_SHOTS=dir go test ./cmd/fmstep -run TestFamilies saves the pages.
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"testing"
+
+	"fmstep/internal/panel"
+	"fmstep/internal/seq"
+	"fmstep/internal/sound"
+)
+
+func famApp(t *testing.T) *app {
+	a := &app{scr: panel.NewMemScreen(320, 240), held: map[int]int{}, user: t.TempDir(), dsp: &dsp{in: nopWC{io.Discard}}}
+	a.proj = seq.Default()
+	a.preset = &a.proj.Tracks[0].Sound
+	a.char = map[string]float64{}
+	for k, v := range charDefaults {
+		a.char[k] = v
+	}
+	a.tourDone = true
+	for i, ft := range faderTargets {
+		a.fxNow[i], a.fxGoal[i] = ft.neutral, ft.neutral
+	}
+	a.pageIdx = pageIndex("INSTRUMENT")
+	a.instLoad(0, 0)
+	return a
+}
+
+func famShot(t *testing.T, a *app, name string) {
+	dir := os.Getenv("FMSTEP_SHOTS")
+	a.dirty = true
+	a.draw()
+	if dir == "" {
+		return
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 320, 240))
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 320; x++ {
+			v := a.scr.RGB(x, y)
+			img.Set(x, y, color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255})
+		}
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	png.Encode(f, img)
+	f.Close()
+}
+
+// turn a knob from one end to the other, a click at a time
+func sweep(a *app, k int, up bool) {
+	from, to, d := 0, 127, 1
+	if !up {
+		from, to, d = 127, 0, -1
+	}
+	a.onKnob(k, from)
+	for v := from; v != to+d; v += d {
+		a.onKnob(k, v)
+	}
+}
+
+func TestFamilies(t *testing.T) {
+	a := famApp(t)
+	if f := a.instFam(); f != sound.FamRedux {
+		t.Fatalf("NERD is in family %d, want REDUX", f)
+	}
+	famShot(t, a, "1-redux-nerd")
+
+	// K1 runs through REDUX only: the top is WAVY, never a Plaits model
+	sweep(a, 0, true)
+	if e := a.preset.P["engine"]; e != 31 {
+		t.Fatalf("K1 to the top: engine %v, want 31 (WAVY)", e)
+	}
+	famShot(t, a, "2-redux-wavy")
+	sweep(a, 0, false)
+	if e := a.preset.P["engine"]; e != 24 {
+		t.Fatalf("K1 to the bottom: engine %v, want 24 (NERD)", e)
+	}
+
+	// SHIFT + K1 down: PLAITS, a fresh sound on ANALOG, the mixer kept
+	a.preset.P["level"] = 0.33
+	a.shift = true
+	sweep(a, 0, false)
+	a.shift = false
+	if e := a.preset.P["engine"]; e != 8 || a.instFam() != sound.FamPlaits {
+		t.Fatalf("PLAITS: engine %v family %d, want 8 / PLAITS", e, a.instFam())
+	}
+	if a.preset.P["level"] != 0.33 {
+		t.Fatalf("level %v, want the track's 0.33 kept", a.preset.P["level"])
+	}
+	famShot(t, a, "3-plaits-analog")
+
+	// K1 now runs through all 24 Plaits models (picked up at ANALOG on the way)
+	seen := map[float64]bool{}
+	for _, up := range []bool{true, false} {
+		from, to, d := 0, 127, 1
+		if !up {
+			from, to, d = 127, 0, -1
+		}
+		for v := from; v != to+d; v += d {
+			a.onKnob(0, v)
+			seen[a.preset.P["engine"]] = true
+		}
+		if up {
+			if a.preset.P["engine"] != 23 {
+				t.Fatalf("K1 to the top on PLAITS: engine %v, want 23", a.preset.P["engine"])
+			}
+			famShot(t, a, "4-plaits-hihat")
+		}
+	}
+	if len(seen) != 24 || a.preset.P["engine"] != 0 {
+		t.Fatalf("K1 on PLAITS reached %d models, ending on %v; want 24, ending on 0", len(seen), a.preset.P["engine"])
+	}
+	famShot(t, a, "5-plaits-va")
+
+	// SHIFT + K1 up: through REDUX (NERD loads on the way) to OGFM, which has
+	// no engine yet, so it only shows; the REDUX sound stays
+	a.shift = true
+	sweep(a, 0, true)
+	a.shift = false
+	if a.instFam() != sound.FamOGFM || a.preset.P["engine"] != 24 {
+		t.Fatalf("OGFM: family %d engine %v, want OGFM shown and NERD kept", a.instFam(), a.preset.P["engine"])
+	}
+	if p := a.cur(0); p.key != "_none" {
+		t.Fatalf("K1 on an empty OGFM is %q, want nothing", p.key)
+	}
+	famShot(t, a, "6-ogfm-coming")
+
+	// SHIFT + K1 back to the middle: REDUX, NERD with its first sound
+	a.shift = true
+	a.onKnob(0, 64)
+	a.shift = false
+	if a.instFam() != sound.FamRedux || a.preset.P["engine"] != 24 || a.famView[0] != 0 {
+		t.Fatalf("back to REDUX: family %d engine %v view %d", a.instFam(), a.preset.P["engine"], a.famView[0])
+	}
+}
+
+// Old projects keep their engine numbers: each engine's family is fixed.
+func TestFamilyOfEngines(t *testing.T) {
+	for e := 0; e < 32; e++ {
+		want := sound.FamPlaits
+		if e >= 24 {
+			want = sound.FamRedux
+		}
+		if f := sound.Family(float64(e)); f != want {
+			t.Errorf("engine %d: family %d, want %d", e, f, want)
+		}
+	}
+	if n := len(sound.FamEngines(sound.FamPlaits)) + len(sound.FamEngines(sound.FamRedux)) + len(sound.FamEngines(sound.FamOGFM)); n != len(engineNames) {
+		t.Errorf("the families hold %d engines, engineNames %d", n, len(engineNames))
+	}
+}
+
+// The engine and the app agree on how many instruments there are, and each
+// has a def, its factory sounds and a name (an OGFM engine needs all four).
+func TestInstrumentCountsMatch(t *testing.T) {
+	src, err := os.ReadFile("../../dsp/instruments.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`kInstCount = (\d+)`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("kInstCount not found in dsp/instruments.h")
+	}
+	n, _ := strconv.Atoi(string(m[1]))
+	got := fmt.Sprint(len(sound.InstNames), len(sound.InstOwnName), len(sound.InstSounds), len(instDefs))
+	if want := fmt.Sprint(n, n, n, n); got != want {
+		t.Fatalf("names, own-name, sounds, defs = %s; the engine has %d", got, n)
+	}
+}

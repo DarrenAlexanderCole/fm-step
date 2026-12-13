@@ -173,7 +173,15 @@ AMOUNT starts at 0 (off). A pad keeps its effects when it gets a new sound. The 
 
 ## Instruments (0.9.40)
 
-Tracks 1–8 are eight synths: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY.
+Tracks 1–8 are synth tracks, and each can play any engine. The engines come in three families, picked with **SHIFT + K1** on the INSTRUMENT page (0.16.7):
+
+| Family | Engines | What |
+|---|---|---|
+| **PLAITS** | 0–23 | Mutable Instruments' 24 Plaits models (VA + FILTER to HI-HAT) |
+| **REDUX** | 24–31 | the eight instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, DRUM, MOD26, FM, WAVY |
+| **OGFM** | 32 up | FM-STEP's own instruments (COMING until the first one) |
+
+**K1** runs through the family's engines.
 
 **FM** (0.14.5, the Yamaha DX7: six operators, its 32 algorithms; its track shows FM). The VOICE picture draws the algorithm as the DX's panel does: the filled boxes are heard (carriers), the others modulate what's under them.
 
@@ -254,7 +262,7 @@ PERC is B3 only, and while it's on the 1' drawbar is silent, as on the organ.
 
 | Page | K1 · K2 · K3 (SHIFT: the orange one) |
 |---|---|
-| INSTRUMENT | the synth (loads its first sound) · its factory sounds · voices |
+| INSTRUMENT | the engine in its family (an instrument loads its first sound) · its factory sounds · voices · SHIFT + K1: the family (PLAITS / REDUX / OGFM) |
 | VOICE | the synth's own controls, its picture on screen (e.g. ADDITIVE: BRIGHT, ODD/EVEN, PARTIAL DECAY, SHIFT+K1 STRETCH; FM: ALGORITHM, RATIO, INDEX, SHIFT+K3 FEEDBACK) |
 | OSCILLATOR | one layer per oscillator / operator: the **middle screen button** steps through them (MONO OSC 1-3, SUBTRACTIVE OSC 1-2, FM OP 1-4, BASS OSC + FILTER / SUB, NOISE BAND / TEXTURE, ADDITIVE PARTIALS / COLOUR, GRANULAR SOURCE / MOTION). SHAPE is smooth: sine → tri → saw → square → narrow pulse. TUNE rests on the semitones; SHIFT+K3 FINE (every instrument's SHIFT knob is K3) |
 | GAIN + COMP | GAIN (+24 dB) · COMP (with its own make-up; 0 = off) · ATTACK · SHIFT+K3 RELEASE: the start of the track's chain |

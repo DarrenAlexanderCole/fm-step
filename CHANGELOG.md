@@ -2,6 +2,21 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.16.7 — Three engine families: PLAITS, REDUX, OGFM (13 Dec 2026)
+
+- **SHIFT + K1 on INSTRUMENT picks the family.** **PLAITS** is Mutable Instruments' 24 models
+  (engines 0-23, the old CLASSIC sounds), **REDUX** is the eight instruments rebuilt from their
+  manuals (NERD to WAVY, engines 24-31), and **OGFM** is for FM-STEP's own instruments (engine 32
+  up). Picking PLAITS puts a fresh Plaits sound on ANALOG on the track; picking REDUX loads NERD.
+  OGFM shows COMING until its first instrument. The track's level, pan and EQ stay.
+- **K1 runs through the family's engines.** On a Plaits sound it now reaches all 24 models,
+  not only the instruments.
+- The INSTRUMENT picture shows the three families (the track's is lit) and the family's engines
+  a page at a time, with "2 / 4" when there are more.
+- Ready for more instruments: an OGFM instrument takes the next engine number, so engines
+  already saved in projects and sound slots keep their meaning. A test checks the app and the
+  engine agree on how many instruments there are.
+
 ## 0.16.6 — SEQ RECORD puts each hit where you played it (12 Dec 2026)
 
 - **No more clumping in SEQ RECORD.** The pads were read once a screen frame, so a hit waited
