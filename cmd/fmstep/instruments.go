@@ -836,10 +836,21 @@ var drumParts = func() (ps [6]instDef) {
 	return
 }()
 
+// 0.17.0: hooks for the instruments in their own files (inst_*.go), keyed by kind
+var (
+	instPiece     = map[int]func(x33 float64) *instDef{}                                                                 // a drum machine's def follows the piece on the track (x33), as DRUM's
+	instVoiceDraw = map[int]func(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64){}                             // the VOICE picture
+	instOscDraw   = map[int]func(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel int, info func(string)){} // the OSCILLATOR picture, under the layer tabs
+	instLayer     = map[int]string{}                                                                                     // what the middle button steps through
+)
+
 // idef: the instrument k's def as it stands (DRUM: the piece on this track)
 func (a *app) idef(k int) *instDef {
 	if k == 4 {
 		return &drumParts[drumPiece(a.val("x33"))]
+	}
+	if f, ok := instPiece[k]; ok {
+		return f(a.val("x33"))
 	}
 	return &instDefs[k]
 }
@@ -1198,6 +1209,9 @@ func (a *app) pageHint(pg *page) string {
 }
 
 func layerWord(k int) string {
+	if w, ok := instLayer[k]; ok {
+		return w
+	}
 	switch k {
 	case 6:
 		return "OPERATOR"
@@ -1446,6 +1460,10 @@ func (a *app) graphVoice(c *gfx.Canvas) {
 	col := instDefs[k].col
 	v := [4]float64{a.val("v1"), a.val("v2"), a.val("v3"), a.val("v4")}
 	X := a.layerVals()
+	if f, ok := instVoiceDraw[k]; ok {
+		f(c, col, v, X)
+		return
+	}
 	switch k {
 	case 0:
 		drawNerdLive(c, col, v, X)
@@ -1865,6 +1883,10 @@ func (a *app) graphOsc(c *gfx.Canvas) {
 		c.Text(gx1-4, y, s, gfx.Small, uDim, gfx.Right|gfx.Mid)
 	}
 	_ = v
+	if f, ok := instOscDraw[k]; ok {
+		f(c, col, v, X, sel, info)
+		return
+	}
 	switch k {
 	case 5: // MOD26
 		pw2 := 0.5 - 0.45*X[1][1]

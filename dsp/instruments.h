@@ -20,6 +20,9 @@
 
 static const int kInstBase = 24, kInstCount = 9;
 static const int kJune = 8;  // 0.16.8
+// 0.17.0: instruments that run their own envelope to the end, like DRUM (no chorus; the voice
+// ends when it sets iv.done): see InstPerc
+static inline bool InstPerc(int kind);
 static inline bool IsInst(int engine) { return engine >= kInstBase && engine < kInstBase + kInstCount; }
 
 // ------------------------------------------------------------------ tables
@@ -414,6 +417,8 @@ struct InstVoice {
   float pdet[9] = {};     // NERD PIPE: each rank's tuning, cents
   float perc = 0, clk = 0;  // NERD: the percussion's envelope, the click burst
   bool perc_leg = false;  // NERD: another key was down at the note (single-triggered percussion)
+  float ex[48] = {};      // 0.17.0: scratch state for the instruments in their own headers (inst_*.h)
+  int exi[8] = {};
   float Rnd() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng >> 8) * (1.0f / 16777216.0f); }
 };
 
@@ -1318,6 +1323,9 @@ static inline float DelayRead(const float* b, int len, int w, float d) {  // d s
   int i1 = i0 + 1; if (i1 >= len) i1 -= len;
   return b[i0] + (b[i1] - b[i0]) * f;
 }
+
+// 0.17.0: which instruments run their own envelope to the end (DRUM, and the drum machines after it)
+static inline bool InstPerc(int kind) { return kind == 4; }
 
 // 0.16.8 JUNE's chorus, on the track after its EQ (stereo: the manual says to use both outputs, p24).
 // The manual gives only OFF / I / II and "II is stronger than I"; the rates (I 0.5 Hz, II 0.83 Hz),

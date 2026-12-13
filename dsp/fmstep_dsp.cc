@@ -1696,7 +1696,7 @@ static void RenderBlock(float* out) {
   TrackBlock tb[kTracks];
   for (int t = 0; t < kTracks; ++t) {
     int engine = std::max(0, std::min(kInstBase + kInstCount - 1, (int)lrintf(TP(t, T_ENGINE))));
-    tb[t].perc = Percussive(engine) || engine == kInstBase + 4;  // 0.14.0: DRUM too (no chorus, lives to its end)
+    tb[t].perc = Percussive(engine) || (IsInst(engine) && InstPerc(engine - kInstBase));  // 0.14.0: DRUM too (no chorus, lives to its end)
     tb[t].inst = IsInst(engine);
     // 0.9.40 LFO (was the WOBBLE, cutoff only, sine): shape, target. Phase
     // and sine as before, so the old sounds stay the same.
