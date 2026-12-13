@@ -965,6 +965,14 @@ var instDefs = []instDef{
 				ptr(stepParam("x33", "VCA", 2, []string{"ENV", "GATE"})), 2},
 		},
 		"SHIFT + K3  CHORUS I / II  ·  THE AMP PAGE IS ITS ONE ENV: VCF AND VCA", "SHIFT + K3  OCTAVE / VCA ENV-GATE  ·  RES 10 SINGS ON ITS OWN"},
+	// WIRE:defs (generated: wire.py)
+	sb37Def,
+	impacDef,
+	x999Def,
+	hexdDef,
+	farmDef,
+	opx8Def,
+	// WIRE:defs end
 }
 
 var instWaveNames = granWaveNames

@@ -2,6 +2,31 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.17.0 — Six more for REDUX: SB37, IMPAC, X999, HEXD, FARM, OPX8 (13 Dec 2026)
+
+- **SB37**, after the Moog Subsequent 37 (engine 33): two oscillators with a continuous wave,
+  a square sub, pink noise, a mixer that overdrives the filter past 5, a ladder with 6/12/18/24 dB
+  slopes that sings past RESONANCE 7, FEEDBACK, MultiDrive, its own filter EG, three glide types.
+- Four drum machines, each working like DRUM (the sound is the piece, the note tunes it, every hit
+  runs to its end):
+  - **IMPAC**, the Arturia DrumBrute Impact (34): kick, two snares, two toms, cymbal, cowbell, two
+    hats and the FM drum, each with its COLOR and an ACCENT; the distortion per hit.
+  - **X999**, the Jomox XBase 999 (35): its bass drum in detail (the attack gate of 0.5-4.5 ms,
+    harmonics, EQ 1-7, compress, LIN / SEM tuning), snare, toms; synthesised stand-ins for its
+    sample voices (hats, clap, rim, crash, ride, with their 909 / 808 / CR7 / JMX choices).
+  - **HEXD**, the Erica Synths x Hexinverter HexDrums (36): BD9 and 808-style kicks, the Mutant
+    Machine, snare, clap, rim, hats; the crash and ride are synthesised (the real one plays samples).
+  - **FARM**, Drum Farm (37): all sixteen of its models, with an FX layer (distort, fold, crush,
+    ring, dive, compress, DJ EQ).
+- **OPX8**, the FM-X engine of the Yamaha MODX (38): eight operators, 32 of its 88 algorithms
+  (the manual doesn't draw them: the set is ours), spectral forms ALL / ODD / RES, feedback, a
+  shared modulator envelope and a filter. Its sample engine (AWM2) isn't here.
+- REDUX now holds 15 instruments; the INSTRUMENT picture pages through them ten at a time.
+- Where a manual gives no circuit values (most don't), the ranges are ours. All are lighter on the
+  CPU than 99OB except SB37 (the same) and OPX8 (about twice FM).
+- Each new instrument lives in its own files (`dsp/inst_*.h`, `inst_*.go`); a test loads every
+  factory sound of every instrument and draws its pages.
+
 ## 0.16.8 — JUNE: the Juno-60 joins REDUX (13 Dec 2026)
 
 - **JUNE**, written from the Roland Juno-60's owner's manual (engine 32, in REDUX; SHIFT + K1 on

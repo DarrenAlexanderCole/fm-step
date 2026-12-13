@@ -12,11 +12,11 @@ const InstBase = 24
 // (engine 32 up, whichever family it's in), so the numbers already saved
 // never change meaning. The engine's kInstCount (dsp/instruments.h) must
 // match len(InstNames).
-var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY", "JUNE"}
+var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY", "JUNE", "SB37", "IMPAC", "X999", "HEXD", "FARM", "OPX8"}
 
 // InstOwnName (0.14.0): the instruments redone with a name of their own
 // (all eight since 0.14.5); their tracks show that name instead of the sound's.
-var InstOwnName = []bool{true, true, true, true, true, true, true, true, true}
+var InstOwnName = []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true}
 
 // IsInst: an instrument engine (not a Plaits one).
 func IsInst(engine float64) bool {
@@ -38,7 +38,7 @@ var FamNames = []string{"PLAITS", "REDUX", "OGFM"}
 const PlaitsCount = 24
 
 // InstFam: each instrument's family, by kind
-var InstFam = []int{FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux}
+var InstFam = []int{FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux}
 
 // Family: which family an engine belongs to.
 func Family(engine float64) int {
@@ -217,6 +217,14 @@ var InstSounds = [][]Preset{
 		juneChart("SPACE HARP", juneSet{oct: 0, rate: 5.5, delay: 0, dlfo: 2, pwm: 0, pmode: 2, saw: true, hpf: 0, freq: 6.5, res: 5, env: 5.5, vlfo: 0, kybd: 10, lvl: 1, a: 0, d: 8, s: 8, r: 9, chorus: 1}),
 		juneChart("SYNTH DRUM", juneSet{oct: 0, rate: 0, delay: 0, dlfo: 0, pwm: 0, pmode: 2, hpf: 0, freq: 2, res: 10, env: 4, vlfo: 0, kybd: 10, lvl: 1, a: 0, d: 5, s: 0, r: 6, chorus: 0}),
 	},
+	// WIRE:sounds (generated: wire.py)
+	SB37Sounds,
+	IMPACSounds,
+	X999Sounds,
+	HEXDSounds,
+	FARMSounds,
+	OPX8Sounds,
+	// WIRE:sounds end
 }
 
 // juneSet: a Juno-60 patch as its manual's charts write it: every slider 0-10, OCTAVE -1 / 0 / +1,

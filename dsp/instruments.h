@@ -18,7 +18,7 @@
 // envelope already applied.
 #pragma once
 
-static const int kInstBase = 24, kInstCount = 9;
+static const int kInstBase = 24, kInstCount = 15;
 static const int kJune = 8;  // 0.16.8
 // 0.17.0: instruments that run their own envelope to the end, like DRUM (no chorus; the voice
 // ends when it sets iv.done): see InstPerc
@@ -433,6 +433,14 @@ struct InstParams {
   float jlfo0 = 0, jlfo1 = 0, jlfo_amp = 1;  // 0.16.8 JUNE: its LFO at the block's start and end, the DELAY's fade-in
 };
 
+// WIRE:include (generated: wire.py)
+#include "inst_sb37.h"
+#include "inst_impac.h"
+#include "inst_x999.h"
+#include "inst_hexd.h"
+#include "inst_farm.h"
+#include "inst_opx8.h"
+// WIRE:include end
 static float g_inst_last[kTracks];  // the track's last played pitch (glide source)
 static double g_inst_time = 0;      // 0.14.4: seconds since start (NERD's tonewheels turn all the time)
 static float g_june_ph[kTracks];    // 0.16.8 JUNE: the track's one LFO (a triangle), its phase
@@ -467,6 +475,16 @@ static void InstNoteOn(InstVoice& iv, int kind, int t, int note, float vel, bool
     iv.spawn = 1;
     iv.hold_n = 0;
   }
+// WIRE:noteon (generated: wire.py)
+  switch (kind) {
+    case 9: SB37NoteOn(iv, note, vel, legato, restart); break;
+    case 10: IMPACNoteOn(iv, note, vel, legato, restart); break;
+    case 11: X999NoteOn(iv, note, vel, legato, restart); break;
+    case 12: HEXDNoteOn(iv, note, vel, legato, restart); break;
+    case 13: FARMNoteOn(iv, note, vel, legato, restart); break;
+    case 14: OPX8NoteOn(iv, note, vel, legato, restart); break;
+  }
+// WIRE:noteon end
   if (kind == kJune && !legato) g_june_t0[t] = g_inst_time;  // the DELAY works only non-legato (manual p19)
   g_inst_last[t] = (float)note;
 }
@@ -1297,6 +1315,14 @@ static void InstRender(InstVoice& iv, const InstParams& P, int note, float vel, 
     }
     break;
   }
+// WIRE:render (generated: wire.py)
+  case 9: SB37Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 10: IMPACRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 11: X999Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 12: HEXDRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 13: FARMRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 14: OPX8Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+// WIRE:render end
   }
   iv.t += n * dtS;
   (void)gate;
@@ -1325,7 +1351,7 @@ static inline float DelayRead(const float* b, int len, int w, float d) {  // d s
 }
 
 // 0.17.0: which instruments run their own envelope to the end (DRUM, and the drum machines after it)
-static inline bool InstPerc(int kind) { return kind == 4; }
+static inline bool InstPerc(int kind) { return kind == 4 || kind == 10 || kind == 11 || kind == 12 || kind == 13; }
 
 // 0.16.8 JUNE's chorus, on the track after its EQ (stereo: the manual says to use both outputs, p24).
 // The manual gives only OFF / I / II and "II is stronger than I"; the rates (I 0.5 Hz, II 0.83 Hz),

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"testing"
 
@@ -67,7 +68,10 @@ func TestModelSkipsChiptuneAndReachesEnds(t *testing.T) {
 	a.shift = false
 	a.onKnob(0, 0)
 	a.onKnob(0, 127)
-	if a.preset.P["engine"] != 32 || a.preset.Name != "STRINGS" { // 0.16.8: REDUX ends on JUNE
+	// 0.17.0: REDUX goes on past JUNE: K1 back down to JUNE (index 8)
+	redux := sound.FamEngines(sound.FamRedux)
+	a.onKnob(0, int(math.Round(127*8/float64(len(redux)-1))))
+	if a.preset.P["engine"] != 32 || a.preset.Name != "STRINGS" {
 		t.Fatalf("instrument K1 to the end: engine %v %q", a.preset.P["engine"], a.preset.Name)
 	}
 	a.pageIdx = pageIndex("VOICE")

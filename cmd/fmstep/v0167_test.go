@@ -79,10 +79,11 @@ func TestFamilies(t *testing.T) {
 	}
 	famShot(t, a, "1-redux-nerd")
 
-	// K1 runs through REDUX only: the top is JUNE (0.16.8), never a Plaits model
+	// K1 runs through REDUX only: the top is its last instrument, never a Plaits model
 	sweep(a, 0, true)
-	if e := a.preset.P["engine"]; e != 32 {
-		t.Fatalf("K1 to the top: engine %v, want 32 (JUNE)", e)
+	redux := sound.FamEngines(sound.FamRedux)
+	if e := a.preset.P["engine"]; e != redux[len(redux)-1] {
+		t.Fatalf("K1 to the top: engine %v, want %v", e, redux[len(redux)-1])
 	}
 	famShot(t, a, "2-redux-june")
 	sweep(a, 0, false)
@@ -150,7 +151,7 @@ func TestFamilies(t *testing.T) {
 
 // Old projects keep their engine numbers: each engine's family is fixed.
 func TestFamilyOfEngines(t *testing.T) {
-	for e := 0; e < 33; e++ { // 0.16.8: JUNE (32) is REDUX too
+	for e := 0; e < sound.InstBase+len(sound.InstNames); e++ { // every instrument so far is REDUX
 		want := sound.FamPlaits
 		if e >= 24 {
 			want = sound.FamRedux
@@ -210,4 +211,36 @@ func TestJunePages(t *testing.T) {
 			t.Fatalf("sound %d: %q", i, a.preset.Name)
 		}
 	}
+}
+
+// 0.17.0: every instrument's every factory sound loads, and its pages draw (VOICE and each
+// OSCILLATOR layer) without a panic; drum machines' pieces each get their own def.
+func TestEveryInstrumentPage(t *testing.T) {
+	a := famApp(t)
+	for k := range sound.InstNames {
+		for i, p := range sound.InstSounds[k] {
+			a.pageIdx = pageIndex("INSTRUMENT")
+			a.instLoad(k, i)
+			if a.preset.Name != p.Name || a.instKind() != k {
+				t.Fatalf("%s sound %d: loaded %q kind %d", sound.InstNames[k], i, a.preset.Name, a.instKind())
+			}
+			a.dirty = true
+			a.draw()
+			a.pageIdx = pageIndex("VOICE")
+			a.syncPages()
+			a.dirty = true
+			a.draw()
+			a.pageIdx = pageIndex("OSCILLATOR")
+			for l := range a.idef(k).osc {
+				a.oscLayerSel[a.proj.Track] = l
+				a.syncPages()
+				a.dirty = true
+				a.draw()
+			}
+			a.oscLayerSel[a.proj.Track] = 0
+		}
+	}
+	a.pageIdx = pageIndex("INSTRUMENT")
+	a.instLoad(len(sound.InstNames)-1, 0)
+	famShot(t, a, "10-redux-last")
 }
