@@ -2,6 +2,12 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.17.1 — DRUM is now SM23 (13 Dec 2026)
+
+- The Pulsar-23 instrument is renamed **SM23**, after the Soma Pulsar-23 its manual comes from,
+  in the same spirit as the other REDUX names. Its tracks, chips and pages show SM23. It's the
+  same engine (28), so projects and saved sounds that use it open as before.
+
 ## 0.17.0 — Six more for REDUX: SB37, IMPAC, X999, HEXD, FARM, OPX8 (13 Dec 2026)
 
 - **SB37**, after the Moog Subsequent 37 (engine 33): two oscillators with a continuous wave,

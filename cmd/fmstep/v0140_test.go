@@ -93,7 +93,7 @@ func TestDrum(t *testing.T) {
 		if a.preset.Name != w || drumPiece(a.val("x33")) != i {
 			t.Fatalf("sound %d: %q piece %d", i+1, a.preset.Name, drumPiece(a.val("x33")))
 		}
-		if got := a.trackName(4); got != "DRUM" {
+		if got := a.trackName(4); got != "SM23" { // 0.17.1: DRUM is now SM23
 			t.Fatalf("track 5 name %q, want DRUM", got)
 		}
 		a.pageIdx = pageIndex("VOICE")

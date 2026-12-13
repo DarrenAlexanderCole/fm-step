@@ -12,7 +12,7 @@ const InstBase = 24
 // (engine 32 up, whichever family it's in), so the numbers already saved
 // never change meaning. The engine's kInstCount (dsp/instruments.h) must
 // match len(InstNames).
-var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "DRUM", "MOD26", "FM", "WAVY", "JUNE", "SB37", "IMPAC", "X999", "HEXD", "FARM", "OPX8"}
+var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "SM23", "MOD26", "FM", "WAVY", "JUNE", "SB37", "IMPAC", "X999", "HEXD", "FARM", "OPX8"}
 
 // InstOwnName (0.14.0): the instruments redone with a name of their own
 // (all eight since 0.14.5); their tracks show that name instead of the sound's.
