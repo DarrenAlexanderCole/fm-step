@@ -99,7 +99,7 @@ enum { OP_PN = 200, OP_PO, OP_PX, OP_PNK, OP_PNKO, OP_PSTAMP };
 // them) or, slot -1, the SAMPLE IN take's length, less what is queued in the
 // output buffer and not heard yet; the report thread prints
 // PSTAMP <tag> <secs> (-1: not sounding).
-static std::atomic<int> g_out_lat{0};  // frames queued after the block being made (0 offline)
+// g_out_lat (fmstep_dsp.cc, 0.16.6 also SEQ RECORD): frames queued after the block being made (0 offline)
 struct PadStamp { int tag; double secs; };
 static PadStamp g_stamp[16];
 static std::atomic<unsigned> g_stamp_w{0}, g_stamp_r{0};

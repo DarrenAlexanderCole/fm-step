@@ -102,9 +102,11 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 - **EQ**: K1 LOW, K2 MID, K3 HIGH. Centre is flat, right boosts to +18 dB, left cuts to a full kill. The curve is drawn over the track's live spectrum.
 - **SHIFT + − / +** is **undo / redo** for steps, sounds, the mixer, effects and pads, while the music keeps playing.
 
-### 5. The eight instruments
+### 5. The REDUX instruments
 
-Each instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.
+**Families (0.16.7).** On the INSTRUMENT page, **SHIFT + K1** picks a family and **K1** runs through its engines. **PLAITS** is Mutable Instruments' 24 Plaits models. **REDUX** is the eight instruments below. **OGFM** is for FM-STEP's own original synths; it shows COMING until the first one. Any synth track can play any engine.
+
+Each REDUX instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.
 
 | Track | Instrument | After | Try |
 |---|---|---|---|
@@ -116,6 +118,13 @@ Each instrument was built from its original's manual, draws its own picture of w
 | 6 | **MOD26** | the ARP 2600: three VCOs, ring mod, sample and hold | 2600 LEAD, RING BELL |
 | 7 | **FM** | the Yamaha DX7: six operators, its 32 algorithms, feedback | E.PIANO 1, TUB BELLS |
 | 8 | **WAVY** | the Groove Synthesis 3rd Wave: three wavetable oscillators layered, a wave envelope that sweeps them apart | LUSH LAYERS, PPG SWEEP |
+| – | **SB37** (0.17.0) | the Moog Subsequent 37: two oscillators with a continuous wave, sub, noise, a mixer that overdrives, a 6–24 dB ladder, feedback, MultiDrive, glide | MOOG SUB BASS, SYNC LEAD |
+| – | **IMPAC** (0.17.0) | the Arturia DrumBrute Impact: its ten drums (kick, two snares, toms, cymbal, cowbell, hats, FM drum), each with its COLOR, and the distortion | KICK, FM DRUM |
+| – | **X999** (0.17.0) | the Jomox XBase 999: the bass drum in detail (attack gate, harmonics, EQ, compress), snare, toms, and stand-ins for its sample voices | 909 KICK, LONG 909 |
+| – | **HEXD** (0.17.0) | the Erica Synths x Hexinverter HexDrums: BD9 and 808-style kicks, the Mutant Machine, snare, clap, rim, hats, and synthesised crash and ride | BD9 KICK, HEX CLAP |
+| – | **FARM** (0.17.0) | Drum Farm: its sixteen drum models as pieces, with an FX layer (distort, fold, crush, ring, dive, compress, DJ EQ) | KICK TECHNO, SPECTRAL HAT |
+| – | **OPX8** (0.17.0) | the FM-X engine of the Yamaha MODX: eight operators, 32 of its algorithms, spectral forms (ALL, ODD, RES), a shared modulator envelope, a filter | 8OP E.PIANO, FORMANT CHOIR |
+| – | **JUNE** (0.16.8) | the Roland Juno-60: a DCO with pulse, saw, sub and noise, the HPF, a 24 dB filter that sings on its own, one delayed LFO, the stereo chorus I / II. Its sounds are the Juno's own factory patches | STRINGS, PWM CHORUS |
 
 ![NERD: the drawbars and the rotary](press/now/inst-nerd.png)
 ![99OB: the OB-X8's oscillators and filter](press/now/inst-99ob.png)
@@ -262,4 +271,4 @@ Delete `FMSTEP/ENABLE` (FM-STEP stays off, your projects stay), delete the `auto
 
 FM-STEP is made by **Darren Alexander Cole**, with the help of Claude, Anthropic's AI. The release card's boot menu is **HS Boot by Henry Skillz** ([hs-boot-loader](https://github.com/Holla-Back-Entertainment/hs-boot-loader), MIT). FM-STEP is free software under the GNU GPL v3.0 or later; its source code is at [github.com/DarrenAlexanderCole/fm-step](https://github.com/DarrenAlexanderCole/fm-step). Third-party components and their licences: `FMSTEP/THIRD_PARTY.txt`.
 
-**Inspiration.** FM-STEP is free and not sold. It learns by studying other instruments and credits what it learns from. Each of the eight instruments is written from scratch from its original's user manual: the Nord Electro 7, the Oberheim OB-X8, the Moog Minitaur, the Analogue Solutions Fusebox, the Soma Pulsar-23, the ARP 2600, the Yamaha DX7 and the Groove Synthesis 3rd Wave. No circuits, firmware or samples are copied, and those names belong to their owners. The sampler draws on Maschine's sampler and on the MPC's own way of chopping. Other MPC Sample projects share ideas with FM-STEP, including Melodee, Console, DFOS, MaiaOS and am-mod. FM-STEP takes no code from them. The full list of people, instruments and projects is in `FMSTEP/CREDITS.txt`.
+**Inspiration.** FM-STEP is free and not sold. It learns by studying other instruments and credits what it learns from. Each REDUX instrument is written from scratch from its original's user manual: the Nord Electro 7, the Oberheim OB-X8, the Moog Minitaur, the Analogue Solutions Fusebox, the Soma Pulsar-23, the ARP 2600, the Yamaha DX7, the Groove Synthesis 3rd Wave, the Roland Juno-60, the Moog Subsequent 37, the Arturia DrumBrute Impact, the Jomox XBase 999, the Erica Synths x Hexinverter HexDrums, Drum Farm and the Yamaha MODX. No circuits, firmware or samples are copied, and those names belong to their owners. The sampler draws on Maschine's sampler and on the MPC's own way of chopping. Other MPC Sample projects share ideas with FM-STEP, including Melodee, Console, DFOS, MaiaOS and am-mod. FM-STEP takes no code from them. The full list of people, instruments and projects is in `FMSTEP/CREDITS.txt`.

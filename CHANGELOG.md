@@ -2,6 +2,75 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.17.0 — Six more for REDUX: SB37, IMPAC, X999, HEXD, FARM, OPX8 (13 Dec 2026)
+
+- **SB37**, after the Moog Subsequent 37 (engine 33): two oscillators with a continuous wave,
+  a square sub, pink noise, a mixer that overdrives the filter past 5, a ladder with 6/12/18/24 dB
+  slopes that sings past RESONANCE 7, FEEDBACK, MultiDrive, its own filter EG, three glide types.
+- Four drum machines, each working like DRUM (the sound is the piece, the note tunes it, every hit
+  runs to its end):
+  - **IMPAC**, the Arturia DrumBrute Impact (34): kick, two snares, two toms, cymbal, cowbell, two
+    hats and the FM drum, each with its COLOR and an ACCENT; the distortion per hit.
+  - **X999**, the Jomox XBase 999 (35): its bass drum in detail (the attack gate of 0.5-4.5 ms,
+    harmonics, EQ 1-7, compress, LIN / SEM tuning), snare, toms; synthesised stand-ins for its
+    sample voices (hats, clap, rim, crash, ride, with their 909 / 808 / CR7 / JMX choices).
+  - **HEXD**, the Erica Synths x Hexinverter HexDrums (36): BD9 and 808-style kicks, the Mutant
+    Machine, snare, clap, rim, hats; the crash and ride are synthesised (the real one plays samples).
+  - **FARM**, Drum Farm (37): all sixteen of its models, with an FX layer (distort, fold, crush,
+    ring, dive, compress, DJ EQ).
+- **OPX8**, the FM-X engine of the Yamaha MODX (38): eight operators, 32 of its 88 algorithms
+  (the manual doesn't draw them: the set is ours), spectral forms ALL / ODD / RES, feedback, a
+  shared modulator envelope and a filter. Its sample engine (AWM2) isn't here.
+- REDUX now holds 15 instruments; the INSTRUMENT picture pages through them ten at a time.
+- Where a manual gives no circuit values (most don't), the ranges are ours. All are lighter on the
+  CPU than 99OB except SB37 (the same) and OPX8 (about twice FM).
+- Each new instrument lives in its own files (`dsp/inst_*.h`, `inst_*.go`); a test loads every
+  factory sound of every instrument and draws its pages.
+
+## 0.16.8 — JUNE: the Juno-60 joins REDUX (13 Dec 2026)
+
+- **JUNE**, written from the Roland Juno-60's owner's manual (engine 32, in REDUX; SHIFT + K1 on
+  INSTRUMENT, then K1 to the end). A DCO with the PULSE and SAW buttons, SUB (a square an octave
+  down) and NOISE; PWM by LFO, hand or ENV; the HPF's four positions; a 24 dB VCF up to
+  self-oscillation, with ENV (NORMAL or INVERT), LFO and KYBD; one LFO for the track, a triangle,
+  0.3-20 Hz, faded in by DELAY after a detached key; VCA ENV or GATE; and the **chorus I / II**,
+  in stereo, after the track's EQ.
+- **One envelope, as on the Juno:** the AMP page shapes the filter and the volume together.
+- Sliders read 0-10 like the panel. The nine factory sounds are the Juno's own patches from
+  its manual's charts: STRINGS, BRASS, ORGAN, BASS, MELLOW PIANO, PWM CHORUS, FUNK, SPACE HARP
+  and SYNTH DRUM (the filter alone, ringing).
+- The DCO doesn't drift and has no portamento, as the manual says. It gives no filter slope,
+  corner frequencies or chorus figures; the ladder, the HPF corners and the chorus's rates
+  (I 0.5 Hz, II 0.83 Hz) are our choices.
+- The INSTRUMENT picture shows up to ten chips at once (five a row), so all of REDUX fits.
+- About as heavy as 99OB on the CPU.
+
+## 0.16.7 — Three engine families: PLAITS, REDUX, OGFM (13 Dec 2026)
+
+- **SHIFT + K1 on INSTRUMENT picks the family.** **PLAITS** is Mutable Instruments' 24 models
+  (engines 0-23, the old CLASSIC sounds), **REDUX** is the instruments rebuilt from their
+  manuals (NERD to WAVY, engines 24-31), and **OGFM** is for FM-STEP's own original synths. Picking PLAITS puts a fresh Plaits sound on ANALOG on the track; picking REDUX loads NERD.
+  OGFM shows COMING until its first instrument. The track's level, pan and EQ stay.
+- **K1 runs through the family's engines.** On a Plaits sound it now reaches all 24 models,
+  not only the instruments.
+- The INSTRUMENT picture shows the three families (the track's is lit) and the family's engines
+  a page at a time, with "2 / 4" when there are more.
+- Ready for more instruments: a new one takes the next engine number, so engines
+  already saved in projects and sound slots keep their meaning. A test checks the app and the
+  engine agree on how many instruments there are.
+
+## 0.16.6 — SEQ RECORD puts each hit where you played it (12 Dec 2026)
+
+- **No more clumping in SEQ RECORD.** The pads were read once a screen frame, so a hit waited
+  20-80 ms (more on a busy screen) before the sequencer saw it, and the output buffer adds
+  another 20 ms on top. Hits played on the beat you heard came in about half a step late, by a
+  different amount each time, so they rounded onto either side of the beat: quarter notes landed
+  on steps 3, 7, 11, 14, 18, 22, 25, 29 in the jam log. Now the panel is read on its own and each
+  hit is stamped as it arrives. The engine puts the note where it was played, as heard, on the
+  nearest step: the one playing, one already played this pass, or the next.
+- A hit that lands on a step already playing that note doesn't sound twice.
+- The UI loop wakes as soon as a pad is hit, instead of after its next pause.
+
 ## 0.16.5 — LISTEN plays any WAV; BAR while stopped starts on the hit (12 Dec 2026)
 
 - **SAMPLE SELECT's LISTEN plays every WAV a pad can load.** It only played 16-bit 48 kHz
