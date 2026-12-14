@@ -2,6 +2,16 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.3 — TRIM: DATA moves a playhead, not IN / OUT (14 Dec 2026)
+
+- On CHOP › TRIM the encoder used to nudge the IN or OUT you touched last, which made it easy to
+  undo a careful trim. Now **DATA moves a playhead** (a white line with ▶ and its time; SHIFT +
+  DATA: a sample at a time), the view scrolling to keep it in sight, and **the pad plays from the
+  playhead**: check any spot without touching IN or OUT. K1 and K3 still move IN and OUT, K2 zooms.
+- **PUSH** switches DATA to zooming the whole wave around the playhead (a ZOOM chip shows it);
+  PUSH again goes back. **SHIFT + PUSH** shows the whole sound (TRIM's FOLLOW is gone; the playhead
+  covers it). The CUT editor (RTS on a pad) is unchanged.
+
 ## 0.18.2 — SAMPLE IN: purple while waiting, red while recording (14 Dec 2026)
 
 - The pad you sample onto was red whether it was only picked, armed and waiting for the first hit
