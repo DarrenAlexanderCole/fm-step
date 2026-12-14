@@ -63,3 +63,14 @@ func TestPlaitsPictures(t *testing.T) {
 		}
 	}
 }
+
+// SPEECH's word, drawn big, fits between the mouth and the formants, every word of every bank.
+func TestSpeechWordsFit(t *testing.T) {
+	for _, bank := range plSpBanks {
+		for _, w := range bank {
+			if gx0+80+plSpFont(w).Width(w) > gx1-106 {
+				t.Errorf("%q is too wide for SPEECH's picture", w)
+			}
+		}
+	}
+}

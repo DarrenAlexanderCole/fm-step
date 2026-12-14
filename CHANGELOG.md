@@ -2,6 +2,25 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.19.3 — The last eight PLAITS pictures: all 24 done (14 Dec 2026)
+
+- **ADDITIVE**: the 24 harmonics as organ pipes, as loud as Plaits' own formula makes them, the
+  peak marked; the wave they add up to.
+- **SPEECH**: a mouth shaping the vowel (A E I O U), or saying the word, with the word itself big:
+  Plaits' five banks of real words (colours, numbers, letters, NATO, synth words) and the ones
+  after it; the vowel's formants, shifted by TIMBRE.
+- **SWARM**: eight sawtooth birds in flight at their pitches, flickering as their grains fire,
+  trails as long as the grains; the eight pitches on a ladder.
+- **PARTICLE**: a night sky of dust, each speck a soft haze or a ringing streak, as MORPH sets.
+- **STRING**: the string between its bridges, plucked into a sharp or round shape, then ringing,
+  stiffer as HARMONICS turns; how long it rings under it.
+- **BASS DRUM**: the kick from the front, swelling on each hit, beside its wave: the pitch drop,
+  the decay, the drive's flat tops.
+- **SNARE**: the head from above, its vibration patterns lit as TIMBRE mixes them, and the wires
+  underneath buzzing.
+- **HI-HAT**: two cymbals, apart as far as MORPH opens them (CLOSED to OPEN), shimmering with metal
+  glints or a mist of noise; the high-pass.
+
 ## 0.19.2 — Eight more PLAITS pictures (14 Dec 2026)
 
 - **PHASE DIST**: a clock face whose marks bunch where the bent clock reads the sine, the bend

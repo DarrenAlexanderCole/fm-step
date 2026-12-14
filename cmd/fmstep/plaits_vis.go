@@ -162,26 +162,21 @@ func fr(x float64) float64 { return x - math.Floor(x) }
 
 func clampf(x, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, x)) }
 
-// the legends of the models still to get a picture: what each knob does there
-func init() {
-	plain := func(tag, h, t, m string) *plModel {
-		return &plModel{tag: tag, leg: func(H, T, M float64) [3]string {
-			return [3]string{fmt.Sprintf("%s %d", h, plPct(H)), fmt.Sprintf("%s %d", t, plPct(T)), fmt.Sprintf("%s %d", m, plPct(M))}
-		}}
-	}
-	plModels[12] = plain("24 SINE HARMONICS", "BUMPS", "PEAK", "BUMP SHAPE")
-	plModels[15] = &plModel{tag: "VOWELS, SAM AND WORDS", leg: func(H, T, M float64) [3]string {
-		return [3]string{[]string{"FORMANT VOWELS", "SAM VOICE", "LPC VOWELS", "WORD BANKS"}[min(3, int(H*4))], fmt.Sprintf("SPECIES %+d", plPct(2*T-1)), fmt.Sprintf("PHONEME %d", plPct(M))}
-	}}
-	plModels[16] = plain("8 SAWTOOTHS IN A SWARM", "SPREAD", "DENSITY", "GRAIN")
-	plModels[18] = plain("DUST THROUGH RESONATORS", "RANDOM", "DENSITY", "REVERB > RESO")
-	plModels[19] = plain("A PLUCKED, STIFF STRING", "INHARMONIC", "BRIGHTNESS", "DECAY")
-	plModels[21] = plain("ANALOG KICK", "PUNCH + DRIVE", "BRIGHTNESS", "DECAY")
-	plModels[22] = plain("ANALOG SNARE", "NOISE", "DRUM MODES", "DECAY")
-	plModels[23] = plain("METAL + NOISE HAT", "METAL > NOISE", "HIGH PASS", "DECAY")
-}
-
 // plChord: the chord HARMONICS picks (Plaits' chord bank)
 func plChord(H float64) string { return chordNames[plChordIdx(H)] }
 
 func plChordIdx(H float64) int { return min(10, int(H*11)) }
+
+// plHit: notices a note (a jump in the track's level) and says how long ago it was
+type plHit struct{ prev, at float64 }
+
+func (h *plHit) age(p *plV) float64 {
+	if p.live > 0.01 && (p.live > h.prev+0.05 || h.prev <= 0.01) {
+		h.at = p.t
+	}
+	h.prev = p.live
+	if p.live <= 0 {
+		return 99
+	}
+	return p.t - h.at
+}
