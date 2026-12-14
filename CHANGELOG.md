@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.4 — Track colours that stand apart (14 Dec 2026)
+
+- The 16 track colours ran round the colour wheel in order, and tracks 9-16 were lighter copies
+  of 1-8, so pads next to each other looked alike. Now there are 16 different hues, placed so each
+  pad differs strongly from the ones beside, above and below it (at least a third of the way round
+  the wheel). Bottom row, tracks 1-4: orange, white, purple, lime; 5-8: blue, red, green, magenta;
+  9-12: yellow, sky, pink, mint; top row, 13-16: violet, amber, cyan, peach. The screen's track
+  colours and the sample banks A-H follow.
+
 ## 0.18.3 — TRIM: DATA moves a playhead, not IN / OUT (14 Dec 2026)
 
 - On CHOP › TRIM the encoder used to nudge the IN or OUT you touched last, which made it easy to
