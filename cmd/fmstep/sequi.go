@@ -1479,6 +1479,10 @@ func (a *app) drawSeq() {
 }
 
 func lockShow(l seq.Lock) string {
+	if l.Key == "pad_level" { // 0.17.2: "A05 72"
+		pad, lv := padLevelOf(l.V)
+		return fmt.Sprintf("%s %d", padName(pad), int(lv*99/1.5+0.5))
+	}
 	for i := range pages {
 		for k := 0; k < 3; k++ {
 			if pages[i].p[k].key == l.Key {

@@ -178,7 +178,7 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 | Family | Engines | What |
 |---|---|---|
 | **PLAITS** | 0–23 | Mutable Instruments' 24 Plaits models (VA + FILTER to HI-HAT) |
-| **REDUX** | 24–38 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8 |
+| **REDUX** | 24–43 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8, MFRK, BS2, NYMF, REV2, SUP6 |
 | **OGFM** | to come | FM-STEP's own original synths (COMING until the first one) |
 
 **K1** runs through the family's engines.
@@ -205,6 +205,8 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 **SB37** (0.17.0, after the Moog Subsequent 37). VOICE: CUTOFF · RESONANCE (sings past 7) · EG AMOUNT (±) · SHIFT: MULTIDRIVE. Layers: OSC 1 and OSC 2 (OCTAVE, WAVE, LEVEL; SHIFT: KB RESET / HARD SYNC), TUNE (FREQUENCY, BEAT, GLIDE; SHIFT: GLIDE TYPE), MIXER (SUB, NOISE, FDBK; levels past 5 overdrive the filter), FILTER (SLOPE 6–24 dB, KB TRACK, VEL AMT), FILT EG (ADSR).
 
 **OPX8** (0.17.0, after the Yamaha MODX's FM-X). VOICE: ALGORITHM (32 of the 88) · FEEDBACK (OP 8) · BRIGHT · SHIFT: FILTER (left low-pass, right high-pass). Layers: OP 1+2, 3+4, 5+6, 7+8 (both LEVELs, then the RATIOs on K3 and SHIFT), FORM (SINE / ALL / ODD / RES, SKIRT, RES; SHIFT: which operators), MOD EG (the modulators' envelope; the carriers follow the AMP page).
+
+**MFRK, BS2, NYMF, REV2, SUP6** (0.18.0, after the Arturia MiniFreak, Novation Bass Station II, Dreadbox Nymphes, Sequential Prophet Rev2 and UDO Super 6): each has its filter on VOICE (cutoff, resonance, envelope amount; SHIFT + K3 its own extra) and its panel's sections as OSCILLATOR layers, with every SHIFT knob on K3; the line under each instrument's name says what it is. MFRK's oscillator TYPE is SHIFT + K3 on OSC 1 and OSC 2.
 
 **JUNE** (0.16.8, after the Roland Juno-60; its track shows JUNE). Sliders read 0–10 as on the Juno's panel, so its manual's patch charts can be dialled straight in. There's one envelope, as on the Juno: the **AMP page** shapes both the VCF and (VCA ENV) the volume. The chorus works in stereo after the track's EQ.
 

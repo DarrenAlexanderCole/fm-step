@@ -639,7 +639,6 @@ func drawFarmFx(c *gfx.Canvas, col uint32, F [4]float64, top, bot float64, info 
 
 func init() {
 	instPiece[13] = func(x33 float64) *instDef { return &farmParts[farmPiece(x33)] }
-	instVoiceDraw[13] = drawFarmLive
 	instOscDraw[13] = drawFarmOsc
 	instLayer[13] = "LAYER"
 }

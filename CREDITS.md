@@ -43,6 +43,11 @@ Each of FM-STEP's instruments is a study of a classic, written from its user man
 | HEXD | Erica Synths x Hexinverter HexDrums |
 | FARM | Drum Farm (Eurorack module) |
 | OPX8 | Yamaha MODX (its FM-X engine) |
+| MFRK | Arturia MiniFreak |
+| BS2 | Novation Bass Station II |
+| NYMF | Dreadbox Nymphes |
+| REV2 | Sequential Prophet Rev2 |
+| SUP6 | UDO Super 6 |
 | the sampler | Native Instruments Maschine MK3's sampler, folded into FM-STEP's three-knob layout |
 | the pads, CHOP, SAMPLE SELECT | the Akai MPC: the hardware's own buttons and the MPC way of chopping onto pads |
 

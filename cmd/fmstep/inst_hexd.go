@@ -153,9 +153,6 @@ var hexdDef = hexdParts[0]
 
 func init() {
 	instPiece[12] = func(x33 float64) *instDef { return &hexdParts[hexdPiece(x33)] }
-	instVoiceDraw[12] = func(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
-		drawHexdLive(c, col, v, X, hexdPiece(X[3][3]))
-	}
 	instOscDraw[12] = drawHexdOsc
 	instLayer[12] = "SECTION"
 }
