@@ -3,7 +3,7 @@
 **A synth and sampler groovebox for the Akai MPC Sample.**
 FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.
 
-This manual describes **v0.16.5**. Tracks 1–8 are eight instruments, each built from the manual of a classic (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7 and the 3rd Wave). Tracks 9–16 are the sampler. In 0.15.5–0.16.5 the sampler was rebuilt for live capture: RTS cuts land on the hit, one set of CUT knobs is used everywhere, MAKE chops a sound on its hits, pads have VOICES and choke roles, SAMPLE IN can start on the bar or the hit, and EXPORT saves a project as a folder that travels.
+This manual describes **v0.18.4**. Tracks 1–8 are synth tracks, and each plays any engine: **SHIFT + K1** on the INSTRUMENT page picks the family. **PLAITS** is Mutable Instruments' 24 models; **REDUX** is twenty instruments rebuilt from their originals' manuals (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7, the 3rd Wave, the Juno-60, the Subsequent 37, four drum machines, the MODX's FM-X, the MiniFreak, the Bass Station II, the Nymphes, the Prophet Rev2 and the Super 6), each with its own picture; **OGFM** is for FM-STEP's own synths, to come. Tracks 9–16 are the sampler, rebuilt for live capture in 0.15.5–0.16.5: RTS cuts land on the hit, one set of CUT knobs is used everywhere, MAKE chops a sound on its hits, pads have VOICES and choke roles, SAMPLE IN can start on the bar or the hit, and EXPORT saves a project as a folder that travels. Since then a pad's LEVEL can be automated, TRIM has a playhead the pad plays from, and the 16 track colours stand apart.
 
 This manual has four parts: **getting started** (install, the boot menu, help, leaving), **a first session** (a guided tour of the whole instrument, in the order you'd show it to someone), **the complete controls reference**, and **safety and troubleshooting**.
 
@@ -94,7 +94,7 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 ### 4. Pick a track and shape its sound
 
-- **Tracks 1–8 are the eight instruments**: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY (each track shows its instrument's name; see *The eight instruments* below). **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
+- **Tracks 1–8 are synth tracks.** A new project starts them as NERD, 99OB, THUD, FBOX, SM23, MOD26, FM and WAVY, but each can play any engine (INSTRUMENT page: K1 the engine, SHIFT + K1 the family; each track shows its instrument's name; see *The REDUX instruments* below). **Tracks 9–16 are sample tracks**, each with **8 banks (A–H) of 16 pads**: 128 sounds per track. **PAD BANK** pages the selected track's banks; the track stays where it is.
 ![The tracks view: the eight instruments on tracks 1–8, the sample tracks above](press/now/tracks.png)
 
 - Press **SEQ** for the **tracks view**: all 16 tracks' notes. **Pads 1–8 pick a track**, pads 9–16 mute. Pick track 3 (THUD, the bass), then press **SAMPLE** to open the selected track's **sound**: the synth pages for tracks 1–8, the pad shaper for tracks 9–16.
