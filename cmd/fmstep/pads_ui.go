@@ -860,7 +860,7 @@ func (a *app) trimMarker(out bool, clicks int, fine bool) {
 	a.pui.trimOut, a.pui.trimSet = out, true
 	a.pui.markAt = time.Now()
 	a.pui.trigPH = false // 0.18.5
-	a.pui.panOn = false // 0.12.9: the view follows the marker again
+	a.pui.panOn = false  // 0.12.9: the view follows the marker again
 	step := a.trimZoom() / 60
 	if fine {
 		step = a.trimZoom() / 1200

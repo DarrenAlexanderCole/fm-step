@@ -48,6 +48,12 @@ Each of FM-STEP's instruments is a study of a classic, written from its user man
 | NYMF | Dreadbox Nymphes |
 | REV2 | Sequential Prophet Rev2 |
 | SUP6 | UDO Super 6 |
+| WPST | Cre8audio West Pest |
+| OPSX | Korg opsix |
+| BFRG | Erica Synths x Richie Hawtin Bullfrog Drums |
+| STRX | Erica Synths SYNTRX II (after the EMS Synthi AKS) |
+| JP08 | Roland JP-08 (the Jupiter-8) |
+| LYRA | SOMA Laboratory Lyra-8 |
 | the sampler | Native Instruments Maschine MK3's sampler, folded into FM-STEP's three-knob layout |
 | the pads, CHOP, SAMPLE SELECT | the Akai MPC: the hardware's own buttons and the MPC way of chopping onto pads |
 

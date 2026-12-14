@@ -2,6 +2,30 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.19.0 — Six more for REDUX, each with its own picture (14 Dec 2026)
+
+- **WPST**, after the Cre8audio West Pest (engine 44): a wavefolder of up to 6 folds into a
+  vactrol-style low-pass gate whose tail darkens as it closes, through-zero FM, the multi-tool
+  (decay, LFO, random, key) into the fold. Its picture: the folded wave as a ribbon behind a gate
+  that opens with each note.
+- **OPSX**, after the Korg opsix (45): six operators, all 40 algorithms and ALG FB, and each
+  operator's MODE: FM (also SAW3 and LOFI), RING, FILTER LP / BP / HP / NOISE, FILTER FM and FOLD.
+  Its picture: an orrery, the operators orbiting the output, drawn by their modes.
+- **BFRG**, after the Erica Synths Bullfrog Drums (46): its seven sample voices (kick, snare, tom,
+  clap, metal, hat, cymbal) as synthesised stand-ins that still take the Bullfrog's sample controls
+  (PITCH as speed, START, LOOP, REVERSE, the DJ filter). Its picture: a pond; every hit a stone.
+- **STRX**, after the Erica Synths SYNTRX II and the Synthi AKS (47): three oscillators, ring mod,
+  HPF into LPF, the looping trapezoid envelope, seven matrix routes on knobs, DRIFT. Its picture:
+  the pin matrix with pulses running along the routes, a Lissajous scope and the trapezoid.
+- **JP08**, after the Roland JP-08 / Jupiter-8 (48): two VCOs with CROSS MOD and SYNC, the HPF,
+  the 12 / 24 dB VCF, ENV-1, the LFO with delay. Its picture: the planet Jupiter, its bands the
+  VCOs, the Great Red Spot the filter, moons at the LFO rate.
+- **LYRA**, after the SOMA Lyra-8 (49): each note a Lyra pair with SHARP, MOD from the next pair
+  (OPEN or LOOP), the HYPER LFO or total feedback, the sensor envelope with HOLD, distortion.
+  Its picture: a lyre's eight strings, cross-linked by glowing threads.
+- REDUX now holds 26 instruments. Where a manual gives no values, the ranges are ours; BFRG's
+  sounds stand in for samples, LYRA's MOD DELAY is the track's DELAY send.
+
 ## 0.18.5 — TRIM: the pad plays from what you touched last (14 Dec 2026)
 
 - **The pad follows the control you touched last.** After K1 (IN) it plays from IN; after K3

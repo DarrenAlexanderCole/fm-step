@@ -42,7 +42,7 @@ var Defaults = map[string]float64{
 	"unison": 1, "uni_spread": 0.3, // 0.14.9 UNISON (INSTRUMENT, SHIFT + K3) and its SPREAD (SHIFT + K2)
 	"speaker": 0, "room_pos": 0.35, // 0.15.1 the track's SPEAKER (MIXER, SHIFT + K3) and where it stands in the room (SHIFT + K2)
 	"pad_level": 0, // 0.17.2 a pad's LEVEL ridden with SEQ RECORD (CHOP › TUNE K3): only its step locks count
-	"gain": 0, "comp": 0, "comp_attack": 0.3, "comp_release": 0.3,
+	"gain":      0, "comp": 0, "comp_attack": 0.3, "comp_release": 0.3,
 	// 0.9.46: a sample track's TRACK effects (CHOP, middle button): MOD, DELAY, REVERB.
 	// The AMOUNTs start at 0 (off).
 	"tfx_mtype": 0, "tfx_mrate": 0.3, "tfx_mdepth": 0.5, "tfx_mamt": 0,
