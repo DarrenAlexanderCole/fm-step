@@ -422,6 +422,5 @@ func drawSUP6Osc(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel i
 }
 
 func init() {
-	instVoiceDraw[19] = drawSUP6Live
 	instOscDraw[19] = drawSUP6Osc
 }

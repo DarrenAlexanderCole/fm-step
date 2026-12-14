@@ -315,6 +315,5 @@ func drawImpacOsc(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel 
 
 func init() {
 	instPiece[10] = func(x33 float64) *instDef { return &impacParts[impacPiece(x33)] }
-	instVoiceDraw[10] = drawImpacLive
 	instOscDraw[10] = drawImpacOsc
 }

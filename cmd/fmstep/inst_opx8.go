@@ -149,7 +149,6 @@ var opx8Def = instDef{
 }
 
 func init() {
-	instVoiceDraw[14] = drawOpxLive
 	instOscDraw[14] = drawOpxOsc
 	instLayer[14] = "OPERATOR"
 }

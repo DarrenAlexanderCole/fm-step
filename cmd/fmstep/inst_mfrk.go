@@ -534,7 +534,6 @@ func mfrkPlotT(c *gfx.Canvas, eg func(float64) float64, T, top, bot, lw float64,
 }
 
 func init() {
-	instVoiceDraw[15] = drawMfrkLive
 	instOscDraw[15] = drawMfrkOsc
 	instLayer[15] = "LAYER"
 }

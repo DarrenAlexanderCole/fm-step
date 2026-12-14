@@ -332,6 +332,5 @@ func drawREV2Osc(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel i
 }
 
 func init() {
-	instVoiceDraw[18] = drawREV2Live
 	instOscDraw[18] = drawREV2Osc
 }

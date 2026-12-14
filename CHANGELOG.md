@@ -2,6 +2,19 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.1 — Every instrument's VOICE picture is its own (13 Dec 2026)
+
+- Twelve VOICE pictures were the same filter curve and the five drum machines the same decaying
+  wave. Each now draws what makes it that instrument: 99OB's two oscillators layered, THUD's fat
+  glowing wave, FBOX's three VCOs, MOD26's patch and S&H staircase, WAVY's wavetable waterfall,
+  JUNE's slider bank and chorus, SB37's signal flow with the feedback loop, OPX8's operators as
+  spectral bars, MFRK's oscillator-type icons and Cycling Envelope loop, BS2's acid scope, NYMF's
+  smoke, REV2's shape strip, SUP6's SUPER fan; SM23 a living cell, IMPAC its pad grid, X999 the
+  kick with its attack gate (a 909 step strip for the rest), HEXD a honeycomb, FARM its field.
+- They react to the knobs and move gently while the track plays (the mixer's level drives them),
+  and sit still when it's quiet. NERD and FM keep theirs. Each draws in about the time the old
+  one did.
+
 ## 0.18.0 — Five more synths for REDUX: MFRK, BS2, NYMF, REV2, SUP6 (13 Dec 2026)
 
 - **MFRK**, after the Arturia MiniFreak (engine 39): two digital oscillators, each with 10 types

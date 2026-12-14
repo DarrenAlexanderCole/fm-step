@@ -375,6 +375,5 @@ func drawBS2Osc(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel in
 }
 
 func init() {
-	instVoiceDraw[16] = drawBS2Live
 	instOscDraw[16] = drawBS2Osc
 }
