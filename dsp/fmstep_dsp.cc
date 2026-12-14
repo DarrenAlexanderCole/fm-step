@@ -74,6 +74,7 @@ enum TParam {  // per track, lockable per step
   T_X40, T_X41, T_X42, T_X43, T_X50, T_X51, T_X52, T_X53,  // 0.14.5 osc layers 5-6 (FM's operators 5, 6; WAVY)
   T_UNISON, T_UNI_SPREAD,  // 0.14.9 UNISON: voices per note (1-4), their detune
   T_SPEAKER, T_ROOM_POS,  // 0.15.1 one room (room.h): the track's speaker, where it stands
+  T_PAD_LEVEL,  // 0.17.2 a pad's LEVEL ridden with SEQ RECORD: lock only, pad (0-127 in the track) + level / 1.5 * 0.999
   T_COUNT
 };
 static const char* kTNames[T_COUNT] = {
@@ -93,6 +94,7 @@ static const char* kTNames[T_COUNT] = {
   "x40", "x41", "x42", "x43", "x50", "x51", "x52", "x53",
   "unison", "uni_spread",
   "speaker", "room_pos",
+  "pad_level",
 };
 static const float kTDefault[T_COUNT] = {
   8, 0.3f, 0.5f, 0.4f, 0.5f, 0.5f,
@@ -111,6 +113,7 @@ static const float kTDefault[T_COUNT] = {
   0.5f, 0.5f, 0.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.5f,
   1, 0.3f,
   0, 0.35f,  // DIRECT, a little way back
+  0,  // pad_level: only its locks count
 };
 
 enum GParam {  // global
@@ -2307,6 +2310,12 @@ static int Parse(const char* line, Cmd* c) {
   if (!strcmp(op, "O")) { c->op = OP_NOTE_OFF; return sscanf(a, "%d %d", &c->i[0], &c->i[1]) >= 1; }
   if (!strcmp(op, "R")) { c->op = OP_REC_ON; c->f[1] = 0; return sscanf(a, "%d %f %f", &c->i[0], &c->f[0], &c->f[1]) >= 2; }  // 0.16.6: + ms since the hit
   if (!strcmp(op, "r")) { c->op = OP_REC_OFF; return sscanf(a, "%d", &c->i[0]) == 1; }
+  if (!strcmp(op, "TLT")) {  // 0.17.2: a lock on a named track (a pad's sample track, not the one on screen)
+    if (sscanf(a, "%d %63s %f", &c->i[1], name, &c->f[0]) != 3) return 0;
+    c->op = OP_REC_LOCK;
+    c->i[0] = FindT(name);
+    return c->i[0] >= 0 && c->i[1] >= 0 && c->i[1] < kTracks;
+  }
   if (!strcmp(op, "TL")) {
     if (sscanf(a, "%63s %f", name, &c->f[0]) != 2) return 0;
     c->op = OP_REC_LOCK;

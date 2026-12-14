@@ -385,7 +385,6 @@ func drawX999Osc(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64, sel i
 
 func init() {
 	instPiece[11] = func(x33 float64) *instDef { return &x999Parts[x999Piece(x33)] }
-	instVoiceDraw[11] = drawX999Live
 	instOscDraw[11] = drawX999Osc
 	instLayer[11] = "LAYER"
 }

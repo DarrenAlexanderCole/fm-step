@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"fmstep/internal/gfx"
 	"fmstep/internal/seq"
@@ -972,6 +973,11 @@ var instDefs = []instDef{
 	hexdDef,
 	farmDef,
 	opx8Def,
+	mfrkDef,
+	bs2Def,
+	nymfDef,
+	rev2Def,
+	sup6Def,
 	// WIRE:defs end
 }
 
@@ -1468,6 +1474,11 @@ func (a *app) graphVoice(c *gfx.Canvas) {
 	col := instDefs[k].col
 	v := [4]float64{a.val("v1"), a.val("v2"), a.val("v3"), a.val("v4")}
 	X := a.layerVals()
+	voiceLive.T = time.Since(liveT0).Seconds()
+	voiceLive.Level = a.voiceLevel()
+	if voiceLive.Level > 0.01 { // 0.18.1: the pictures move while the track sounds
+		a.animate(time.Now().Add(120 * time.Millisecond))
+	}
 	if f, ok := instVoiceDraw[k]; ok {
 		f(c, col, v, X)
 		return
@@ -2521,4 +2532,23 @@ func drawJuneLive(c *gfx.Canvas, col uint32, v [4]float64, X [6][4]float64) {
 	}
 	ch := "CHORUS " + juneChorusNames[int(math.Round(math.Max(0, math.Min(1, v[3]))*2))]
 	c.Text(gx1-4, gy0+6, src+"  ·  "+ch, gfx.Small, col, gfx.Right|gfx.Mid)
+}
+
+// 0.18.1: what a VOICE picture can read besides the knobs: the track's level as it sounds
+// (0..1, from the mixer's meter) and a clock in seconds, for motion while notes play. The
+// screen keeps redrawing while Level is up.
+var voiceLive struct{ Level, T float64 }
+
+var liveT0 = time.Now()
+
+// voiceLevel: the current track's meter, 0..1 over -48..0 dB (0 when it's quiet or stale)
+func (a *app) voiceLevel() float64 {
+	d := &a.dsp.mt
+	d.mu.Lock()
+	b, at := d.lv[a.proj.Track], d.lvAt
+	d.mu.Unlock()
+	if time.Since(at) > 300*time.Millisecond || b == 0 {
+		return 0
+	}
+	return math.Max(0, math.Min(1, (float64(b)/255*60-12)/48))
 }

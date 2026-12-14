@@ -18,7 +18,7 @@
 // envelope already applied.
 #pragma once
 
-static const int kInstBase = 24, kInstCount = 15;
+static const int kInstBase = 24, kInstCount = 20;
 static const int kJune = 8;  // 0.16.8
 // 0.17.0: instruments that run their own envelope to the end, like DRUM (no chorus; the voice
 // ends when it sets iv.done): see InstPerc
@@ -440,6 +440,11 @@ struct InstParams {
 #include "inst_hexd.h"
 #include "inst_farm.h"
 #include "inst_opx8.h"
+#include "inst_mfrk.h"
+#include "inst_bs2.h"
+#include "inst_nymf.h"
+#include "inst_rev2.h"
+#include "inst_sup6.h"
 // WIRE:include end
 static float g_inst_last[kTracks];  // the track's last played pitch (glide source)
 static double g_inst_time = 0;      // 0.14.4: seconds since start (NERD's tonewheels turn all the time)
@@ -483,6 +488,11 @@ static void InstNoteOn(InstVoice& iv, int kind, int t, int note, float vel, bool
     case 12: HEXDNoteOn(iv, note, vel, legato, restart); break;
     case 13: FARMNoteOn(iv, note, vel, legato, restart); break;
     case 14: OPX8NoteOn(iv, note, vel, legato, restart); break;
+    case 15: MFRKNoteOn(iv, note, vel, legato, restart); break;
+    case 16: BS2NoteOn(iv, note, vel, legato, restart); break;
+    case 17: NYMFNoteOn(iv, note, vel, legato, restart); break;
+    case 18: REV2NoteOn(iv, note, vel, legato, restart); break;
+    case 19: SUP6NoteOn(iv, note, vel, legato, restart); break;
   }
 // WIRE:noteon end
   if (kind == kJune && !legato) g_june_t0[t] = g_inst_time;  // the DELAY works only non-legato (manual p19)
@@ -1322,6 +1332,11 @@ static void InstRender(InstVoice& iv, const InstParams& P, int note, float vel, 
   case 12: HEXDRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
   case 13: FARMRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
   case 14: OPX8Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 15: MFRKRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 16: BS2Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 17: NYMFRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 18: REV2Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 19: SUP6Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
 // WIRE:render end
   }
   iv.t += n * dtS;

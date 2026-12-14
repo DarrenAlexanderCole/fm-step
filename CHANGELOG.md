@@ -2,6 +2,52 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.1 — Every instrument's VOICE picture is its own (13 Dec 2026)
+
+- Twelve VOICE pictures were the same filter curve and the five drum machines the same decaying
+  wave. Each now draws what makes it that instrument: 99OB's two oscillators layered, THUD's fat
+  glowing wave, FBOX's three VCOs, MOD26's patch and S&H staircase, WAVY's wavetable waterfall,
+  JUNE's slider bank and chorus, SB37's signal flow with the feedback loop, OPX8's operators as
+  spectral bars, MFRK's oscillator-type icons and Cycling Envelope loop, BS2's acid scope, NYMF's
+  smoke, REV2's shape strip, SUP6's SUPER fan; SM23 a living cell, IMPAC its pad grid, X999 the
+  kick with its attack gate (a 909 step strip for the rest), HEXD a honeycomb, FARM its field.
+- They react to the knobs and move gently while the track plays (the mixer's level drives them),
+  and sit still when it's quiet. NERD and FM keep theirs. Each draws in about the time the old
+  one did.
+
+## 0.18.0 — Five more synths for REDUX: MFRK, BS2, NYMF, REV2, SUP6 (13 Dec 2026)
+
+- **MFRK**, after the Arturia MiniFreak (engine 39): two digital oscillators, each with 10 types
+  (BasicWaves, SuperWave, Harmo, KarplusStr, Waveshaper, Two Op FM, Formant, Chords, Noise,
+  Wavetable; Osc 2 also FM/RM, Multi Filter and Destroy), the 12 dB LP/BP/HP filter that sings,
+  and the Cycling Envelope (ENV, RUN, LOOP) into pitch, timbre, wave, cutoff and the VCA.
+- **BS2**, after the Novation Bass Station II (40): two oscillators and a locked sub, ring mod,
+  sync, the Classic filter (12/24 dB LP/BP/HP) and the Acid diode ladder, overdrive before the
+  filter and distortion after it, the Mod Env, glide.
+- **NYMF**, after the Dreadbox Nymphes (41): one oscillator with wave sweep, PW, sub and noise,
+  the 4-pole low-pass that self-oscillates in tune, the high-pass, the filter EG, LFO 1 with
+  delay, fade and one-shot. POLY and UNISON are the track's VOICES and UNISON.
+- **REV2**, after the Sequential Prophet Rev2 (42): two DCOs with shape and shape mod, sub, sync,
+  noise, slop, the Curtis filter in 2 or 4 poles, the filter and aux envelopes, glide.
+- **SUP6**, after the UDO Super 6 (43): two DDS oscillators with SUPER, cross mod and sync,
+  X-FADE, the 4-pole low-pass with its high-pass, ENV 1 with LOOP, LFO 1 to PWM / SUPER. FM-STEP's
+  voices are mono, so its binaural stereo isn't here.
+- REDUX now holds 20 instruments. Arpeggiators, sequencers, effects and mod matrices stay out;
+  where the manuals give no values, the ranges are ours. All sit within about 1.5x of 99OB on the
+  CPU (SUP6 with SUPER, an ALT wave and cross mod together: about 1.8x).
+
+## 0.17.2 — A pad's LEVEL can be automated (13 Dec 2026)
+
+- **CHOP › TUNE K3 (LEVEL) records under SEQ RECORD.** With SEQ RECORD on and the pattern
+  playing, turning a pad's LEVEL records the ride on each step it passes, like any other knob.
+  Play it back and the pad's volume follows: fades, swells, drops on one hit.
+- It's that pad's level only: other pads on the track keep theirs, and the pad's own LEVEL
+  stays where it was (the ride is the automation on top). A ride takes one of a step's four
+  locks; it shows as PAD LEVEL with the pad and level (A05 72). While you record, the knob shows
+  LEVEL ● and the ride's value.
+- The level glides between steps (about 2 ms), so a recorded ride doesn't click.
+- One pad per step per track: riding a second pad's LEVEL on the same step replaces the first.
+
 ## 0.17.1 — DRUM is now SM23 (13 Dec 2026)
 
 - The Pulsar-23 instrument is renamed **SM23**, after the Soma Pulsar-23 its manual comes from,
