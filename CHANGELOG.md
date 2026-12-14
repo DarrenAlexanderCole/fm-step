@@ -2,6 +2,32 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.4 — Track colours that stand apart (14 Dec 2026)
+
+- The 16 track colours ran round the colour wheel in order, and tracks 9-16 were lighter copies
+  of 1-8, so pads next to each other looked alike. Now there are 16 different hues, placed so each
+  pad differs strongly from the ones beside, above and below it (at least a third of the way round
+  the wheel). Bottom row, tracks 1-4: orange, white, purple, lime; 5-8: blue, red, green, magenta;
+  9-12: yellow, sky, pink, mint; top row, 13-16: violet, amber, cyan, peach. The screen's track
+  colours and the sample banks A-H follow.
+
+## 0.18.3 — TRIM: DATA moves a playhead, not IN / OUT (14 Dec 2026)
+
+- On CHOP › TRIM the encoder used to nudge the IN or OUT you touched last, which made it easy to
+  undo a careful trim. Now **DATA moves a playhead** (a white line with ▶ and its time; SHIFT +
+  DATA: a sample at a time), the view scrolling to keep it in sight, and **the pad plays from the
+  playhead**: check any spot without touching IN or OUT. K1 and K3 still move IN and OUT, K2 zooms.
+- **PUSH** switches DATA to zooming the whole wave around the playhead (a ZOOM chip shows it);
+  PUSH again goes back. **SHIFT + PUSH** shows the whole sound (TRIM's FOLLOW is gone; the playhead
+  covers it). The CUT editor (RTS on a pad) is unchanged.
+
+## 0.18.2 — SAMPLE IN: purple while waiting, red while recording (14 Dec 2026)
+
+- The pad you sample onto was red whether it was only picked, armed and waiting for the first hit
+  or the bar, or really recording, so a waiting pad looked like a recording one. Now it's dim
+  purple when picked, bright purple when armed and waiting, and red only while the take records.
+  It changes the moment the take starts.
+
 ## 0.18.1 — Every instrument's VOICE picture is its own (13 Dec 2026)
 
 - Twelve VOICE pictures were the same filter curve and the five drum machines the same decaying

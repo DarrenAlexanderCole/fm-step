@@ -68,7 +68,10 @@ type padUI struct {
 	envDetMix  float64   // how far the read-from-file detail has faded in (0..1)
 	pan        float64   // 0.12.9: TRIM: where the view starts once K2 has moved it ...
 	panOn      bool      // ... (a marker moved: the view follows it again)
-	follow     bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH)
+	follow     bool      // 0.9.53 TRIM: the view follows the playhead (SHIFT + PUSH; off since 0.18.3)
+	ph         float64   // 0.18.3 TRIM: the playhead DATA moves (0..1 of the whole sound); the pad plays from it
+	phSlot     int       // the pad it belongs to (+1; 0: none yet: it starts at IN)
+	dataZoom   bool      // 0.18.3 TRIM: PUSH turns DATA from moving the playhead to zooming around it
 	followV    float64   // where the playhead was last (the view stays there between hits)
 	markAt     time.Time // a marker moved: the view holds on it a moment, even when following
 	height     float64
@@ -430,25 +433,14 @@ func (a *app) smpPush() {
 	case smpBanks, smpMap:
 		a.samplerOpen(smpShaper)
 	case smpShaper:
-		if a.pui.page == pageTrim && a.shift { // 0.9.53: SHIFT + PUSH: FOLLOW THE PLAYHEAD
+		if a.pui.page == pageTrim && a.shift { // 0.18.3: SHIFT + PUSH shows the whole sound (was FOLLOW)
 			a.util.shiftUsed = true
-			a.pui.follow = !a.pui.follow
-			if a.pui.follow {
-				s := a.pslot(a.padSel())
-				a.pui.followV = s.In
-				if p := a.padPlaying(a.smp.sel); p >= 0 {
-					a.pui.followV = a.trimPlayV(p)
-				}
-				if a.trimZoom() > 0.25 { // following the whole sound shows nothing new: come in
-					a.pui.zoom = 0.08
-				}
-				a.say("FOLLOW: THE VIEW RIDES THE PLAYHEAD  ·  DATA ZOOMS ON IT  ·  SHIFT + PUSH: OFF")
-			} else {
-				a.say("FOLLOW OFF  ·  DATA ZOOMS ON " + map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut])
-			}
-		} else if a.pui.page == pageTrim { // 0.9.32: PUSH shows the whole sound again
-			a.pui.zoom = 1
+			a.pui.zoom, a.pui.panOn, a.pui.follow = 1, false, false
 			a.say("ZOOM: ALL")
+		} else if a.pui.page == pageTrim { // 0.18.3: PUSH: DATA moves the playhead / zooms around it
+			a.pui.dataZoom = !a.pui.dataZoom
+			a.pui.follow = false
+			a.say(map[bool]string{true: "DATA: ZOOM AROUND THE PLAYHEAD  ·  PUSH: BACK TO THE PLAYHEAD", false: "DATA: MOVE THE PLAYHEAD  ·  THE PAD PLAYS FROM IT  ·  PUSH: ZOOM"}[a.pui.dataZoom])
 		} else if a.pui.page == pageEnv { // 0.13.4
 			a.pui.envZ = 1
 			a.say("ZOOM: ALL")
@@ -500,13 +492,8 @@ func (a *app) smpData(d2 byte) {
 			}
 			break
 		}
-		if a.pui.page == pageTrim && a.smp.ask < 0 {
-			if a.shift { // 0.15.8: SHIFT + DATA: a sample
-				a.util.shiftUsed = true
-				a.trimNudge(a.pui.trimOut, float64(d)/math.Max(1, a.padTaken(a.padSel())*48000))
-			} else { // 0.15.8: DATA nudges the marker touched last a pixel (K2 zooms now)
-				a.trimNudge(a.pui.trimOut, float64(d*a.padAccel())*a.trimZoom()/288)
-			}
+		if a.pui.page == pageTrim && a.smp.ask < 0 { // 0.18.3: DATA never moves IN / OUT (K1 / K3 do)
+			a.trimData(d)
 			break
 		}
 		// 0.13.4: the other pages: DATA no longer steps from pad to pad
@@ -664,6 +651,8 @@ func (a *app) smpPad(idx int, vel byte, on bool) {
 	v := float64(vel) / 127
 	if rec {
 		a.dsp.lines([]string{fmt.Sprintf("U %d", t), fmt.Sprintf("R %d %.3f", note, v), fmt.Sprintf("U %d", a.proj.Track)})
+	} else if off := a.trimPlayFrom(i); off > 0 { // 0.18.3: on TRIM the pad plays from the playhead
+		a.dsp.send("PN %d %.3f %.4f", i, v, off)
 	} else {
 		a.dsp.send("PN %d %.3f", i, v)
 	}
@@ -721,12 +710,9 @@ func (a *app) smpPaintPads() {
 		if a.pcopy.on && a.pcopy.src >= 0 && a.slotIdx(i) == a.pcopy.src { // 0.9.48: the pad being copied
 			a.padColour(i, 127, 127, 127)
 		}
-		if a.smp.view == smpRecIn && i == a.smp.sel { // 0.9.49: the pad that records: red
-			if a.pads.recOn {
-				a.padColour(i, 127, 0, 0)
-			} else {
-				a.padColour(i, 60, 4, 2)
-			}
+		if a.smp.view == smpRecIn && i == a.smp.sel { // 0.9.49: the pad that records
+			r, g, b := a.recInPadColour()
+			a.padColour(i, r, g, b)
 		}
 	}
 }
@@ -1878,9 +1864,17 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		}
 		a.animate(time.Now().Add(30 * time.Millisecond))
 	}
-	if a.pui.follow { // 0.9.53: the FOLLOW chip
-		c.RoundRect(x0+w-62, y0+6, 54, 13, 6.5, shLime, 0.9)
-		c.Text(x0+w-35, y0+12.5, "FOLLOW", gfx.Small, uBG, gfx.Center|gfx.Mid)
+	if !s.empty() { // 0.18.3: the playhead DATA moves; the pad plays from it
+		ph := a.trimPH()
+		if x := ex(ph); x >= x0+8 && x <= x0+w-8 {
+			c.Line(x, y0+10, x, y0+h-12, 1.2, uText, 0.85)
+			c.Poly([]float64{x - 4, x + 4, x}, []float64{y0 + 8, y0 + 8, y0 + 14}, uText, 0.95)
+		}
+		c.Text(x0+10, y0+12.5, "▶ "+clockFine(ph*taken), gfx.Small, uText, gfx.Left|gfx.Mid)
+	}
+	if a.pui.dataZoom { // 0.18.3: the encoder is zooming
+		c.RoundRect(x0+w-50, y0+6, 42, 13, 6.5, shLime, 0.9)
+		c.Text(x0+w-29, y0+12.5, "ZOOM", gfx.Small, uBG, gfx.Center|gfx.Mid)
 	}
 	c.Text(x0+10, y0+h-6, "IN "+clockMs(s.In*taken), gfx.Small, uDim, gfx.Left|gfx.Mid)
 	c.Text(x0+w-10, y0+h-6, "OUT "+clockMs(s.Out*taken), gfx.Small, uDim, gfx.Right|gfx.Mid)
@@ -1901,9 +1895,8 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		cutShow(1, k2key, k2n, nil)
 		cutShow(2, a.trimKey(i, "out"), (s.Out-v0)/z, &markLine{x0 + 8, y0 + 16, x0 + w - 8, y0 + 16, true})
 	}
-	on := map[bool]string{false: "IN", true: "OUT"}[a.pui.trimOut]
-	snap := map[bool]string{true: "ZERO X", false: "OFF"}[a.pui.snap]
-	a.uiBottom(c, "DATA: NUDGE "+on+"  ·  SHIFT + RIGHT: SNAP "+snap+"  ·  SHIFT + PUSH: FOLLOW  ·  LEFT: RTS")
+	dm := map[bool]string{false: "DATA: PLAYHEAD (PUSH: ZOOM)", true: "DATA: ZOOM (PUSH: PLAYHEAD)"}[a.pui.dataZoom]
+	a.uiBottom(c, dm+"  ·  PAD PLAYS FROM ▶  ·  SHIFT + PUSH: ALL")
 }
 
 // a moved marker holds a following view this long
@@ -2251,4 +2244,70 @@ func padLevelLock(slot int, level float64) float64 {
 func padLevelOf(v float64) (pad int, level float64) {
 	pad = int(math.Floor(v))
 	return pad, (v - float64(pad)) / 0.999 * 1.5
+}
+
+// recInPadColour (0.18.2): SAMPLE IN's target pad. Purple while it waits (dim: picked; bright:
+// armed, waiting for the first hit or the bar), red only while the take is really recording;
+// it used to be red for all three, so a pad waiting looked like one recording.
+func (a *app) recInPadColour() (byte, byte, byte) {
+	if !a.pads.recOn {
+		return 30, 4, 52 // picked
+	}
+	a.dsp.pads.mu.Lock()
+	waiting := a.dsp.pads.recWait
+	a.dsp.pads.mu.Unlock()
+	if waiting && !a.pads.recStop {
+		return 80, 10, 127 // armed: waiting for the hit / the bar
+	}
+	return 127, 0, 0 // recording
+}
+
+// trimPH (0.18.3): TRIM's playhead for the picked pad (it starts at IN on a new pad)
+func (a *app) trimPH() float64 {
+	i := a.padSel()
+	if a.pui.phSlot != i+1 {
+		a.pui.ph, a.pui.phSlot = a.pslot(i).In, i+1
+	}
+	return a.pui.ph
+}
+
+// trimData (0.18.3): DATA on TRIM: moves the playhead (a pixel a click; SHIFT: a sample), the
+// view keeping it in sight; after PUSH it zooms the whole wave around the playhead instead.
+// It never moves IN or OUT: that was too easy to do by accident (K1 / K3 do it).
+func (a *app) trimData(d int) {
+	i := a.padSel()
+	ph, z, v0 := a.trimPH(), a.trimZoom(), a.trimV0()
+	if a.pui.dataZoom {
+		f := (ph - v0) / z // where the playhead sits on screen, kept there
+		if f < 0 || f > 1 {
+			f = 0.5
+		}
+		nz := math.Max(a.trimZoomMin(i), math.Min(1, z*math.Pow(0.87, float64(d))))
+		a.pui.zoom, a.pui.follow = nz, false
+		a.pui.pan, a.pui.panOn = math.Max(0, math.Min(1-nz, ph-f*nz)), nz < 1
+		return
+	}
+	step := float64(d*a.padAccel()) * z / 288
+	if a.shift {
+		a.util.shiftUsed = true
+		step = float64(d) / math.Max(1, a.padTaken(i)*48000)
+	}
+	ph = math.Max(0, math.Min(1, ph+step))
+	a.pui.ph = ph
+	if ph < v0 || ph > v0+z { // keep it in sight
+		a.pui.pan, a.pui.panOn, a.pui.follow = math.Max(0, math.Min(1-z, ph-z/2)), z < 1, false
+	}
+}
+
+// trimPlayFrom (0.18.3): seconds past IN the pad plays from on TRIM: the playhead, when it sits
+// inside IN..OUT (0: from IN, as ever)
+func (a *app) trimPlayFrom(i int) float64 {
+	if a.smp.view != smpShaper || a.pui.page != pageTrim || a.pui.phSlot != i+1 {
+		return 0
+	}
+	s := a.pslot(i)
+	if s.Rev || a.pui.ph <= s.In || a.pui.ph >= s.Out {
+		return 0
+	}
+	return (a.pui.ph - s.In) * a.padTaken(i)
 }

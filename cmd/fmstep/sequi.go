@@ -80,11 +80,14 @@ type seqUI struct {
 
 // One colour per track (7-bit RGB for the pads; rgb7 converts for the screen).
 var trackColours = [seq.Tracks][3]byte{
-	{127, 20, 10}, {127, 70, 0}, {120, 110, 0}, {50, 120, 10},
-	{0, 60, 127}, {80, 20, 127}, {0, 110, 110}, {127, 20, 80},
-	// 9-16: the sample tracks (banks A-H), the same hues, lighter
-	{127, 62, 52}, {127, 100, 40}, {122, 116, 50}, {84, 122, 52},
-	{44, 92, 127}, {104, 64, 127}, {44, 118, 118}, {127, 62, 104},
+	// 0.18.4: 16 different hues, placed so each pad differs strongly (120 degrees of hue or
+	// more) from the pads beside, above and below it on the 4x4 grid (pad 1 bottom left).
+	// They used to run round the wheel in order, the sample tracks lighter copies of 1-8,
+	// so neighbours looked alike on the pads.
+	{127, 48, 0}, {100, 100, 100}, {100, 0, 127}, {60, 127, 0}, // 1-4: orange, white, purple, lime
+	{10, 10, 127}, {127, 8, 0}, {0, 127, 10}, {127, 0, 110}, // 5-8: blue, red, green, magenta
+	{110, 120, 0}, {0, 60, 127}, {127, 0, 55}, {0, 127, 70}, // 9-12: yellow, sky, pink, mint
+	{60, 0, 127}, {127, 90, 0}, {0, 110, 127}, {127, 70, 50}, // 13-16: violet, amber, cyan, peach
 }
 
 func rgb7(c [3]byte) uint32 {

@@ -1,9 +1,7 @@
 package main
 
 import (
-	"math"
 	"testing"
-	"time"
 
 	"fmstep/internal/controls"
 )
@@ -83,38 +81,16 @@ func TestPickupStaysOnFader(t *testing.T) {
 
 // 0.9.53: TRIM: SHIFT + PUSH follows the playhead; a moved marker holds the view
 func TestTrimFollow(t *testing.T) {
+	// 0.18.3: TRIM's FOLLOW is gone: SHIFT + PUSH shows the whole sound, PUSH switches DATA
+	// between the playhead and zooming around it (v0183_test.go)
 	a, _ := chopApp(t)
 	a.pui.page = pageTrim
+	a.pui.zoom = 0.1
 	a.shift = true
 	a.smpPush()
 	a.shift = false
-	if !a.pui.follow || a.trimZoom() > 0.25 {
+	if a.pui.follow || a.trimZoom() != 1 {
 		t.Fatalf("follow %t zoom %.2f", a.pui.follow, a.trimZoom())
 	}
-	s := a.pslot(a.padSel())
-	s.In, s.Out = 0, 1
-	dur := s.secs()
-	if dur <= 0 {
-		t.Skip("fake pad has no length")
-	}
-	a.smp.hitAt[a.smp.sel] = time.Now().Add(-time.Duration(dur * 0.5 * float64(time.Second)))
-	a.smp.held[a.smp.sel] = true
-	if f := a.trimFocus(); math.Abs(f-0.5) > 0.1 {
-		t.Fatalf("follow focus %.2f, want the playhead ~0.5", f)
-	}
 	shotPNG(t, a, "v0953-trim-follow")
-	a.trimMarker(true, -3, false)
-	if f := a.trimFocus(); math.Abs(f-s.Out) > 1e-9 {
-		t.Fatalf("a moved marker should hold the view: %.3f vs OUT %.3f", f, s.Out)
-	}
-	a.shift = true
-	a.smpPush()
-	a.shift = false
-	if a.pui.follow {
-		t.Fatal("SHIFT + PUSH should turn FOLLOW off")
-	}
-	a.smpPush()
-	if a.trimZoom() != 1 {
-		t.Fatal("PUSH: ALL")
-	}
 }
