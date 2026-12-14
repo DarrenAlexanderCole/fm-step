@@ -2,6 +2,23 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.19.1 — PLAITS pictures, and what each knob does (14 Dec 2026)
+
+- A Plaits model's VOICE page has a new frame. The top line: the model, what it is, and a map of
+  the 24 models. The bottom line, over each knob: what that knob does on this model, with its
+  value (CHORD MINOR 7, INVERSION 6 / 20, CLOCK 880 HZ, RATIO 1 : 2.00). Turning a knob lights its
+  words and its H / T / M tags in the picture.
+- Eight models have their own moving pictures, drawn from Plaits' own maths:
+  - **VA + FILTER**: the wave through the real filter, and the filter's curve over the harmonics.
+  - **ANALOG**: the two oscillators, their sum, and two clock hands apart by the detune.
+  - **WAVESHAPER**: the triangle, the shaper's curve, the folded wave with a spark at each fold.
+  - **2-OP FM**: a flower whose petals are the ratio and their depth the index; the wave out.
+  - **WAVETABLE**: the bank's 64 real waves as a grid, the cursor, the wave that plays.
+  - **CHORDS**: a keyboard with the five voices lit and named; drawbars or the wave.
+  - **NOISE**: the held noise as steps, the clock as ticks, the filter LP > BP > HP.
+  - **MODAL**: the struck bar bending in its modes, the mallet, the modes by material.
+- The other 16 models show their legends and the dot field, until their pictures come.
+
 ## 0.19.0 — Six more for REDUX, each with its own picture (14 Dec 2026)
 
 - **WPST**, after the Cre8audio West Pest (engine 44): a wavefolder of up to 6 folds into a

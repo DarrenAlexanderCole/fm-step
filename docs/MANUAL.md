@@ -106,6 +106,8 @@ The MPC's knobs are not motorised, so FM-STEP never lets a value jump. A knob ch
 
 **Families (0.16.7).** On the INSTRUMENT page, **SHIFT + K1** picks a family and **K1** runs through its engines. **PLAITS** is Mutable Instruments' 24 Plaits models. **REDUX** is the eight instruments below. **OGFM** is for FM-STEP's own original synths; it shows COMING until the first one. Any synth track can play any engine.
 
+**PLAITS pictures (0.19.1).** A Plaits model's VOICE page (its SOUND knobs) shares one frame. The top line names the model and what it is, with a map of all 24 models on the right. The bottom line sits over the knobs and says what each knob does on *this* model, with its value: on CHORDS, HARMONICS is the chord and TIMBRE the inversion; on NOISE, TIMBRE is the clock. The knob you turn lights its words and the H, T or M tags on the parts it moves. Eight models have their own pictures so far: VA + FILTER, ANALOG, WAVESHAPER, 2-OP FM, WAVETABLE, CHORDS, NOISE and MODAL. The others show the dot field, with their legends.
+
 Each REDUX instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.
 
 | Track | Instrument | After | Try |

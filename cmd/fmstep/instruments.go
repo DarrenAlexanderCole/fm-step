@@ -1474,7 +1474,7 @@ func (a *app) layerVals() (X [6][4]float64) {
 func (a *app) graphVoice(c *gfx.Canvas) {
 	k := a.instKind()
 	if k < 0 {
-		a.graphSound(c, tcol(a.proj.Track))
+		a.graphPlaits(c, tcol(a.proj.Track)) // 0.19.1: each model its own picture
 		return
 	}
 	col := instDefs[k].col
