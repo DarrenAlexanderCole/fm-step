@@ -721,12 +721,9 @@ func (a *app) smpPaintPads() {
 		if a.pcopy.on && a.pcopy.src >= 0 && a.slotIdx(i) == a.pcopy.src { // 0.9.48: the pad being copied
 			a.padColour(i, 127, 127, 127)
 		}
-		if a.smp.view == smpRecIn && i == a.smp.sel { // 0.9.49: the pad that records: red
-			if a.pads.recOn {
-				a.padColour(i, 127, 0, 0)
-			} else {
-				a.padColour(i, 60, 4, 2)
-			}
+		if a.smp.view == smpRecIn && i == a.smp.sel { // 0.9.49: the pad that records
+			r, g, b := a.recInPadColour()
+			a.padColour(i, r, g, b)
 		}
 	}
 }
@@ -2251,4 +2248,20 @@ func padLevelLock(slot int, level float64) float64 {
 func padLevelOf(v float64) (pad int, level float64) {
 	pad = int(math.Floor(v))
 	return pad, (v - float64(pad)) / 0.999 * 1.5
+}
+
+// recInPadColour (0.18.2): SAMPLE IN's target pad. Purple while it waits (dim: picked; bright:
+// armed, waiting for the first hit or the bar), red only while the take is really recording;
+// it used to be red for all three, so a pad waiting looked like one recording.
+func (a *app) recInPadColour() (byte, byte, byte) {
+	if !a.pads.recOn {
+		return 30, 4, 52 // picked
+	}
+	a.dsp.pads.mu.Lock()
+	waiting := a.dsp.pads.recWait
+	a.dsp.pads.mu.Unlock()
+	if waiting && !a.pads.recStop {
+		return 80, 10, 127 // armed: waiting for the hit / the bar
+	}
+	return 127, 0, 0 // recording
 }

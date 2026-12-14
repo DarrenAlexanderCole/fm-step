@@ -2,6 +2,13 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.2 — SAMPLE IN: purple while waiting, red while recording (14 Dec 2026)
+
+- The pad you sample onto was red whether it was only picked, armed and waiting for the first hit
+  or the bar, or really recording, so a waiting pad looked like a recording one. Now it's dim
+  purple when picked, bright purple when armed and waiting, and red only while the take records.
+  It changes the moment the take starts.
+
 ## 0.18.1 — Every instrument's VOICE picture is its own (13 Dec 2026)
 
 - Twelve VOICE pictures were the same filter curve and the five drum machines the same decaying

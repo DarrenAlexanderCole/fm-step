@@ -437,6 +437,10 @@ func (d *dsp) inGapRecent() bool {
 // (level, spectrum, KEY / BPM, time) and the input EQ; the pad you are
 // sampling onto starts and stops the take.
 func (a *app) drawRecIn(c *gfx.Canvas) {
+	if i := a.smp.sel; i >= 0 && i < 16 && !a.in.rts { // 0.18.2: the target pad follows the take (waiting > recording) as it happens
+		r, g, b := a.recInPadColour()
+		a.padColour(i, r, g, b)
+	}
 	i := a.padSel()
 	src := a.inSrc()
 	lit := -1
