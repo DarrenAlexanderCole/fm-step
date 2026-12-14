@@ -75,10 +75,12 @@ func TestTrimKnobsPointIntoTheView(t *testing.T) {
 	if v := a.trimV0(); s.Out < v || s.Out > v+a.trimZoom() {
 		t.Fatalf("OUT %.3f off the view %.3f+%.3f", s.Out, v, a.trimZoom())
 	}
-	// PUSH: the whole sound
+	// SHIFT + PUSH: the whole sound (0.18.3; PUSH alone switches DATA to ZOOM)
+	a.shift = true
 	a.onButton(controls.BtnDataPush, true)
+	a.shift = false
 	if a.trimZoom() != 1 {
-		t.Fatal("PUSH: whole view")
+		t.Fatal("SHIFT + PUSH: whole view")
 	}
 }
 
