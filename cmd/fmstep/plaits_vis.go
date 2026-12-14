@@ -169,23 +169,6 @@ func init() {
 			return [3]string{fmt.Sprintf("%s %d", h, plPct(H)), fmt.Sprintf("%s %d", t, plPct(T)), fmt.Sprintf("%s %d", m, plPct(M))}
 		}}
 	}
-	plModels[1] = plain("CASIO-STYLE PHASE DISTORTION", "DIST FREQ", "AMOUNT", "ASYMMETRY")
-	for i, b := range []string{"A", "B", "C"} {
-		e := 2 + i
-		plModels[e] = &plModel{tag: "DX7 BANK " + b + " · 32 PATCHES", leg: func(H, T, M float64) [3]string {
-			return [3]string{harmonicsName(e, H), fmt.Sprintf("MOD LEVEL %d", plPct(T)), fmt.Sprintf("ENV STRETCH %d", plPct(M))}
-		}}
-	}
-	plModels[5] = &plModel{tag: "A PATH ACROSS A TERRAIN", leg: func(H, T, M float64) [3]string {
-		return [3]string{fmt.Sprintf("TERRAIN %d / 8", 1+int(math.Min(H*1.05, 1)*7.999)), fmt.Sprintf("RADIUS %d", plPct(T)), fmt.Sprintf("OFFSET %+d", plPct(1.9*M-1))}
-	}}
-	plModels[6] = &plModel{tag: "STRING MACHINE + CHORUS", leg: func(H, T, M float64) [3]string {
-		return [3]string{plChord(H), fmt.Sprintf("CHORUS + FILTER %d", plPct(T)), fmt.Sprintf("REGISTER %d", plPct(M))}
-	}}
-	plModels[7] = &plModel{tag: "8-BIT ARPEGGIATED CHORDS", leg: func(H, T, M float64) [3]string {
-		return [3]string{plChord(H), fmt.Sprintf("ARPEGGIO %d", plPct(T)), fmt.Sprintf("PULSE WIDTH %d", plPct(M))}
-	}}
-	plModels[11] = plain("FORMANTS FROM GRAINS", "FORMANT RATIO", "FORMANT", "WIDTH")
 	plModels[12] = plain("24 SINE HARMONICS", "BUMPS", "PEAK", "BUMP SHAPE")
 	plModels[15] = &plModel{tag: "VOWELS, SAM AND WORDS", leg: func(H, T, M float64) [3]string {
 		return [3]string{[]string{"FORMANT VOWELS", "SAM VOICE", "LPC VOWELS", "WORD BANKS"}[min(3, int(H*4))], fmt.Sprintf("SPECIES %+d", plPct(2*T-1)), fmt.Sprintf("PHONEME %d", plPct(M))}

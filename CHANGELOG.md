@@ -2,6 +2,23 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.19.2 — Eight more PLAITS pictures (14 Dec 2026)
+
+- **PHASE DIST**: a clock face whose marks bunch where the bent clock reads the sine, the bend
+  itself, and the wave it gives.
+- **DX7 BANK A / B / C**: the patch itself, read from Plaits' 96 DX7 patches. The cartridge's 32
+  slots; the algorithm as a constellation (carriers on the horizon, modulators above, each star as
+  bright as its operator's level, with its ratio); the first carrier's envelope at MORPH's stretch.
+- **WAVE TERRAIN**: the landscape as a heat map (Plaits' own formulas and wavetables), the circle
+  you walk on it, the walker, and the wave the walk gives.
+- **STRING MACHINE**: the chord's notes as strings, drawn in the registration's teeth, split into
+  three shimmering copies by the ensemble; the 8' 4' 2' drawbars.
+- **CHIPTUNE**: pixels. The arpeggio as a piano roll, stepping on with each note, the bass under it,
+  and the synced square as stairs.
+- **GRANULAR**: the grains firing once per cycle of the note in two formant lanes, and the spectrum
+  with its two humps.
+- Eight models are left: ADDITIVE, SPEECH, SWARM, PARTICLE, STRING and the three drums.
+
 ## 0.19.1 — PLAITS pictures, and what each knob does (14 Dec 2026)
 
 - A Plaits model's VOICE page has a new frame. The top line: the model, what it is, and a map of
