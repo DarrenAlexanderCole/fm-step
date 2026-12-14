@@ -2,6 +2,27 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.0 — Five more synths for REDUX: MFRK, BS2, NYMF, REV2, SUP6 (13 Dec 2026)
+
+- **MFRK**, after the Arturia MiniFreak (engine 39): two digital oscillators, each with 10 types
+  (BasicWaves, SuperWave, Harmo, KarplusStr, Waveshaper, Two Op FM, Formant, Chords, Noise,
+  Wavetable; Osc 2 also FM/RM, Multi Filter and Destroy), the 12 dB LP/BP/HP filter that sings,
+  and the Cycling Envelope (ENV, RUN, LOOP) into pitch, timbre, wave, cutoff and the VCA.
+- **BS2**, after the Novation Bass Station II (40): two oscillators and a locked sub, ring mod,
+  sync, the Classic filter (12/24 dB LP/BP/HP) and the Acid diode ladder, overdrive before the
+  filter and distortion after it, the Mod Env, glide.
+- **NYMF**, after the Dreadbox Nymphes (41): one oscillator with wave sweep, PW, sub and noise,
+  the 4-pole low-pass that self-oscillates in tune, the high-pass, the filter EG, LFO 1 with
+  delay, fade and one-shot. POLY and UNISON are the track's VOICES and UNISON.
+- **REV2**, after the Sequential Prophet Rev2 (42): two DCOs with shape and shape mod, sub, sync,
+  noise, slop, the Curtis filter in 2 or 4 poles, the filter and aux envelopes, glide.
+- **SUP6**, after the UDO Super 6 (43): two DDS oscillators with SUPER, cross mod and sync,
+  X-FADE, the 4-pole low-pass with its high-pass, ENV 1 with LOOP, LFO 1 to PWM / SUPER. FM-STEP's
+  voices are mono, so its binaural stereo isn't here.
+- REDUX now holds 20 instruments. Arpeggiators, sequencers, effects and mod matrices stay out;
+  where the manuals give no values, the ranges are ours. All sit within about 1.5x of 99OB on the
+  CPU (SUP6 with SUPER, an ALT wave and cross mod together: about 1.8x).
+
 ## 0.17.2 — A pad's LEVEL can be automated (13 Dec 2026)
 
 - **CHOP › TUNE K3 (LEVEL) records under SEQ RECORD.** With SEQ RECORD on and the pattern

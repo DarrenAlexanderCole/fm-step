@@ -972,6 +972,11 @@ var instDefs = []instDef{
 	hexdDef,
 	farmDef,
 	opx8Def,
+	mfrkDef,
+	bs2Def,
+	nymfDef,
+	rev2Def,
+	sup6Def,
 	// WIRE:defs end
 }
 
