@@ -2,6 +2,15 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.18.5 — TRIM: the pad plays from what you touched last (14 Dec 2026)
+
+- **The pad follows the control you touched last.** After K1 (IN) it plays from IN; after K3
+  (OUT) it plays the last second up to OUT, so you hear the cut; after the encoder it plays from
+  the playhead. In 0.18.3 it always went to the playhead once it had been moved, even while you
+  were setting IN and OUT. A tag at the top left says which: ▶ IN, ▶ END 1 S or ▶ PLAYHEAD.
+- **The playhead stays between IN and OUT**, however fast the encoder turns, and comes along when
+  IN or OUT is moved past it. It's dimmed when the pad isn't playing from it.
+
 ## 0.18.4 — Track colours that stand apart (14 Dec 2026)
 
 - The 16 track colours ran round the colour wheel in order, and tracks 9-16 were lighter copies

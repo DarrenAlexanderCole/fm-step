@@ -122,6 +122,7 @@ func (a *app) trimSet(out bool, v float64) {
 	s := a.pslot(i)
 	a.pui.trimOut, a.pui.trimSet = out, true
 	a.pui.markAt = time.Now()
+	a.pui.trigPH = false // 0.18.5: the pad plays from IN / the end again
 	taken := a.padTaken(i)
 	if out {
 		s.Out = math.Max(s.In+0.002, math.Min(1, v))
