@@ -23,7 +23,7 @@ a{color:#0b7285}
 </style></head><body><h1 id="fm-step-manual-v0165">FM-STEP manual (v0.16.5)</h1>
 <p><strong>A synth and sampler groovebox for the Akai MPC Sample.</strong>
 FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.</p>
-<p>This manual describes <strong>v0.18.4</strong>. Tracks 1–8 are synth tracks, and each plays any engine: <strong>SHIFT + K1</strong> on the INSTRUMENT page picks the family. <strong>PLAITS</strong> is Mutable Instruments' 24 models; <strong>REDUX</strong> is twenty instruments rebuilt from their originals' manuals (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7, the 3rd Wave, the Juno-60, the Subsequent 37, four drum machines, the MODX's FM-X, the MiniFreak, the Bass Station II, the Nymphes, the Prophet Rev2 and the Super 6), each with its own picture; <strong>OGFM</strong> is for FM-STEP's own synths, to come. Tracks 9–16 are the sampler, rebuilt for live capture in 0.15.5–0.16.5: RTS cuts land on the hit, one set of CUT knobs is used everywhere, MAKE chops a sound on its hits, pads have VOICES and choke roles, SAMPLE IN can start on the bar or the hit, and EXPORT saves a project as a folder that travels. Since then a pad's LEVEL can be automated, TRIM has a playhead the pad plays from, and the 16 track colours stand apart.</p>
+<p>This manual describes <strong>v0.19.3</strong>. Tracks 1–8 are synth tracks, and each plays any engine: <strong>SHIFT + K1</strong> on the INSTRUMENT page picks the family. <strong>PLAITS</strong> is Mutable Instruments' 24 models; <strong>REDUX</strong> is twenty-six instruments rebuilt from their originals' manuals (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7, the 3rd Wave, the Juno-60, the Subsequent 37, four drum machines, the MODX's FM-X, the MiniFreak, the Bass Station II, the Nymphes, the Prophet Rev2, the Super 6, the West Pest, the opsix, the Bullfrog Drums, the SYNTRX II, the JP-08 and the Lyra-8), each with its own picture; <strong>OGFM</strong> is for FM-STEP's own synths, to come. Tracks 9–16 are the sampler, rebuilt for live capture in 0.15.5–0.16.5: RTS cuts land on the hit, one set of CUT knobs is used everywhere, MAKE chops a sound on its hits, pads have VOICES and choke roles, SAMPLE IN can start on the bar or the hit, and EXPORT saves a project as a folder that travels. Since then a pad's LEVEL can be automated, TRIM has a playhead the pad plays from, the 16 track colours stand apart, and every PLAITS model draws its own picture that says what each knob does on it.</p>
 <p>This manual has four parts: <strong>getting started</strong> (install, the boot menu, help, leaving), <strong>a first session</strong> (a guided tour of the whole instrument, in the order you'd show it to someone), <strong>the complete controls reference</strong>, and <strong>safety and troubleshooting</strong>.</p>
 <blockquote>
 <p>FM-STEP is experimental and unofficial: it is not made or endorsed by Akai Professional or inMusic. It never flashes or changes the MPC: it runs from the SD card, in memory, until you power off. Use a spare SD card and save your MPC projects first.</p>
@@ -133,6 +133,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 </ul>
 <h3 id="5-the-redux-instruments">5. The REDUX instruments</h3>
 <p><strong>Families (0.16.7).</strong> On the INSTRUMENT page, <strong>SHIFT + K1</strong> picks a family and <strong>K1</strong> runs through its engines. <strong>PLAITS</strong> is Mutable Instruments' 24 Plaits models. <strong>REDUX</strong> is the eight instruments below. <strong>OGFM</strong> is for FM-STEP's own original synths; it shows COMING until the first one. Any synth track can play any engine.</p>
+<p><strong>PLAITS pictures (0.19.1).</strong> A Plaits model's VOICE page (its SOUND knobs) shares one frame. The top line names the model and what it is, with a map of all 24 models on the right. The bottom line sits over the knobs and says what each knob does on <em>this</em> model, with its value: on CHORDS, HARMONICS is the chord and TIMBRE the inversion; on NOISE, TIMBRE is the clock. The knob you turn lights its words and the H, T or M tags on the parts it moves. Every one of the 24 models has its own picture (0.19.1–0.19.3), drawn from Plaits' own maths and data: the real DX7 patches, wavetables, terrains, chords and spoken words.</p>
 <p>Each REDUX instrument was built from its original's manual, draws its own picture of what it's doing, and comes with factory sounds (INSTRUMENT, K2). Every one is in Part 3 knob by knob.</p>
 <table>
 <thead>
@@ -260,6 +261,42 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 </tr>
 <tr>
 <td>–</td>
+<td><strong>WPST</strong> (0.19.0)</td>
+<td>the Cre8audio West Pest: a wavefolder of up to 6 folds into a vactrol-style low-pass gate, through-zero FM, the multi-tool</td>
+<td>BONGO PLUCK, FOLDED LEAD</td>
+</tr>
+<tr>
+<td>–</td>
+<td><strong>OPSX</strong> (0.19.0)</td>
+<td>the Korg opsix: 6 operators, all 40 algorithms, each operator FM, RING, FILTER, FILTER FM or FOLD</td>
+<td>FILTER PAD, FOLD BASS</td>
+</tr>
+<tr>
+<td>–</td>
+<td><strong>BFRG</strong> (0.19.0)</td>
+<td>the Bullfrog Drums: its seven sample voices as synthesised stand-ins, with the sample controls (PITCH as speed, START, LOOP, REVERSE)</td>
+<td>HAWTIN KICK, TIGHT HAT</td>
+</tr>
+<tr>
+<td>–</td>
+<td><strong>STRX</strong> (0.19.0)</td>
+<td>the Erica SYNTRX II (after the Synthi AKS): three oscillators, ring mod, HPF + LPF, the looping trapezoid, seven matrix routes on knobs</td>
+<td>TRAPEZOID SWELL, RING BELLS</td>
+</tr>
+<tr>
+<td>–</td>
+<td><strong>JP08</strong> (0.19.0)</td>
+<td>the Roland JP-08 (Jupiter-8): two VCOs with CROSS MOD and SYNC, HPF, the 12 / 24 dB VCF, ENV-1, the LFO</td>
+<td>JUPITER BRASS, SYNC LEAD</td>
+</tr>
+<tr>
+<td>–</td>
+<td><strong>LYRA</strong> (0.19.0)</td>
+<td>the SOMA Lyra-8: each note a Lyra pair, SHARP, MOD from the next pair / the HYPER LFO / total feedback, distortion</td>
+<td>SLOW DRONE, FM GROWL</td>
+</tr>
+<tr>
+<td>–</td>
 <td><strong>JUNE</strong> (0.16.8)</td>
 <td>the Roland Juno-60: a DCO with pulse, saw, sub and noise, the HPF, a 24 dB filter that sings on its own, one delayed LFO, the stereo chorus I / II. Its sounds are the Juno's own factory patches</td>
 <td>STRINGS, PWM CHORUS</td>
@@ -318,7 +355,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <img alt="CHOP › ENV: the envelope drawn over the real wave" src="press/now/env.png" /></p>
 </li>
 <li>
-<p><strong>CHOP</strong> opens the picked pad in the <strong>pad shaper</strong>, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. <strong>ENV</strong> draws ATTACK, DECAY and RELEASE over the sound's real wave (DATA zooms on the point you turned last). <strong>TRIM</strong> shows the real waveform down to single samples: K1 and K3 move IN and OUT, K2 zooms, and <strong>DATA moves a playhead</strong> ▶ that the pad plays from (PUSH: DATA zooms around it; SHIFT + PUSH: the whole sound), so DATA can't knock IN or OUT (0.18.3); <strong>KEY</strong> plays one pad's sound across all 16 pads as keys. <strong>TUNE</strong> is PITCH, FINE and LEVEL (SHIFT + K1 PAN). With <strong>SEQ RECORD</strong> on and the pattern playing, turning <strong>LEVEL</strong> records it as automation for that pad (0.17.2): the step shows it as a lock (PAD LEVEL A05 72), and the pad's own LEVEL stays where it was.</p>
+<p><strong>CHOP</strong> opens the picked pad in the <strong>pad shaper</strong>, and each press turns its pages: ENV → TRIM → TUNE → KEY → EQ → FILTER → DELAY → REVERB. <strong>ENV</strong> draws ATTACK, DECAY and RELEASE over the sound's real wave (DATA zooms on the point you turned last). <strong>TRIM</strong> shows the real waveform down to single samples: K1 and K3 move IN and OUT, K2 zooms, and <strong>DATA moves a playhead</strong> ▶ between IN and OUT; the pad plays from what you touched last (K1: IN; K3: the last second up to OUT; DATA: the playhead; 0.18.5) (PUSH: DATA zooms around it; SHIFT + PUSH: the whole sound), so DATA can't knock IN or OUT (0.18.3); <strong>KEY</strong> plays one pad's sound across all 16 pads as keys. <strong>TUNE</strong> is PITCH, FINE and LEVEL (SHIFT + K1 PAN). With <strong>SEQ RECORD</strong> on and the pattern playing, turning <strong>LEVEL</strong> records it as automation for that pad (0.17.2): the step shows it as a lock (PAD LEVEL A05 72), and the pad's own LEVEL stays where it was.</p>
 </li>
 <li>Each chop gets its <strong>own steps</strong>: STEPS on a sample track shows the pad you picked.</li>
 <li><strong>FM-STEP DRUMS</strong>: an original 16-sound kit FM-STEP makes on the card, free to use. PROJECT › LOAD KIT › FM-STEP DRUMS puts it on track 9.</li>
@@ -815,7 +852,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 </tr>
 <tr>
 <td>TRIM</td>
-<td><strong>left: the CUT editor (RTS on this pad)</strong> · the CUT knobs (0.15.8): <strong>K1 IN · K2 ZOOM (SHIFT: scroll) · K3 OUT</strong>, pointing into the view, SHIFT + K1 / K3 fine · <strong>DATA moves the playhead</strong> ▶ (SHIFT + DATA: a sample); <strong>the pad plays from it</strong> · <strong>PUSH</strong>: DATA zooms around the playhead instead (ZOOM chip), PUSH again: back · <strong>SHIFT + PUSH: the whole sound</strong> · SHIFT + RIGHT: SNAP to zero crossings · DATA never moves IN / OUT (0.18.3)</td>
+<td><strong>left: the CUT editor (RTS on this pad)</strong> · the CUT knobs (0.15.8): <strong>K1 IN · K2 ZOOM (SHIFT: scroll) · K3 OUT</strong>, pointing into the view, SHIFT + K1 / K3 fine · <strong>DATA moves the playhead</strong> ▶ (SHIFT + DATA: a sample), always between IN and OUT · <strong>the pad plays from what you touched last</strong> (0.18.5): K1 → from IN, K3 → the last second up to OUT, DATA → from the playhead; the ▶ tag says which · <strong>PUSH</strong>: DATA zooms around the playhead instead (ZOOM chip), PUSH again: back · <strong>SHIFT + PUSH: the whole sound</strong> · SHIFT + RIGHT: SNAP to zero crossings · DATA never moves IN / OUT (0.18.3)</td>
 </tr>
 <tr>
 <td>ENV: VOICES and choke (0.16.1)</td>
@@ -866,8 +903,8 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 </tr>
 <tr>
 <td><strong>REDUX</strong></td>
-<td>24–43</td>
-<td>the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8, MFRK, BS2, NYMF, REV2, SUP6</td>
+<td>24–49</td>
+<td>the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8, MFRK, BS2, NYMF, REV2, SUP6, WPST, OPSX, BFRG, STRX, JP08, LYRA</td>
 </tr>
 <tr>
 <td><strong>OGFM</strong></td>
@@ -931,6 +968,7 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <p><strong>SB37</strong> (0.17.0, after the Moog Subsequent 37). VOICE: CUTOFF · RESONANCE (sings past 7) · EG AMOUNT (±) · SHIFT: MULTIDRIVE. Layers: OSC 1 and OSC 2 (OCTAVE, WAVE, LEVEL; SHIFT: KB RESET / HARD SYNC), TUNE (FREQUENCY, BEAT, GLIDE; SHIFT: GLIDE TYPE), MIXER (SUB, NOISE, FDBK; levels past 5 overdrive the filter), FILTER (SLOPE 6–24 dB, KB TRACK, VEL AMT), FILT EG (ADSR).</p>
 <p><strong>OPX8</strong> (0.17.0, after the Yamaha MODX's FM-X). VOICE: ALGORITHM (32 of the 88) · FEEDBACK (OP 8) · BRIGHT · SHIFT: FILTER (left low-pass, right high-pass). Layers: OP 1+2, 3+4, 5+6, 7+8 (both LEVELs, then the RATIOs on K3 and SHIFT), FORM (SINE / ALL / ODD / RES, SKIRT, RES; SHIFT: which operators), MOD EG (the modulators' envelope; the carriers follow the AMP page).</p>
 <p><strong>MFRK, BS2, NYMF, REV2, SUP6</strong> (0.18.0, after the Arturia MiniFreak, Novation Bass Station II, Dreadbox Nymphes, Sequential Prophet Rev2 and UDO Super 6): each has its filter on VOICE (cutoff, resonance, envelope amount; SHIFT + K3 its own extra) and its panel's sections as OSCILLATOR layers, with every SHIFT knob on K3; the line under each instrument's name says what it is. MFRK's oscillator TYPE is SHIFT + K3 on OSC 1 and OSC 2.</p>
+<p><strong>WPST, OPSX, BFRG, STRX, JP08, LYRA</strong> (0.19.0, after the Cre8audio West Pest, Korg opsix, Erica Synths Bullfrog Drums and SYNTRX II, Roland JP-08 and SOMA Lyra-8). BFRG is a drum machine like SM23 (the sound is the piece); the others are synths with their sections as OSCILLATOR layers and every SHIFT knob on K3. OPSX: each OP layer's SHIFT + K3 is the operator's MODE (FM, RING, FILTER, FILTER FM, FOLD …). LYRA's MOD DELAY is the track's DELAY send.</p>
 <p><strong>JUNE</strong> (0.16.8, after the Roland Juno-60; its track shows JUNE). Sliders read 0–10 as on the Juno's panel, so its manual's patch charts can be dialled straight in. There's one envelope, as on the Juno: the <strong>AMP page</strong> shapes both the VCF and (VCA ENV) the volume. The chorus works in stereo after the track's EQ.</p>
 <table>
 <thead>
@@ -1286,4 +1324,4 @@ FM-STEP is where live performance meets the kinetic energy of the sample-based p
 <hr />
 <h2 id="credits">Credits</h2>
 <p>FM-STEP is made by <strong>Darren Alexander Cole</strong>, with the help of Claude, Anthropic's AI. The release card's boot menu is <strong>HS Boot by Henry Skillz</strong> (<a href="https://github.com/Holla-Back-Entertainment/hs-boot-loader">hs-boot-loader</a>, MIT). FM-STEP is free software under the GNU GPL v3.0 or later; its source code is at <a href="https://github.com/DarrenAlexanderCole/fm-step">github.com/DarrenAlexanderCole/fm-step</a>. Third-party components and their licences: <code>FMSTEP/THIRD_PARTY.txt</code>.</p>
-<p><strong>Inspiration.</strong> FM-STEP is free and not sold. It learns by studying other instruments and credits what it learns from. Each REDUX instrument is written from scratch from its original's user manual: the Nord Electro 7, the Oberheim OB-X8, the Moog Minitaur, the Analogue Solutions Fusebox, the Soma Pulsar-23, the ARP 2600, the Yamaha DX7, the Groove Synthesis 3rd Wave, the Roland Juno-60, the Moog Subsequent 37, the Arturia DrumBrute Impact, the Jomox XBase 999, the Erica Synths x Hexinverter HexDrums, Drum Farm, the Yamaha MODX, the Arturia MiniFreak, the Novation Bass Station II, the Dreadbox Nymphes, the Sequential Prophet Rev2 and the UDO Super 6. No circuits, firmware or samples are copied, and those names belong to their owners. The sampler draws on Maschine's sampler and on the MPC's own way of chopping. Other MPC Sample projects share ideas with FM-STEP, including Melodee, Console, DFOS, MaiaOS and am-mod. FM-STEP takes no code from them. The full list of people, instruments and projects is in <code>FMSTEP/CREDITS.txt</code>.</p></body></html>
+<p><strong>Inspiration.</strong> FM-STEP is free and not sold. It learns by studying other instruments and credits what it learns from. Each REDUX instrument is written from scratch from its original's user manual: the Nord Electro 7, the Oberheim OB-X8, the Moog Minitaur, the Analogue Solutions Fusebox, the Soma Pulsar-23, the ARP 2600, the Yamaha DX7, the Groove Synthesis 3rd Wave, the Roland Juno-60, the Moog Subsequent 37, the Arturia DrumBrute Impact, the Jomox XBase 999, the Erica Synths x Hexinverter HexDrums, Drum Farm, the Yamaha MODX, the Arturia MiniFreak, the Novation Bass Station II, the Dreadbox Nymphes, the Sequential Prophet Rev2, the UDO Super 6, the Cre8audio West Pest, the Korg opsix, the Erica Synths Bullfrog Drums and SYNTRX II, the Roland JP-08 and the SOMA Lyra-8. No circuits, firmware or samples are copied, and those names belong to their owners. The sampler draws on Maschine's sampler and on the MPC's own way of chopping. Other MPC Sample projects share ideas with FM-STEP, including Melodee, Console, DFOS, MaiaOS and am-mod. FM-STEP takes no code from them. The full list of people, instruments and projects is in <code>FMSTEP/CREDITS.txt</code>.</p></body></html>

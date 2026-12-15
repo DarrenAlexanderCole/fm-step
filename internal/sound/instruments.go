@@ -12,11 +12,11 @@ const InstBase = 24
 // (engine 32 up, whichever family it's in), so the numbers already saved
 // never change meaning. The engine's kInstCount (dsp/instruments.h) must
 // match len(InstNames).
-var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "SM23", "MOD26", "FM", "WAVY", "JUNE", "SB37", "IMPAC", "X999", "HEXD", "FARM", "OPX8", "MFRK", "BS2", "NYMF", "REV2", "SUP6"}
+var InstNames = []string{"NERD", "99OB", "THUD", "FBOX", "SM23", "MOD26", "FM", "WAVY", "JUNE", "SB37", "IMPAC", "X999", "HEXD", "FARM", "OPX8", "MFRK", "BS2", "NYMF", "REV2", "SUP6", "WPST", "OPSX", "BFRG", "STRX", "JP08", "LYRA"}
 
 // InstOwnName (0.14.0): the instruments redone with a name of their own
 // (all eight since 0.14.5); their tracks show that name instead of the sound's.
-var InstOwnName = []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true}
+var InstOwnName = []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true}
 
 // IsInst: an instrument engine (not a Plaits one).
 func IsInst(engine float64) bool {
@@ -38,7 +38,7 @@ var FamNames = []string{"PLAITS", "REDUX", "OGFM"}
 const PlaitsCount = 24
 
 // InstFam: each instrument's family, by kind
-var InstFam = []int{FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux}
+var InstFam = []int{FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux, FamRedux}
 
 // Family: which family an engine belongs to.
 func Family(engine float64) int {
@@ -229,6 +229,12 @@ var InstSounds = [][]Preset{
 	NYMFSounds,
 	REV2Sounds,
 	SUP6Sounds,
+	WPSTSounds,
+	OPSXSounds,
+	BFRGSounds,
+	STRXSounds,
+	JP08Sounds,
+	LYRASounds,
 	// WIRE:sounds end
 }
 

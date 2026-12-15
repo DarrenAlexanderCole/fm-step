@@ -72,6 +72,7 @@ type padUI struct {
 	ph         float64   // 0.18.3 TRIM: the playhead DATA moves (0..1 of the whole sound); the pad plays from it
 	phSlot     int       // the pad it belongs to (+1; 0: none yet: it starts at IN)
 	dataZoom   bool      // 0.18.3 TRIM: PUSH turns DATA from moving the playhead to zooming around it
+	trigPH     bool      // 0.18.5 TRIM: the playhead was moved last, so the pad plays from it (K1 / K3: from IN / the end)
 	followV    float64   // where the playhead was last (the view stays there between hits)
 	markAt     time.Time // a marker moved: the view holds on it a moment, even when following
 	height     float64
@@ -858,7 +859,8 @@ func (a *app) trimMarker(out bool, clicks int, fine bool) {
 	s := a.pslot(i)
 	a.pui.trimOut, a.pui.trimSet = out, true
 	a.pui.markAt = time.Now()
-	a.pui.panOn = false // 0.12.9: the view follows the marker again
+	a.pui.trigPH = false // 0.18.5
+	a.pui.panOn = false  // 0.12.9: the view follows the marker again
 	step := a.trimZoom() / 60
 	if fine {
 		step = a.trimZoom() / 1200
@@ -1864,13 +1866,20 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		}
 		a.animate(time.Now().Add(30 * time.Millisecond))
 	}
-	if !s.empty() { // 0.18.3: the playhead DATA moves; the pad plays from it
+	if !s.empty() { // 0.18.3: the playhead DATA moves (0.18.5: lit when the pad plays from it)
 		ph := a.trimPH()
+		src, tag := a.trimTrig(i)
+		al := map[bool]float64{true: 0.9, false: 0.35}[src == trigPlayhead]
 		if x := ex(ph); x >= x0+8 && x <= x0+w-8 {
-			c.Line(x, y0+10, x, y0+h-12, 1.2, uText, 0.85)
-			c.Poly([]float64{x - 4, x + 4, x}, []float64{y0 + 8, y0 + 8, y0 + 14}, uText, 0.95)
+			c.Line(x, y0+10, x, y0+h-12, 1.2, uText, al)
+			c.Poly([]float64{x - 4, x + 4, x}, []float64{y0 + 8, y0 + 8, y0 + 14}, uText, al)
 		}
-		c.Text(x0+10, y0+12.5, "▶ "+clockFine(ph*taken), gfx.Small, uText, gfx.Left|gfx.Mid)
+		if src == trigPlayhead {
+			tag += " " + clockFine(ph*taken)
+		}
+		tw := gfx.Small.Width("▶ "+tag) + 10 // what the pad plays from
+		c.RoundRect(x0+8, y0+6, tw, 13, 6.5, uText, 0.9)
+		c.Text(x0+13, y0+12.5, "▶ "+tag, gfx.Small, uBG, gfx.Left|gfx.Mid)
 	}
 	if a.pui.dataZoom { // 0.18.3: the encoder is zooming
 		c.RoundRect(x0+w-50, y0+6, 42, 13, 6.5, shLime, 0.9)
@@ -1895,8 +1904,7 @@ func (a *app) drawTrim(c *gfx.Canvas) {
 		cutShow(1, k2key, k2n, nil)
 		cutShow(2, a.trimKey(i, "out"), (s.Out-v0)/z, &markLine{x0 + 8, y0 + 16, x0 + w - 8, y0 + 16, true})
 	}
-	dm := map[bool]string{false: "DATA: PLAYHEAD (PUSH: ZOOM)", true: "DATA: ZOOM (PUSH: PLAYHEAD)"}[a.pui.dataZoom]
-	a.uiBottom(c, dm+"  ·  PAD PLAYS FROM ▶  ·  SHIFT + PUSH: ALL")
+	a.uiBottom(c, map[bool]string{false: "DATA: PLAYHEAD  ·  PUSH: ZOOM  ·  PAD: FROM ▶", true: "DATA: ZOOM  ·  PUSH: PLAYHEAD  ·  SHIFT + PUSH: ALL"}[a.pui.dataZoom])
 }
 
 // a moved marker holds a following view this long
@@ -2265,9 +2273,11 @@ func (a *app) recInPadColour() (byte, byte, byte) {
 // trimPH (0.18.3): TRIM's playhead for the picked pad (it starts at IN on a new pad)
 func (a *app) trimPH() float64 {
 	i := a.padSel()
+	s := a.pslot(i)
 	if a.pui.phSlot != i+1 {
-		a.pui.ph, a.pui.phSlot = a.pslot(i).In, i+1
+		a.pui.ph, a.pui.phSlot, a.pui.trigPH = s.In, i+1, false
 	}
+	a.pui.ph = math.Max(s.In, math.Min(s.Out, a.pui.ph)) // 0.18.5: it stays between IN and OUT
 	return a.pui.ph
 }
 
@@ -2292,22 +2302,49 @@ func (a *app) trimData(d int) {
 		a.util.shiftUsed = true
 		step = float64(d) / math.Max(1, a.padTaken(i)*48000)
 	}
-	ph = math.Max(0, math.Min(1, ph+step))
-	a.pui.ph = ph
+	s := a.pslot(i)
+	ph = math.Max(s.In, math.Min(s.Out, ph+step)) // 0.18.5: never past IN or OUT
+	a.pui.ph, a.pui.trigPH = ph, true
 	if ph < v0 || ph > v0+z { // keep it in sight
 		a.pui.pan, a.pui.panOn, a.pui.follow = math.Max(0, math.Min(1-z, ph-z/2)), z < 1, false
 	}
 }
 
-// trimPlayFrom (0.18.3): seconds past IN the pad plays from on TRIM: the playhead, when it sits
-// inside IN..OUT (0: from IN, as ever)
+// trimPlayFrom (0.18.3; 0.18.5: what was touched last): where the pad plays from on TRIM, in
+// seconds past IN. The encoder moved last: the playhead. K3 (OUT) last: the last second up to
+// OUT, to hear the cut. K1 (IN) last, or nothing yet: from IN, as ever (0).
 func (a *app) trimPlayFrom(i int) float64 {
-	if a.smp.view != smpShaper || a.pui.page != pageTrim || a.pui.phSlot != i+1 {
+	if a.smp.view != smpShaper || a.pui.page != pageTrim {
 		return 0
 	}
 	s := a.pslot(i)
-	if s.Rev || a.pui.ph <= s.In || a.pui.ph >= s.Out {
+	if s.Rev {
 		return 0
 	}
-	return (a.pui.ph - s.In) * a.padTaken(i)
+	switch src, _ := a.trimTrig(i); src {
+	case trigPlayhead:
+		return math.Max(0, (a.trimPH()-s.In)*a.padTaken(i))
+	case trigEnd:
+		return math.Max(0, (s.Out-s.In)*a.padTaken(i)-trimEndPreview)
+	}
+	return 0
+}
+
+const trimEndPreview = 1.0 // 0.18.5: seconds of the end K3 plays up to OUT
+
+const (
+	trigIn = iota
+	trigEnd
+	trigPlayhead
+)
+
+// trimTrig (0.18.5): what the pad plays from on TRIM, and its tag for the screen
+func (a *app) trimTrig(i int) (int, string) {
+	switch {
+	case a.pui.phSlot == i+1 && a.pui.trigPH:
+		return trigPlayhead, "PLAYHEAD"
+	case a.pui.trimOut && a.pui.trimSet:
+		return trigEnd, "END 1 S"
+	}
+	return trigIn, "IN"
 }
