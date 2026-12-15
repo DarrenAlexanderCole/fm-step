@@ -153,7 +153,7 @@ CHOP opens the pad picked (also a tap on CHOP in PATTERNS; CHOP + pad there copi
 | EQ | K1 LOW · K2 MID · K3 HIGH · SHIFT: their frequencies (the track's EQ is its own, as on the instruments) |
 | DATA (ENV) | 0.13.4: **zooms the wave** on the point of the knob turned last (ATTACK, DECAY or RELEASE), which stays put on screen · SHIFT + DATA moves the view · PUSH: the whole sound. The knobs never zoom by themselves |
 | Left / right | ENV: ONE SHOT / GATE / LOOP / 1SHOT LOOP (a hit starts it looping, the next hit stops it) · TRIM / TUNE: pages · effect pages: page before / after |
-| TRIM | **left: the CUT editor (RTS on this pad)** · the CUT knobs (0.15.8): **K1 IN · K2 ZOOM (SHIFT: scroll) · K3 OUT**, pointing into the view, SHIFT + K1 / K3 fine · **DATA moves the playhead** ▶ (SHIFT + DATA: a sample); **the pad plays from it** · **PUSH**: DATA zooms around the playhead instead (ZOOM chip), PUSH again: back · **SHIFT + PUSH: the whole sound** · SHIFT + RIGHT: SNAP to zero crossings · DATA never moves IN / OUT (0.18.3) |
+| TRIM | **left: the CUT editor (RTS on this pad)** · the CUT knobs (0.15.8): **K1 IN · K2 ZOOM (SHIFT: scroll) · K3 OUT**, pointing into the view, SHIFT + K1 / K3 fine · **DATA moves the playhead** ▶ (SHIFT + DATA: a sample), always between IN and OUT · **the pad plays from what you touched last** (0.18.5): K1 → from IN, K3 → the last second up to OUT, DATA → from the playhead; the ▶ tag says which · **PUSH**: DATA zooms around the playhead instead (ZOOM chip), PUSH again: back · **SHIFT + PUSH: the whole sound** · SHIFT + RIGHT: SNAP to zero crossings · DATA never moves IN / OUT (0.18.3) |
 | ENV: VOICES and choke (0.16.1) | **SHIFT + K1 VOICES**: MONO or POLY 2 / 4 / 8 · in a mute group, **SHIFT + left** the pad's role: BOTH, **MASTER** (cuts the group, never cut: a closed hat) or **RECEIVE** (cut by the group, never cuts: an open hat) |
 | KEY (0.9.52) | the pad's sound across the 16 pads as keys (chords too; SEQ RECORD records them) · **PUSH: keep as keys on the track** (its pads play them everywhere) · **SHIFT + pad: tune the pad to that key** · K1 OCTAVE · K2 SCALE (CHROMATIC / the project's KEY) · K3 ROOT (the sound's note) |
 | FILTER (0.9.50) | K1 HIGH PASS · K2 LOW PASS · K3 DEPTH · SHIFT: MOD (K1 TYPE: CHORUS, FLANGER, PHASER, TREMOLO, VIBRATO · K2 RATE · K3 AMOUNT; MOD is heard only once you turn AMOUNT up) |
@@ -178,7 +178,7 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 | Family | Engines | What |
 |---|---|---|
 | **PLAITS** | 0–23 | Mutable Instruments' 24 Plaits models (VA + FILTER to HI-HAT) |
-| **REDUX** | 24–43 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8, MFRK, BS2, NYMF, REV2, SUP6 |
+| **REDUX** | 24–49 | the instruments rebuilt from their manuals: NERD, 99OB, THUD, FBOX, SM23, MOD26, FM, WAVY, JUNE, SB37, IMPAC, X999, HEXD, FARM, OPX8, MFRK, BS2, NYMF, REV2, SUP6, WPST, OPSX, BFRG, STRX, JP08, LYRA |
 | **OGFM** | to come | FM-STEP's own original synths (COMING until the first one) |
 
 **K1** runs through the family's engines.
@@ -207,6 +207,8 @@ Tracks 1–8 are synth tracks, and each can play any engine. The engines come in
 **OPX8** (0.17.0, after the Yamaha MODX's FM-X). VOICE: ALGORITHM (32 of the 88) · FEEDBACK (OP 8) · BRIGHT · SHIFT: FILTER (left low-pass, right high-pass). Layers: OP 1+2, 3+4, 5+6, 7+8 (both LEVELs, then the RATIOs on K3 and SHIFT), FORM (SINE / ALL / ODD / RES, SKIRT, RES; SHIFT: which operators), MOD EG (the modulators' envelope; the carriers follow the AMP page).
 
 **MFRK, BS2, NYMF, REV2, SUP6** (0.18.0, after the Arturia MiniFreak, Novation Bass Station II, Dreadbox Nymphes, Sequential Prophet Rev2 and UDO Super 6): each has its filter on VOICE (cutoff, resonance, envelope amount; SHIFT + K3 its own extra) and its panel's sections as OSCILLATOR layers, with every SHIFT knob on K3; the line under each instrument's name says what it is. MFRK's oscillator TYPE is SHIFT + K3 on OSC 1 and OSC 2.
+
+**WPST, OPSX, BFRG, STRX, JP08, LYRA** (0.19.0, after the Cre8audio West Pest, Korg opsix, Erica Synths Bullfrog Drums and SYNTRX II, Roland JP-08 and SOMA Lyra-8). BFRG is a drum machine like SM23 (the sound is the piece); the others are synths with their sections as OSCILLATOR layers and every SHIFT knob on K3. OPSX: each OP layer's SHIFT + K3 is the operator's MODE (FM, RING, FILTER, FILTER FM, FOLD …). LYRA's MOD DELAY is the track's DELAY send.
 
 **JUNE** (0.16.8, after the Roland Juno-60; its track shows JUNE). Sliders read 0–10 as on the Juno's panel, so its manual's patch charts can be dialled straight in. There's one envelope, as on the Juno: the **AMP page** shapes both the VCF and (VCA ENV) the volume. The chorus works in stereo after the track's EQ.
 

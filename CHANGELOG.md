@@ -2,6 +2,92 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.19.3 — The last eight PLAITS pictures: all 24 done (14 Dec 2026)
+
+- **ADDITIVE**: the 24 harmonics as organ pipes, as loud as Plaits' own formula makes them, the
+  peak marked; the wave they add up to.
+- **SPEECH**: a mouth shaping the vowel (A E I O U), or saying the word, with the word itself big:
+  Plaits' five banks of real words (colours, numbers, letters, NATO, synth words) and the ones
+  after it; the vowel's formants, shifted by TIMBRE.
+- **SWARM**: eight sawtooth birds in flight at their pitches, flickering as their grains fire,
+  trails as long as the grains; the eight pitches on a ladder.
+- **PARTICLE**: a night sky of dust, each speck a soft haze or a ringing streak, as MORPH sets.
+- **STRING**: the string between its bridges, plucked into a sharp or round shape, then ringing,
+  stiffer as HARMONICS turns; how long it rings under it.
+- **BASS DRUM**: the kick from the front, swelling on each hit, beside its wave: the pitch drop,
+  the decay, the drive's flat tops.
+- **SNARE**: the head from above, its vibration patterns lit as TIMBRE mixes them, and the wires
+  underneath buzzing.
+- **HI-HAT**: two cymbals, apart as far as MORPH opens them (CLOSED to OPEN), shimmering with metal
+  glints or a mist of noise; the high-pass.
+
+## 0.19.2 — Eight more PLAITS pictures (14 Dec 2026)
+
+- **PHASE DIST**: a clock face whose marks bunch where the bent clock reads the sine, the bend
+  itself, and the wave it gives.
+- **DX7 BANK A / B / C**: the patch itself, read from Plaits' 96 DX7 patches. The cartridge's 32
+  slots; the algorithm as a constellation (carriers on the horizon, modulators above, each star as
+  bright as its operator's level, with its ratio); the first carrier's envelope at MORPH's stretch.
+- **WAVE TERRAIN**: the landscape as a heat map (Plaits' own formulas and wavetables), the circle
+  you walk on it, the walker, and the wave the walk gives.
+- **STRING MACHINE**: the chord's notes as strings, drawn in the registration's teeth, split into
+  three shimmering copies by the ensemble; the 8' 4' 2' drawbars.
+- **CHIPTUNE**: pixels. The arpeggio as a piano roll, stepping on with each note, the bass under it,
+  and the synced square as stairs.
+- **GRANULAR**: the grains firing once per cycle of the note in two formant lanes, and the spectrum
+  with its two humps.
+- Eight models are left: ADDITIVE, SPEECH, SWARM, PARTICLE, STRING and the three drums.
+
+## 0.19.1 — PLAITS pictures, and what each knob does (14 Dec 2026)
+
+- A Plaits model's VOICE page has a new frame. The top line: the model, what it is, and a map of
+  the 24 models. The bottom line, over each knob: what that knob does on this model, with its
+  value (CHORD MINOR 7, INVERSION 6 / 20, CLOCK 880 HZ, RATIO 1 : 2.00). Turning a knob lights its
+  words and its H / T / M tags in the picture.
+- Eight models have their own moving pictures, drawn from Plaits' own maths:
+  - **VA + FILTER**: the wave through the real filter, and the filter's curve over the harmonics.
+  - **ANALOG**: the two oscillators, their sum, and two clock hands apart by the detune.
+  - **WAVESHAPER**: the triangle, the shaper's curve, the folded wave with a spark at each fold.
+  - **2-OP FM**: a flower whose petals are the ratio and their depth the index; the wave out.
+  - **WAVETABLE**: the bank's 64 real waves as a grid, the cursor, the wave that plays.
+  - **CHORDS**: a keyboard with the five voices lit and named; drawbars or the wave.
+  - **NOISE**: the held noise as steps, the clock as ticks, the filter LP > BP > HP.
+  - **MODAL**: the struck bar bending in its modes, the mallet, the modes by material.
+- The other 16 models show their legends and the dot field, until their pictures come.
+
+## 0.19.0 — Six more for REDUX, each with its own picture (14 Dec 2026)
+
+- **WPST**, after the Cre8audio West Pest (engine 44): a wavefolder of up to 6 folds into a
+  vactrol-style low-pass gate whose tail darkens as it closes, through-zero FM, the multi-tool
+  (decay, LFO, random, key) into the fold. Its picture: the folded wave as a ribbon behind a gate
+  that opens with each note.
+- **OPSX**, after the Korg opsix (45): six operators, all 40 algorithms and ALG FB, and each
+  operator's MODE: FM (also SAW3 and LOFI), RING, FILTER LP / BP / HP / NOISE, FILTER FM and FOLD.
+  Its picture: an orrery, the operators orbiting the output, drawn by their modes.
+- **BFRG**, after the Erica Synths Bullfrog Drums (46): its seven sample voices (kick, snare, tom,
+  clap, metal, hat, cymbal) as synthesised stand-ins that still take the Bullfrog's sample controls
+  (PITCH as speed, START, LOOP, REVERSE, the DJ filter). Its picture: a pond; every hit a stone.
+- **STRX**, after the Erica Synths SYNTRX II and the Synthi AKS (47): three oscillators, ring mod,
+  HPF into LPF, the looping trapezoid envelope, seven matrix routes on knobs, DRIFT. Its picture:
+  the pin matrix with pulses running along the routes, a Lissajous scope and the trapezoid.
+- **JP08**, after the Roland JP-08 / Jupiter-8 (48): two VCOs with CROSS MOD and SYNC, the HPF,
+  the 12 / 24 dB VCF, ENV-1, the LFO with delay. Its picture: the planet Jupiter, its bands the
+  VCOs, the Great Red Spot the filter, moons at the LFO rate.
+- **LYRA**, after the SOMA Lyra-8 (49): each note a Lyra pair with SHARP, MOD from the next pair
+  (OPEN or LOOP), the HYPER LFO or total feedback, the sensor envelope with HOLD, distortion.
+  Its picture: a lyre's eight strings, cross-linked by glowing threads.
+- REDUX now holds 26 instruments. Where a manual gives no values, the ranges are ours; BFRG's
+  sounds stand in for samples, LYRA's MOD DELAY is the track's DELAY send.
+
+## 0.18.5 — TRIM: the pad plays from what you touched last (14 Dec 2026)
+
+- **The pad follows the control you touched last.** After K1 (IN) it plays from IN; after K3
+  (OUT) it plays the last second up to OUT, so you hear the cut; after the encoder it plays from
+  the playhead. In 0.18.3 it always went to the playhead once it had been moved, even while you
+  were setting IN and OUT. A tag at the top left says which: ▶ IN, ▶ END 1 S or ▶ PLAYHEAD.
+- **The playhead stays between IN and OUT**, however fast the encoder turns, and comes along when
+  IN or OUT is moved past it. It's dimmed when the pad isn't playing from it.
+
 ## 0.18.4 — Track colours that stand apart (14 Dec 2026)
 
 - The 16 track colours ran round the colour wheel in order, and tracks 9-16 were lighter copies

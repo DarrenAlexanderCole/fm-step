@@ -24,7 +24,7 @@ func TestTrimDataPlayhead(t *testing.T) {
 	if s.In != in || s.Out != out {
 		t.Fatalf("DATA moved IN/OUT: %v %v", s.In, s.Out)
 	}
-	if ph := a.trimPH(); ph <= in || ph >= out {
+	if ph := a.trimPH(); ph <= in || ph > out {
 		t.Fatalf("playhead %v: want it moved from IN into the sound", ph)
 	}
 	ph := a.trimPH()
@@ -57,5 +57,42 @@ func TestTrimDataPlayhead(t *testing.T) {
 	a.shift = false
 	if a.trimZoom() != 1 {
 		t.Fatalf("SHIFT + PUSH: zoom %v, want all", a.trimZoom())
+	}
+}
+
+// 0.18.5: the pad plays from what was touched last: IN (K1), the last second up to OUT (K3), or
+// the playhead (DATA); the playhead never leaves IN..OUT.
+func TestTrimTriggerFollowsLastTouched(t *testing.T) {
+	a := testApp()
+	a.dsp = &dsp{in: &padLvlWC{}}
+	a.smp.view, a.pui.page, a.smp.ask = smpShaper, pageTrim, -1
+	i := a.padSel()
+	s := a.pslot(i)
+	s.Path, s.In, s.Out, s.Len = "x.wav", 0.2, 0.8, 10.0
+	a.pui.zoom = 1
+	if off := a.trimPlayFrom(i); off != 0 {
+		t.Fatalf("nothing touched: plays from %v, want IN", off)
+	}
+	for k := 0; k < 50; k++ { // fast: accelerates, would run off the end
+		a.trimData(1)
+	}
+	if ph := a.trimPH(); ph > s.Out+1e-9 {
+		t.Fatalf("playhead %v past OUT %v", ph, s.Out)
+	}
+	a.pui.ph = 0.5
+	if off := a.trimPlayFrom(i); off < 2.99 || off > 3.01 {
+		t.Fatalf("encoder last: plays from %v s, want 3 (the playhead)", off)
+	}
+	a.trimSet(false, 0.25) // K1 moved IN
+	if off := a.trimPlayFrom(i); off != 0 {
+		t.Fatalf("K1 last: plays from %v, want IN", off)
+	}
+	a.trimSet(true, 0.75) // K3 moved OUT: the last second of IN..OUT (5 s long)
+	if off := a.trimPlayFrom(i); off < 3.99 || off > 4.01 {
+		t.Fatalf("K3 last: plays from %v s, want 4 (1 s before OUT)", off)
+	}
+	a.trimSet(false, 0.6) // IN moved past the playhead: it comes along
+	if ph := a.trimPH(); ph < s.In {
+		t.Fatalf("playhead %v left behind IN %v", ph, s.In)
 	}
 }

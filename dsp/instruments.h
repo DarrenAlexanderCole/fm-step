@@ -18,7 +18,7 @@
 // envelope already applied.
 #pragma once
 
-static const int kInstBase = 24, kInstCount = 20;
+static const int kInstBase = 24, kInstCount = 26;
 static const int kJune = 8;  // 0.16.8
 // 0.17.0: instruments that run their own envelope to the end, like DRUM (no chorus; the voice
 // ends when it sets iv.done): see InstPerc
@@ -445,6 +445,12 @@ struct InstParams {
 #include "inst_nymf.h"
 #include "inst_rev2.h"
 #include "inst_sup6.h"
+#include "inst_wpst.h"
+#include "inst_opsx.h"
+#include "inst_bfrg.h"
+#include "inst_strx.h"
+#include "inst_jp08.h"
+#include "inst_lyra.h"
 // WIRE:include end
 static float g_inst_last[kTracks];  // the track's last played pitch (glide source)
 static double g_inst_time = 0;      // 0.14.4: seconds since start (NERD's tonewheels turn all the time)
@@ -493,6 +499,12 @@ static void InstNoteOn(InstVoice& iv, int kind, int t, int note, float vel, bool
     case 17: NYMFNoteOn(iv, note, vel, legato, restart); break;
     case 18: REV2NoteOn(iv, note, vel, legato, restart); break;
     case 19: SUP6NoteOn(iv, note, vel, legato, restart); break;
+    case 20: WPSTNoteOn(iv, note, vel, legato, restart); break;
+    case 21: OPSXNoteOn(iv, note, vel, legato, restart); break;
+    case 22: BFRGNoteOn(iv, note, vel, legato, restart); break;
+    case 23: STRXNoteOn(iv, note, vel, legato, restart); break;
+    case 24: JP08NoteOn(iv, note, vel, legato, restart); break;
+    case 25: LYRANoteOn(iv, note, vel, legato, restart); break;
   }
 // WIRE:noteon end
   if (kind == kJune && !legato) g_june_t0[t] = g_inst_time;  // the DELAY works only non-legato (manual p19)
@@ -1337,6 +1349,12 @@ static void InstRender(InstVoice& iv, const InstParams& P, int note, float vel, 
   case 17: NYMFRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
   case 18: REV2Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
   case 19: SUP6Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 20: WPSTRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 21: OPSXRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 22: BFRGRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 23: STRXRender(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 24: JP08Render(iv, P, note, vel, l0, lvl, gate, out, n); break;
+  case 25: LYRARender(iv, P, note, vel, l0, lvl, gate, out, n); break;
 // WIRE:render end
   }
   iv.t += n * dtS;
@@ -1366,7 +1384,7 @@ static inline float DelayRead(const float* b, int len, int w, float d) {  // d s
 }
 
 // 0.17.0: which instruments run their own envelope to the end (DRUM, and the drum machines after it)
-static inline bool InstPerc(int kind) { return kind == 4 || kind == 10 || kind == 11 || kind == 12 || kind == 13; }
+static inline bool InstPerc(int kind) { return kind == 4 || kind == 10 || kind == 11 || kind == 12 || kind == 13 || kind == 22; }
 
 // 0.16.8 JUNE's chorus, on the track after its EQ (stereo: the manual says to use both outputs, p24).
 // The manual gives only OFF / I / II and "II is stronger than I"; the rates (I 0.5 Hz, II 0.83 Hz),
