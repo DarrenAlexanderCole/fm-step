@@ -254,7 +254,8 @@ var projectMenu = []menuItem{
 	}},
 	{"UNDO", false, (*app).utilUndo},
 	{"OUTPUT CHECK  ·  7 STEPS OF 90 S", false, (*app).ioCheckStart},
-	{"EXPORT  ·  PROJECT FOLDER", false, (*app).utilExport}, // 0.16.4 (export.go)
+	{"EXPORT  ·  PROJECT FOLDER", false, (*app).utilExport},       // 0.16.4 (export.go)
+	{"EXPORT  ·  STOCK MPC PROJECT", false, (*app).utilExportMPC}, // 0.20.1 (xpj.go)
 }
 
 // utilMenuData: DATA turn in the menu

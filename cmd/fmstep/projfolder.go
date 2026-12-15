@@ -295,6 +295,13 @@ func (a *app) projWriteFolder(dir string, file []byte, copies []projCopy, readme
 	if readme != "" {
 		writeAtomic(filepath.Join(dir, "README.txt"), []byte(readme), false)
 	}
+	a.projCopyAsync(dir, copies, done)
+	return nil
+}
+
+// projCopyAsync: the copies, off the UI loop, one folder at a time; done says
+// how it went (0.20.1: the stock MPC export copies this way too)
+func (a *app) projCopyAsync(dir string, copies []projCopy, done func(copied, missing int, mb float64)) {
 	logf := a.log
 	projCopying.busy.Add(1)
 	go func() {
@@ -327,7 +334,6 @@ func (a *app) projWriteFolder(dir string, file []byte, copies []projCopy, readme
 			done(copied, missing, float64(bytes)/1e6)
 		}
 	}()
-	return nil
 }
 
 const projReadme = `FM-STEP project: %s

@@ -2,6 +2,18 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.20.1 — Export to the stock MPC (15 Dec 2026)
+
+- **EXPORT · STOCK MPC PROJECT** (PROJECT menu) writes `FMSTEP/EXPORT/<NAME> MPC/`: `<NAME>.xpj`
+  and `<NAME>_[ProjectData]/` with the WAVs, laid out as the MPC Sample's own software saves a project
+  (firmware 1.3.0.12). It is built from a project the MPC saved, changing only what FM-STEP fills in.
+- Each sample track (9–16) with pads becomes a drum track. Pad A01–H16 is the MPC's pad 1–128. A chop
+  stays a slice of one WAV. Tune, level, pan, mute group and voices come along.
+- Each pattern with notes on those tracks becomes a sequence (A1, A2…) at the project's tempo, with
+  velocity, gate, swing and micro timing. 12-step patterns become a bar of 3/4.
+- KEY notes get pads of their own at the top of the program, each tuned to its note.
+- Not yet: synth tracks (bounce to audio is next), pad envelopes, pad FX, reverse, the song.
+
 ## 0.20.0 — A project is a folder (15 Dec 2026)
 
 - **SAVE writes the project to its own folder**, `FMSTEP/PROJECTS/<its name>/`:
