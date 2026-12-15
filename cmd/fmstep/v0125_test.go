@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"fmstep/internal/controls"
-	"fmstep/internal/seq"
 )
 
 // 0.12.5: SAVE keeps the project and its samples; NAME PROJECT names it;
@@ -65,11 +64,11 @@ func TestProjectWithSamples(t *testing.T) {
 	if a.sq.projSlot != 1 {
 		t.Fatalf("slot %d", a.sq.projSlot)
 	}
-	path := seq.SlotPath(a.projectsDir(), 1)
-	cardQuiet()
-	kb, err := os.ReadFile(kitSide(path))
-	if err != nil || !strings.Contains(string(kb), "take 004") || strings.Count(string(kb), `"path"`) != 3 {
-		t.Fatalf("project's samples: %v %s", err, kb)
+	// 0.20.0: in the project's folder, the take copied in
+	projWait(t)
+	f, err := projReadFile(projFileIn(filepath.Join(sd, "FMSTEP", "PROJECTS", "DUB")))
+	if err != nil || !strings.Contains(string(f.Kit), "mixtape/take 004") || strings.Count(string(f.Kit), `"path"`) != 3 {
+		t.Fatalf("project's samples: %v %+v", err, f)
 	}
 	// clear for a new one
 	out.Reset()

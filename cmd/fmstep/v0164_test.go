@@ -34,9 +34,11 @@ func TestExportProjectFolder(t *testing.T) {
 	for i := 0; exportRun.busy.Load() && i < 200; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
+	projWait(t)
 	a.exportTick()
 	dir := filepath.Join(sd, "FMSTEP", "EXPORT", "DUB SUB")
-	for _, f := range []string{"project.json", "kit.json", "README.txt", "samples/take 001.wav", "samples/take 001 2.wav"} {
+	// 0.20.0: the same folder a save makes
+	for _, f := range []string{"DUB SUB.fmstep", "README.txt", "mixtape/take 001.wav", "samples/take 001.wav"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Fatalf("no %s: %v", f, err)
 		}
@@ -44,17 +46,16 @@ func TestExportProjectFolder(t *testing.T) {
 	if !strings.Contains(a.status, "1 SAMPLES NOT FOUND") {
 		t.Fatalf("said %q", a.status)
 	}
-	// the takes go; the exported kit still loads, from its folder
+	// the takes go; the exported project still opens whole, from its folder
 	os.Remove(t1)
 	os.Remove(t2)
-	b, _ := os.ReadFile(filepath.Join(dir, "kit.json"))
-	if strings.Contains(string(b), sd) {
-		t.Fatalf("kit.json keeps card paths:\n%s", b)
+	_, kit, missing, err := projUnpack(projFileIn(dir))
+	if err != nil || missing != 1 { // only the one that was never there
+		t.Fatalf("missing %d err %v", missing, err)
 	}
-	if !a.kitApply(b) {
-		t.Fatal("kit.json doesn't load")
+	if !a.kitApply(kit) {
+		t.Fatal("its pads don't load")
 	}
-	a.kitFromFolder(filepath.Join(dir, "kit.json"))
 	for i := 0; i < 3; i++ {
 		if _, err := os.Stat(a.pslot(a.slotIdx(i)).Path); err != nil {
 			t.Fatalf("pad %d: %v", i+1, err)
@@ -71,10 +72,10 @@ func TestExportProjectFolder(t *testing.T) {
 	}
 	found := false
 	for _, e := range a.pui.bents {
-		found = found || (e.kit && e.name == "kit.json")
+		found = found || (e.proj && e.name == "DUB SUB.fmstep")
 	}
 	if !found {
-		t.Fatalf("kit.json not listed: %+v", a.pui.bents)
+		t.Fatalf("the project not listed: %+v", a.pui.bents)
 	}
 	// a second export of the same name goes next to it
 	a.utilExport()

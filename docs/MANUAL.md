@@ -3,7 +3,7 @@
 **A synth and sampler groovebox for the Akai MPC Sample.**
 FM-STEP is where live performance meets the kinetic energy of the sample-based producer's loop.
 
-This manual describes **v0.19.3**. Tracks 1–8 are synth tracks, and each plays any engine: **SHIFT + K1** on the INSTRUMENT page picks the family. **PLAITS** is Mutable Instruments' 24 models; **REDUX** is twenty-six instruments rebuilt from their originals' manuals (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7, the 3rd Wave, the Juno-60, the Subsequent 37, four drum machines, the MODX's FM-X, the MiniFreak, the Bass Station II, the Nymphes, the Prophet Rev2, the Super 6, the West Pest, the opsix, the Bullfrog Drums, the SYNTRX II, the JP-08 and the Lyra-8), each with its own picture; **OGFM** is for FM-STEP's own synths, to come. Tracks 9–16 are the sampler, rebuilt for live capture in 0.15.5–0.16.5: RTS cuts land on the hit, one set of CUT knobs is used everywhere, MAKE chops a sound on its hits, pads have VOICES and choke roles, SAMPLE IN can start on the bar or the hit, and EXPORT saves a project as a folder that travels. Since then a pad's LEVEL can be automated, TRIM has a playhead the pad plays from, the 16 track colours stand apart, and every PLAITS model draws its own picture that says what each knob does on it.
+This manual describes **v0.20.0**. Tracks 1–8 are synth tracks, and each plays any engine: **SHIFT + K1** on the INSTRUMENT page picks the family. **PLAITS** is Mutable Instruments' 24 models; **REDUX** is twenty-six instruments rebuilt from their originals' manuals (Nord organs, the OB-X8, a Minitaur-style bass, the Fusebox, the Pulsar-23, the ARP 2600, the DX7, the 3rd Wave, the Juno-60, the Subsequent 37, four drum machines, the MODX's FM-X, the MiniFreak, the Bass Station II, the Nymphes, the Prophet Rev2, the Super 6, the West Pest, the opsix, the Bullfrog Drums, the SYNTRX II, the JP-08 and the Lyra-8), each with its own picture; **OGFM** is for FM-STEP's own synths, to come. Tracks 9–16 are the sampler, rebuilt for live capture in 0.15.5–0.16.5: RTS cuts land on the hit, one set of CUT knobs is used everywhere, MAKE chops a sound on its hits, pads have VOICES and choke roles, SAMPLE IN can start on the bar or the hit, and EXPORT saves a project as a folder that travels. Since then a pad's LEVEL can be automated, TRIM has a playhead the pad plays from, the 16 track colours stand apart, every PLAITS model draws its own picture that says what each knob does on it, and each project is a folder of its own.
 
 This manual has four parts: **getting started** (install, the boot menu, help, leaving), **a first session** (a guided tour of the whole instrument, in the order you'd show it to someone), **the complete controls reference**, and **safety and troubleshooting**.
 
@@ -234,9 +234,15 @@ Turn on RACK › GLOBAL › **USB LINK** and open **http://192.168.155.1:8080** 
 
 - Sessions save themselves (every 30 s and on exit).
 - **SHIFT + SAMPLE SELECT** opens **Sounds** (banks A–D) for the selected track: pad = load, **hold SAMPLE RECORD + pad = save**.
-- **SHIFT + pad 16 (PROJECT)** opens the **PROJECT** menu: SAVE (the project **and its samples**), NAME PROJECT, PROJECT SLOTS, NEW PROJECT (clear the samples or keep them), CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO, EXPORT. DATA picks, PUSH does it.
-- **EXPORT · PROJECT FOLDER** writes the project to `FMSTEP/EXPORT/<its name>`: the patterns and sounds (`project.json`), the pads (`kit.json`) and a copy of every WAV the pads use in `samples/`, so it travels and survives deleting takes. It copies in the background while you play. To bring the pads back, open the folder in SAMPLE SELECT and load its `kit.json`.
-- **PROJECT SLOTS** holds 16 projects: pad = load (its samples too), hold SAMPLE RECORD + pad = save.
+- **SHIFT + pad 16 (PROJECT)** opens the **PROJECT** menu: SAVE (the project **and its samples**), NAME PROJECT, PROJECT SLOTS, OPEN PROJECT, NEW PROJECT (clear the samples or keep them), CLEAR PATTERN, CLEAR AUTOMATION, SAVE KIT, LOAD KIT, UNDO, EXPORT. DATA picks, PUSH does it.
+- **A project is a folder** (0.20.0), `FMSTEP/PROJECTS/<its name>/`:
+  - `<name>.fmstep`: the project itself. Every track's instrument and all its settings, the patterns and their automation, the song, the mixer and rack, and the pads (which sample, chops, trims, envelopes, groups). It is small and opens on its own.
+  - `samples/` and `mixtape/`: a copy of every sample and MIXTAPE take the pads use, so deleting a take never breaks the project.
+  - SAVE copies a sample in the first time the project uses it, in the background while you play; later saves only rewrite the `.fmstep`. Nothing in the folder is ever deleted.
+  - Copy the whole folder to carry everything, or only the `.fmstep` to carry the control information: on the card it was made on, it still finds its samples where they came from; anywhere else those pads show as missing.
+- **OPEN PROJECT** opens SAMPLE SELECT on `FMSTEP > PROJECTS`; a project shows in lime, and the right button opens it. Any `.fmstep` opens this way, wherever it is on the card.
+- **PROJECT SLOTS** holds 16 projects: pad = load (its samples too), hold SAMPLE RECORD + pad = save. Each slot points at a project folder; a project saved to a second slot, or a different project with the same name, gets a folder of its own (`NAME 2`). Slots saved before 0.20.0 still load, and become folders when saved again.
+- **EXPORT · PROJECT FOLDER** writes the same folder to `FMSTEP/EXPORT/<its name>`, a copy that stays as it is. Folders exported before 0.20.0 still load their pads from their `kit.json`.
 - The other **SHIFT + pad** shortcuts follow the MPC's pad labels (half / double pattern, half / double tempo, record quantize, time correct, trim…): see the shortcuts table in Part 3.
 
 ---
@@ -273,7 +279,8 @@ Delete `FMSTEP/ENABLE` (FM-STEP stays off, your projects stay), delete the `auto
 | `autorun/` | HS Boot, the boot menu (its licence and notices in `autorun/boot/`) |
 | `autorun/os/fm-step/` | FM-STEP's entry in the menu |
 | `FMSTEP/bin/` | FM-STEP's programs |
-| `FMSTEP/user/` | your projects and sounds |
+| `FMSTEP/PROJECTS/` | your projects, a folder each (0.20.0) |
+| `FMSTEP/user/` | your sounds, the session and the project slots |
 | `FMSTEP/samples/` | put your own WAVs here to chop them |
 | `FMSTEP/MIXTAPE/` | MIXTAPE recordings |
 | `FMSTEP/logs/` | logs |
