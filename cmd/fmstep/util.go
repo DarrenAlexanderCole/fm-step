@@ -234,6 +234,12 @@ var projectMenu = []menuItem{
 	{"SAVE  ·  THE PROJECT AND ITS SAMPLES", false, (*app).utilSave},
 	{"NAME PROJECT", false, (*app).nameStart},
 	{"PROJECT SLOTS  ·  LOAD", false, func(a *app) { a.setMode(modeProject); a.paintPads() }},
+	{"OPEN PROJECT  ·  FMSTEP > PROJECTS", false, func(a *app) { // 0.20.0: any project folder
+		a.samplerOpen(smpTape)
+		os.MkdirAll(a.projRoot(), 0755)
+		a.pui.bdir, a.pui.bidx, a.pui.bjump = a.projRoot(), 0, false
+		a.browseScan()
+	}},
 	{"NEW PROJECT  ·  CLEAR SAMPLES", true, (*app).utilNewEmpty},
 	{"NEW PROJECT  ·  KEEP SAMPLES", true, (*app).utilNew},
 	{"CLEAR PATTERN", true, (*app).utilClearPattern},
@@ -248,7 +254,8 @@ var projectMenu = []menuItem{
 	}},
 	{"UNDO", false, (*app).utilUndo},
 	{"OUTPUT CHECK  ·  7 STEPS OF 90 S", false, (*app).ioCheckStart},
-	{"EXPORT  ·  PROJECT FOLDER", false, (*app).utilExport}, // 0.16.4 (export.go)
+	{"EXPORT  ·  PROJECT FOLDER", false, (*app).utilExport},       // 0.16.4 (export.go)
+	{"EXPORT  ·  STOCK MPC PROJECT", false, (*app).utilExportMPC}, // 0.20.1 (xpj.go)
 }
 
 // utilMenuData: DATA turn in the menu
@@ -272,6 +279,7 @@ func (a *app) utilMenuPush() {
 func (a *app) utilSave() {
 	n := a.sq.projSlot
 	if n < 1 { // 0.12.5: never saved: the first empty slot
+		a.sq.projNames = a.slotNames() // 0.20.0: as they are on the card (not only once PROJECT SLOTS was seen)
 		for i, nm := range a.sq.projNames {
 			if nm == "" {
 				n = i + 1

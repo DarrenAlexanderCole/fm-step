@@ -80,7 +80,7 @@ func (a *app) utilNewEmpty() {
 	np := seq.New()
 	np.Tracks, np.G = a.proj.Tracks, a.proj.G
 	a.setProject(np)
-	a.sq.projSlot = 0
+	a.sq.projSlot, a.sq.projDir = 0, ""
 	n := a.padsUsed()
 	a.kitReplace([]byte(`{"pads":{}}`))
 	a.sq.projDirty = true

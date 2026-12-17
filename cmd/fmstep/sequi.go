@@ -65,6 +65,7 @@ type seqUI struct {
 	lastSave  time.Time
 	projSlot  int
 	projNames [16]string
+	projDir   string // 0.20.0: the project's folder (FMSTEP/PROJECTS/<name>), once saved or opened
 	previews  []preview
 	flash     [seq.Tracks]time.Time
 	padHit    [padSlots]time.Time // 0.9.32: a pad slot played by the sequence (MUTE: PAD pages)
@@ -314,12 +315,7 @@ func (a *app) setMode(m mode) {
 		a.followPage()
 	}
 	if m == modeProject {
-		for i := range a.sq.projNames {
-			a.sq.projNames[i] = ""
-			if p, err := seq.Load(seq.SlotPath(a.projectsDir(), i+1)); err == nil {
-				a.sq.projNames[i] = p.Name
-			}
-		}
+		a.sq.projNames = a.slotNames() // 0.20.0: folders, or the slot files before
 	}
 	a.dirty = true
 	a.paintPads()
@@ -621,34 +617,25 @@ func (a *app) onProjectPad(i int) {
 	path := seq.SlotPath(a.projectsDir(), n)
 	switch {
 	case a.recHeld:
-		if a.proj.Name == "" || a.proj.Name == "NEW PROJECT" || a.proj.Name == "STARTER GROOVES" {
-			a.proj.Name = strings.ToUpper(wall.now().Format("Jan 2 3:04 PM")) // 0.12.5: unnamed: when it was saved
-		}
-		if err := a.proj.Save(path); err != nil {
-			a.say("SAVE FAILED")
-			a.log("PROJECT_SAVE_FAILED slot=%d err=%v", n, err)
-			return
-		}
-		a.padsInit()
-		kp, sn := kitSide(path), n
-		cio.Write(kp, a.kitJSON(), false, func(err error) { // 0.12.5: and its samples (0.13.1: in the background)
-			if err != nil {
-				a.log("PROJECT_KIT_SAVE_FAILED slot=%d err=%v", sn, err)
-			}
-		})
-		a.sq.projSlot, a.sq.projNames[i] = n, a.proj.Name
-		a.saveSession()
-		a.say(fmt.Sprintf("SAVED TO SLOT %d: %s  ·  %d SAMPLE PADS", n, a.proj.Name, a.padsUsed()))
-		a.log("PROJECT_SAVED slot=%d name=%q pads=%d", n, a.proj.Name, a.padsUsed())
+		a.projSaveSlot(n) // 0.20.0: the project's folder (projfolder.go)
 	case a.sq.eraseHeld:
 		// new project: keep the 8 sounds and globals, clear every pattern
 		a.proj.Save(filepath.Join(a.projectsDir(), "before_new.json"))
 		np := seq.New()
 		np.Tracks, np.G = a.proj.Tracks, a.proj.G
 		a.setProject(np)
-		a.sq.projSlot = 0
+		a.sq.projSlot, a.sq.projDir = 0, ""
 		a.say("NEW PROJECT (SAME SOUNDS). OLD ONE: PROJECTS/BEFORE_NEW")
 	default:
+		if dir, ok := a.slotFolder(n); ok { // 0.20.0: a folder
+			msg, ok := a.projOpen(projFileIn(dir))
+			if ok {
+				a.sq.projSlot = n
+				msg = fmt.Sprintf("LOADED %d: %s", n, msg)
+			}
+			a.say(msg)
+			break
+		}
 		p, err := seq.Load(path)
 		if err != nil {
 			a.say(fmt.Sprintf("SLOT %d IS EMPTY", n))
@@ -658,7 +645,7 @@ func (a *app) onProjectPad(i int) {
 		a.proj.Save(bl) // safety copy
 		cio.Write(kitSide(bl), a.kitJSON(), false, nil)
 		a.setProject(p)
-		a.sq.projSlot = n
+		a.sq.projSlot, a.sq.projDir = n, ""
 		cio.Flush(time.Second, nil)                                                // a save just made may still be on its way to the card
 		if kb, err := os.ReadFile(kitSide(path)); err == nil && a.kitReplace(kb) { // 0.12.5: its samples too
 			a.say(fmt.Sprintf("LOADED %d: %s  ·  %d SAMPLE PADS", n, p.Name, a.padsUsed()))

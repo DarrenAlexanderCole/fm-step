@@ -2,6 +2,38 @@
 
 Dates and times are UTC. The detailed log with measurements and pictures is on the press page (`docs/press`).
 
+## 0.20.1 — Export to the stock MPC (15 Dec 2026)
+
+- **EXPORT · STOCK MPC PROJECT** (PROJECT menu) writes `FMSTEP/EXPORT/<NAME> MPC/`: `<NAME>.xpj`
+  and `<NAME>_[ProjectData]/` with the WAVs, laid out as the MPC Sample's own software saves a project
+  (firmware 1.3.0.12). It is built from a project the MPC saved, changing only what FM-STEP fills in.
+- Each sample track (9–16) with pads becomes a drum track. Pad A01–H16 is the MPC's pad 1–128. A chop
+  stays a slice of one WAV. Tune, level, pan, mute group and voices come along.
+- Each pattern with notes on those tracks becomes a sequence (A1, A2…) at the project's tempo, with
+  velocity, gate, swing and micro timing. 12-step patterns become a bar of 3/4.
+- KEY notes get pads of their own at the top of the program, each tuned to its note.
+- Not yet: synth tracks (bounce to audio is next), pad envelopes, pad FX, reverse, the song.
+
+## 0.20.0 — A project is a folder (15 Dec 2026)
+
+- **SAVE writes the project to its own folder**, `FMSTEP/PROJECTS/<its name>/`:
+  - `<name>.fmstep` holds everything but the audio: every track's instrument and settings, the
+    patterns and their automation, the song, the mixer and rack, and the pads (which sample,
+    chops, trims, envelopes, groups);
+  - `samples/` and `mixtape/` hold a copy of every sample and MIXTAPE take the pads use.
+- A sample is copied in the first time the project uses it, in the background; later saves only
+  rewrite the `.fmstep`. Nothing in the folder is ever deleted, and deleting a take no longer
+  silences a saved project.
+- **The `.fmstep` alone** carries the control information: on the card it was made on it finds
+  its samples where they came from; elsewhere those pads show as missing.
+- **OPEN PROJECT** (PROJECT menu) opens any `.fmstep` from SAMPLE SELECT, where projects show in lime.
+- **PROJECT SLOTS** point at folders. A project saved to a second slot, or another project of the
+  same name, gets a folder of its own (`NAME 2`). Slots saved before 0.20.0 still load, and become
+  folders when saved again.
+- **EXPORT** writes the same folder to `FMSTEP/EXPORT`, as a copy that stays put.
+- SAVE on a project never saved picks the first free slot as it is on the card (it could pick
+  a used one after a restart, before PROJECT SLOTS had been opened).
+
 ## 0.19.3 — The last eight PLAITS pictures: all 24 done (14 Dec 2026)
 
 - **ADDITIVE**: the 24 harmonics as organ pipes, as loud as Plaits' own formula makes them, the

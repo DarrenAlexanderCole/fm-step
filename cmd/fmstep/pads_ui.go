@@ -105,6 +105,7 @@ type browseEnt struct {
 	name string
 	dir  bool
 	kit  bool // a .json kit
+	proj bool // 0.20.0: a .fmstep project (kit is set too, so it is never put on a pad)
 	path string
 	pin  bool // 0.12.4: the MIXTAPE TAKES shortcut
 	// 0.12.3: a MIXTAPE take: its number and when it was recorded
@@ -1008,6 +1009,8 @@ func (a *app) browseScan() {
 			dirs = append(dirs, browseEnt{name: n, dir: true, path: p})
 		case strings.EqualFold(filepath.Ext(n), ".wav"):
 			files = append(files, browseEnt{name: n, path: p})
+		case strings.EqualFold(filepath.Ext(n), projExt): // 0.20.0
+			files = append(files, browseEnt{name: n, kit: true, proj: true, path: p})
 		case strings.EqualFold(filepath.Ext(n), ".json") && (filepath.Base(a.pui.bdir) == "kits" || strings.EqualFold(n, "kit.json")): // 0.16.4: an export's kit
 			files = append(files, browseEnt{name: n, kit: true, path: p})
 		}
@@ -1179,6 +1182,9 @@ func (a *app) browseLoad(chop bool) {
 		}
 		a.pui.bdir, a.pui.bidx, a.pui.bents = e.path, 0, nil
 		a.browseScan()
+		return
+	case e.proj: // 0.20.0: open the project
+		a.projOpenBrowsed(e.path)
 		return
 	case e.kit:
 		b, err := os.ReadFile(e.path)
@@ -2036,6 +2042,8 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 	}
 	if ok && e.dir {
 		right, mid = "OPEN", ""
+	} else if ok && e.proj {
+		right, mid = "OPEN", ""
 	} else if ok && e.kit {
 		right, mid = "LOAD KIT", ""
 	}
@@ -2068,6 +2076,9 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 		}
 		if be.kit {
 			col = pYellow
+		}
+		if be.proj {
+			name, col = strings.TrimSuffix(name, ".FMSTEP"), uLime // 0.20.0: a project, in lime
 		}
 		if be.pin { // 0.12.4: the takes shortcut, in the cassette's colour
 			name, col = "> MIXTAPE TAKES", 0xE8A25C
@@ -2156,6 +2167,9 @@ func (a *app) drawBrowser(c *gfx.Canvas) {
 			c.Text(152, 166, fmt.Sprintf("TAKE %.2f S FROM %s", a.pui.bwin, clockFine(a.pui.bstart)), gfx.Small, uText, gfx.Left|gfx.Mid)
 		}
 		c.Text(152, 178, "SHIFT + PUSH: CHOP OVER BANK "+bankName(a.pads.bank), gfx.Small, uDim, gfx.Left|gfx.Mid)
+	} else if ok && e.proj {
+		c.Text(228, 114, "A PROJECT", gfx.Small, uDim, gfx.Center|gfx.Mid)
+		c.Text(228, 128, "RIGHT: OPEN IT", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	} else if ok && e.kit {
 		c.Text(228, 120, "A KIT: 128 PADS", gfx.Small, uDim, gfx.Center|gfx.Mid)
 	}
